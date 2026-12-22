@@ -1,0 +1,198 @@
+# scrapbook: v1 spec
+
+Status: planning, no code yet. Last updated 2026-12-22.
+
+A personal, offline, native Linux app with two sections:
+
+- **Journal**: one entry per day, typed, in a handwriting font.
+- **Whiteboard**: general-purpose boards, not tied to any day.
+
+The sections share a window and a visual style. They do not share data.
+
+Priorities, in order: opens instantly and feels fast; handwritten-looking text; very pretty journaling.
+
+## 1. Decisions
+
+| Topic | Decision |
+|---|---|
+| Stack | C++20, Qt 6.11 (QML / Qt Quick), CMake + Ninja |
+| Handwriting | A handwriting font (Excalifont), not ink recognition or stylus writing |
+| Editor | Live formatting: styled as you type, Markdown markers stay visible but dimmed |
+| Drawings | Separate boards only, never embedded in entries |
+| Storage | Plain files; journal and boards in separate directories |
+| Shapes | Sketchy, Rough.js-style, in v1 |
+| Target | Fedora 44, Hyprland, Wayland; Intel UHD graphics; 1920x1080 |
+| Install | `cmake --install` into `~/.local`, plus a desktop entry; no AppImage or RPM |
+
+**Why Qt over Rust/egui:** its text editing and styling are far more mature, and text is the heart of this app. The Qt runtime is already on this machine. Rust would catch more memory bugs at compile time; section 7 lists how we compensate.
+
+### Not in v1
+
+Photos in entries, Nepali-specific font support, opening or exporting Excalidraw files, stylus pressure, sync, accounts, AI features, mobile, other platforms.
+
+Nepali text will still display through the system's Devanagari fonts; it just won't look handwritten. Photos are the likeliest v2 feature, so the storage layout leaves room for them.
+
+## 2. Performance targets
+
+Measured on this laptop with a release build.
+
+| What | Target |
+|---|---|
+| Launch to being able to type, app recently used | under 300 ms |
+| Launch to being able to type, first run after boot | under 1 s |
+| Keystroke to screen, 5,000-word entry | no visible lag; under 16 ms of work |
+| Pan/zoom, board with 2,000 elements | 60 fps |
+| Switching sections | under 100 ms |
+
+How we get there:
+
+- Launch straight into today's entry. Load only that entry.
+- Create the whiteboard section the first time it is opened, not at startup.
+- Compile QML ahead of time; use the lightweight Basic controls style with our own styling.
+- Bundle the font in the binary.
+- Print startup timing when `SCRAPBOOK_TIMING=1` is set, and check it at the end of every phase.
+
+## 3. Journal
+
+- Opens on today's entry with the cursor ready.
+- Previous day, next day, today, and a calendar that marks days with entries.
+- Search across all entries.
+- An empty day creates no file.
+
+**Live formatting (v1):** headings, bold, italic, strikethrough, inline code, quotes, bullet and numbered lists, checkboxes, links. Tables and code-block language highlighting are out.
+
+**Implementation:** a QML `TextArea` with a C++ `QSyntaxHighlighter` attached to its document. The document text *is* the Markdown, so nothing is converted on save and formatting bugs cannot corrupt an entry.
+
+**Known limits:** markers are dimmed, not hidden, and the highlighter styles characters, not paragraph layout. Headings at larger sizes, dimmed markers and ruled-paper alignment must be proven in Phase 0. If one fails, we revisit this approach before building on it.
+
+**Font:** Excalifont (open licence; include its licence file). It has no real bold or italic, so bold will be synthesised or shown by colour or weight; decide by eye in Phase 0. The font is a setting, not hard-coded.
+
+**Look:** you will supply details before Phase 2. Until then, a warm paper background, one comfortable centred column, generous line spacing, and minimal visible controls.
+
+## 4. Whiteboard
+
+- A board list: create, rename, delete (to the system trash), open.
+- Infinite canvas with pan and zoom toward the cursor.
+- Tools: select, pen, rectangle, arrow, text, eraser.
+- Select supports move, resize, delete, duplicate and multi-select. *This was missing from the original tool list, but a board is hard to use without it.*
+- Small colour palette, three stroke widths, optional rectangle fill.
+- The eraser removes whole elements, not parts of strokes.
+- Undo and redo for every change, kept per board until the app closes.
+
+**Rendering:** one custom C++ `QQuickItem` using Qt's scene graph.
+
+- Each element becomes GPU geometry once, and is rebuilt only when that element changes.
+- Pan and zoom change a single transform, not the elements. This is what keeps many strokes smooth.
+- Elements outside the view are skipped.
+- After a large zoom change, curves are rebuilt at suitable detail once the zoom settles.
+- Rejected: `QQuickPaintedItem` and QML `Canvas`, which repaint in software and slow down as strokes accumulate; one QML object per element, which is too heavy.
+
+**Sketchy shapes:** our own small version of the Rough.js idea: each line is drawn twice with slight random bowing and offset. Each element stores its random seed, so shapes do not wobble differently on redraw or reopen.
+
+**Pen:** mouse and touchpad points are simplified and smoothed when the stroke ends.
+
+## 5. Storage
+
+Your data lives outside the project directory, so code changes and git never touch it.
+
+```
+~/Scrapbook/
+  journal/
+    2026-12-22/
+      entry.md          # photos can sit beside this in v2
+  boards/
+    <id>.json           # the board's display name is inside the file
+  .backups/
+    journal/  boards/
+```
+
+Settings go in `~/.config/scrapbook/`. The data location is a setting. Development builds use `~/Scrapbook-dev/` so testing never touches real entries.
+
+Board file:
+
+```json
+{
+  "version": 1,
+  "name": "Ideas",
+  "elements": [
+    { "id": "a1", "type": "rect", "x": 0, "y": 0, "w": 200, "h": 120,
+      "color": "#1e1e1e", "fill": null, "stroke": 2, "seed": 48213 }
+  ]
+}
+```
+
+List order is drawing order. `version` allows later format changes. The app refuses to overwrite a file from a newer version.
+
+**Not losing data is the one hard rule:**
+
+- Autosave about 500 ms after the last change, and on day or board switch, focus loss and close.
+- Write to a temporary file, then atomically replace the original (`QSaveFile`).
+- Before the first change to a file each day, copy the old version to `.backups/`; keep the last 14 copies per file.
+- If a file changed on disk since it was loaded, ask instead of overwriting.
+- If a save fails, show it clearly and keep the text in memory.
+- If a board cannot be read, leave it untouched and say so.
+- Only one instance runs; launching again asks the first window to come forward.
+
+## 6. Project layout
+
+Root: `/home/dhiraz/Documents/scrapbook`
+
+```
+SPEC.md
+CMakeLists.txt
+src/
+  main.cpp
+  journal/      # entry storage, highlighter, search
+  board/        # elements, storage, undo, rough shapes, canvas item
+  common/       # atomic saving, backups, settings
+qml/            # window, journal view, board view, theme
+assets/fonts/
+packaging/      # desktop entry, icon
+tests/
+build/          # generated, ignored by git
+```
+
+Storage, undo and shape code must not depend on QML, so they can be tested without a window.
+
+Setup needed in Phase 0 (not installed yet):
+
+```
+sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel libasan libubsan
+```
+
+## 7. Working rules
+
+- One phase at a time. Stop at the end of each for you to test.
+- Commit when a phase or a self-contained piece works.
+- Ask before adding any dependency beyond Qt.
+- Back up `~/Scrapbook` before changing any code that saves files.
+- Memory safety: debug builds use the address and undefined-behaviour sanitizers with warnings enabled; use Qt parent ownership or smart pointers, no bare `new` without an owner.
+- Automated tests are required for saving, loading, backups, undo and search. Looks are checked by eye.
+
+## 8. Phases
+
+**0. Skeleton and risk check.** Git repository, build, window, bundled font, timing output. Two throwaway experiments: the live-formatted editor, and 2,000 strokes panning on the canvas.
+*Done when:* both experiments look and feel right to you, and launch time is on target.
+
+**1. Journal.** Today's entry, live formatting, safe saving and backups, day navigation, calendar, search, desktop entry and local install.
+*Done when:* save and backup tests pass, killing the app mid-typing loses at most the last second, and you can launch it from your app launcher.
+
+**2. Styling.** Your visual direction, applied to the journal and shared theme.
+*Done when:* you think it is pretty.
+
+**3. A week of real use.** Write in it daily; fix only what annoys you.
+*Done when:* seven days pass with no lost text and no major irritations.
+
+**4. Whiteboard.** Storage and canvas first, then pen, shapes and text, then selection, eraser and undo.
+*Done when:* storage and undo tests pass and a 2,000-element board pans at 60 fps.
+
+**5. Finish.** Icon, keyboard shortcuts, clean install and uninstall, short README.
+*Done when:* a clean checkout builds and installs with the documented commands.
+
+## 9. Still open
+
+None of these block Phase 0.
+
+- Final name ("scrapbook" for now).
+- Visual direction: paper style, colours, dark mode, decorations. Needed before Phase 2.
+- Whether `~/Scrapbook/` is where you want your data. Needed before Phase 1.
