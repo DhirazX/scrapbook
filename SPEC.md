@@ -65,6 +65,8 @@ How we get there:
 
 **Known limits:** markers are dimmed, not hidden, and the highlighter styles characters, not paragraph layout. Headings at larger sizes, dimmed markers and ruled-paper alignment must be proven in Phase 0. If one fails, we revisit this approach before building on it.
 
+**Proven in Phase 0** (`experiments/editor`): larger headings, dimmed markers and ruled-paper alignment all work. Every line has a fixed 38 px height, so headings sit on the same rules as body text. In a 5,000-word entry, a keystroke costs about 2.5 ms of work. Entries must be loaded through the `TextEdit`'s `text` property; loading straight into the document disables Qt's long-text handling and costs about 28 ms per keystroke.
+
 **Font:** Excalifont (open licence; include its licence file). It has no real bold or italic, so bold will be synthesised or shown by colour or weight; decide by eye in Phase 0. The font is a setting, not hard-coded.
 
 **Look:** you will supply details before Phase 2. Until then, a warm paper background, one comfortable centred column, generous line spacing, and minimal visible controls.
