@@ -89,6 +89,14 @@ How we get there:
 - After a large zoom change, curves are rebuilt at suitable detail once the zoom settles.
 - Rejected: `QQuickPaintedItem` and QML `Canvas`, which repaint in software and slow down as strokes accumulate; one QML object per element, which is too heavy.
 
+**Proven in Phase 0** (`experiments/canvas`), fullscreen at 1920x1080 on the Intel GPU: 2,000 elements hold 60 fps while panning and zooming. 10,000 stay smooth at normal zoom but drop to about 44 fps when zooming the whole board. The first full view of a 2,000-element board has one 91 ms frame. For Phase 4:
+
+- Vertex count is the main cost: simplify strokes on release and again when building geometry.
+- Use feathered edges, not MSAA.
+- Limit detail rebuilding to about 4 ms per frame, and spread a board's first build over several frames.
+- Keep the element being drawn or dragged out of the large shared batch, because changing one element re-uploads the batch.
+- Split very long strokes; one element is limited to 65,535 vertices.
+
 **Sketchy shapes:** our own small version of the Rough.js idea: each line is drawn twice with slight random bowing and offset. Each element stores its random seed, so shapes do not wobble differently on redraw or reopen.
 
 **Pen:** mouse and touchpad points are simplified and smoothed when the stroke ends.
