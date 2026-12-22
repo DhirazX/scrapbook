@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=scrapbook
+GenericName=Journal
+Comment=Write a journal and sketch on boards
+Exec="@SCRAPBOOK_EXEC@"
+Icon=scrapbook
+Terminal=false
+StartupNotify=true
+StartupWMClass=scrapbook
+SingleMainWindow=true
+Categories=Office;
+Keywords=journal;diary;notes;whiteboard;drawing;

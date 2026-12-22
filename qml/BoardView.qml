@@ -1,7 +1,7 @@
 import QtQuick
 
 Item {
-    Text {
+    InkText {
         anchors.centerIn: parent
         text: qsTr("Boards arrive in Phase 4")
         color: Theme.faint

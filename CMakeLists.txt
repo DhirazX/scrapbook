@@ -6,9 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+option(SCRAPBOOK_REAL_DATA "Use ~/Scrapbook instead of ~/Scrapbook-dev" OFF)
 option(SCRAPBOOK_EXPERIMENTS "Build the throwaway Phase 0 experiments" ON)
 
-find_package(Qt6 6.11 REQUIRED COMPONENTS Gui Qml Quick QuickControls2)
+find_package(Qt6 6.11 REQUIRED COMPONENTS Concurrent Gui Network Qml Quick QuickControls2 Test)
 qt_standard_project_setup(REQUIRES 6.11)
 
 # Shared warnings and, in debug builds, sanitizers.
@@ -26,18 +27,54 @@ add_library(scrapbook_common STATIC
 target_include_directories(scrapbook_common PUBLIC src)
 target_link_libraries(scrapbook_common PUBLIC Qt6::Gui Qt6::Quick PRIVATE scrapbook_flags)
 
-qt_add_executable(scrapbook src/main.cpp)
+# Logic without any QML, so it can be tested without a window.
+add_library(scrapbook_core STATIC
+    src/common/paths.cpp src/common/paths.h
+    src/common/safefile.cpp src/common/safefile.h
+    src/journal/journalstore.cpp src/journal/journalstore.h
+    src/journal/journalsearch.cpp src/journal/journalsearch.h
+    src/journal/listediting.cpp src/journal/listediting.h
+    src/journal/markdownhighlighter.cpp src/journal/markdownhighlighter.h
+    src/app/singleinstance.cpp src/app/singleinstance.h
+)
+target_include_directories(scrapbook_core PUBLIC src)
+target_compile_definitions(scrapbook_core PRIVATE
+    $<$<BOOL:${SCRAPBOOK_REAL_DATA}>:SCRAPBOOK_REAL_DATA>)
+target_link_libraries(scrapbook_core PUBLIC Qt6::Gui Qt6::Network PRIVATE scrapbook_flags)
+
+qt_add_executable(scrapbook src/main.cpp src/app/devshot.cpp src/app/devshot.h)
 qt_add_resources(scrapbook fonts PREFIX / FILES assets/fonts/Excalifont-Regular.ttf)
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(scrapbook
     URI Scrapbook
-    QML_FILES qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/BoardView.qml
+    QML_FILES
+        qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/BoardView.qml
+        qml/CalendarPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
+    SOURCES
+        src/journal/journalcontroller.cpp src/journal/journalcontroller.h
+        src/journal/searchmodel.cpp src/journal/searchmodel.h
 )
 target_link_libraries(scrapbook PRIVATE
-    scrapbook_common scrapbook_flags Qt6::Quick Qt6::QuickControls2)
+    scrapbook_common scrapbook_core scrapbook_flags
+    Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
+target_include_directories(scrapbook PRIVATE src/journal)
+
+enable_testing()
+foreach(name journalstore journalsearch editing singleinstance journalcontroller)
+    qt_add_executable(test_${name} tests/test_${name}.cpp)
+    target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
+    add_test(NAME ${name} COMMAND test_${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 60 
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
+endforeach()
+target_sources(test_journalcontroller PRIVATE
+    src/journal/journalcontroller.cpp src/journal/journalcontroller.h)
+target_link_libraries(test_journalcontroller PRIVATE Qt6::Concurrent Qt6::Quick)
+
+include(packaging/install.cmake)
 
 if(SCRAPBOOK_EXPERIMENTS)
-    foreach(exp editor canvas)
+    foreach(exp canvas)
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/experiments/${exp}/CMakeLists.txt)
             add_subdirectory(experiments/${exp})
         endif()

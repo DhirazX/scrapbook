@@ -1,0 +1,110 @@
+#pragma once
+#include "journal/journalstore.h"
+#include "journal/markdownhighlighter.h"
+
+#include <QFuture>
+#include <QFutureWatcher>
+#include <QPointer>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QStringList>
+#include <QThreadPool>
+#include <QTimer>
+
+class QTextDocument;
+
+namespace scrapbook {
+
+// Connects one TextEdit to the journal on disk: opening days, autosaving in the
+// background, and list keys. Days cross into QML as "yyyy-MM-dd" strings, because
+// JavaScript dates carry a time zone and can slip to the neighbouring day.
+class JournalController : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QQuickItem *editor READ editor WRITE setEditor NOTIFY editorChanged)
+    Q_PROPERTY(int lineHeight MEMBER m_lineHeight CONSTANT)
+    Q_PROPERTY(QString day READ day NOTIFY dayChanged)
+    Q_PROPERTY(QString title READ title NOTIFY dayChanged)
+    Q_PROPERTY(QString today READ today NOTIFY dayChanged)
+    Q_PROPERTY(State state READ state NOTIFY stateChanged)
+    Q_PROPERTY(QString message READ message NOTIFY stateChanged)
+    Q_PROPERTY(QStringList daysWithEntries READ daysWithEntries NOTIFY daysWithEntriesChanged)
+
+public:
+    enum State {
+        Saved,
+        Unsaved,
+        SaveFailed, // text is only in memory; retried on the next change or flush
+        Conflict,   // changed on disk; waits for keepMine() or useDisk()
+        Unreadable, // the file exists but cannot be shown; it is left alone
+    };
+    Q_ENUM(State)
+
+    explicit JournalController(QObject *parent = nullptr);
+    JournalController(const QString &root, QObject *parent);
+    ~JournalController() override;
+
+    QQuickItem *editor() const { return m_editor; }
+    void setEditor(QQuickItem *editor);
+    QString day() const { return m_date.toString(Qt::ISODate); }
+    QString title() const;
+    QString today() const { return QDate::currentDate().toString(Qt::ISODate); }
+    State state() const { return m_state; }
+    QString message() const { return m_message; }
+    QStringList daysWithEntries() const { return m_days; }
+
+    Q_INVOKABLE void setColors(const QColor &faint, const QColor &accent);
+    // Saves the current day first. False if that failed, and then stays put.
+    Q_INVOKABLE bool open(const QString &day);
+    Q_INVOKABLE bool openToday() { return open(today()); }
+    Q_INVOKABLE bool step(int days);
+    // Saves now and waits for it. True if nothing is left unsaved.
+    Q_INVOKABLE bool flush();
+    Q_INVOKABLE void keepMine();
+    Q_INVOKABLE void useDisk();
+    // Picks up edits made by other programs. Call when the window gets focus.
+    Q_INVOKABLE void refresh();
+
+signals:
+    void editorChanged();
+    void dayChanged();
+    void stateChanged();
+    void daysWithEntriesChanged();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    QTextDocument *document() const;
+    QString text() const;
+    void show(const JournalStore::Entry &entry);
+    void onEdited();
+    void saveInBackground();
+    void finishBackgroundSave();
+    void applyResult(const WriteResult &result, const QString &saved);
+    void setState(State state, const QString &message = {});
+    void noteEntry(bool exists);
+
+    JournalStore m_store;
+    MarkdownHighlighter m_highlighter;
+    QPointer<QQuickItem> m_editor;
+    int m_lineHeight = 38;
+
+    QDate m_date;
+    QString m_savedText;
+    QByteArray m_fingerprint;
+    State m_state = Saved;
+    QString m_message;
+    QStringList m_days;
+
+    bool m_loading = false;
+    QTimer m_quiet;  // saves shortly after typing pauses
+    QTimer m_atMost; // and at least this often while typing continues
+    QThreadPool m_pool;
+    QFutureWatcher<WriteResult> m_watcher;
+    bool m_saving = false;
+    QString m_savingText;
+};
+
+}

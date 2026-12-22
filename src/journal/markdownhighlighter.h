@@ -1,0 +1,29 @@
+#pragma once
+#include <QColor>
+#include <QSyntaxHighlighter>
+
+namespace scrapbook {
+
+// Block state used by the highlighter and by list editing to spot code blocks.
+enum MarkdownBlockState { NormalBlock = 0, InsideFence = 1 };
+
+// Styles Markdown in place. The text itself is never changed.
+class MarkdownHighlighter : public QSyntaxHighlighter
+{
+    Q_OBJECT
+public:
+    explicit MarkdownHighlighter(QObject *parent = nullptr);
+    void setColors(const QColor &faint, const QColor &accent);
+
+protected:
+    void highlightBlock(const QString &text) override;
+
+private:
+    void merge(qsizetype start, qsizetype length, const QTextCharFormat &extra);
+    void highlightInline(const QString &text, qsizetype from);
+
+    QColor m_faint = Qt::gray;
+    QColor m_accent = Qt::red;
+};
+
+}

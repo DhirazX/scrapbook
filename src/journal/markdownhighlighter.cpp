@@ -1,42 +1,22 @@
-#include "markdownhighlighter.h"
+#include "journal/markdownhighlighter.h"
 
 #include <QRegularExpression>
-#include <QTextBlockFormat>
-#include <QTextCursor>
 #include <QTextDocument>
 
 #include <array>
 
-namespace {
-enum BlockState { Normal = 0, InFence = 1 };
-}
+namespace scrapbook {
 
 MarkdownHighlighter::MarkdownHighlighter(QObject *parent) : QSyntaxHighlighter(parent) {}
 
-void MarkdownHighlighter::setTarget(QQuickTextDocument *target)
+void MarkdownHighlighter::setColors(const QColor &faint, const QColor &accent)
 {
-    if (m_target == target)
+    if (m_faint == faint && m_accent == accent)
         return;
-    m_target = target;
-    setDocument(target ? target->textDocument() : nullptr);
-    emit targetChanged();
-}
-
-void MarkdownHighlighter::load(const QString &markdown)
-{
-    QTextDocument *doc = document();
-    if (!doc || !m_target->parent())
-        return;
-    doc->setUndoRedoEnabled(false);
-    // Load through the TextEdit, not doc->setPlainText(): only then does Qt notice
-    // long text and draw just the visible part (1.4 ms instead of 28 ms per key).
-    m_target->parent()->setProperty("text", markdown);
-    QTextBlockFormat block;
-    block.setLineHeight(m_lineHeight, QTextBlockFormat::FixedHeight);
-    QTextCursor cursor(doc);
-    cursor.select(QTextCursor::Document);
-    cursor.mergeBlockFormat(block);
-    doc->setUndoRedoEnabled(true);
+    m_faint = faint;
+    m_accent = accent;
+    if (document())
+        rehighlight();
 }
 
 // Adds to the formatting already on a range, so bold inside a heading keeps its size.
@@ -51,7 +31,10 @@ void MarkdownHighlighter::merge(qsizetype start, qsizetype length, const QTextCh
 
 void MarkdownHighlighter::highlightBlock(const QString &text)
 {
-    static const QRegularExpression fence(QStringLiteral(R"(^\s*```)"));
+    // Keep these two in step with FenceTracker in listediting.cpp.
+    static const QRegularExpression fenceOpen(QStringLiteral(R"(^\s*```[^`]*$)"));
+    static const QRegularExpression fenceClose(QStringLiteral(R"(^\s*```+\s*$)"));
+    static const QRegularExpression rule(QStringLiteral(R"(^\s*([-*_])(\s*\1){2,}\s*$)"));
     static const QRegularExpression heading(QStringLiteral(R"(^(#{1,6})\s+)"));
     static const QRegularExpression quote(QStringLiteral(R"(^\s*>\s?)"));
     static const QRegularExpression list(QStringLiteral(R"(^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?)"));
@@ -62,18 +45,22 @@ void MarkdownHighlighter::highlightBlock(const QString &text)
     code.setFontFamilies({QStringLiteral("monospace")});
     code.setProperty(QTextFormat::FontPixelSize, 18);
 
-    const bool wasFenced = previousBlockState() == InFence;
-    if (fence.matchView(text).hasMatch()) {
+    const bool wasFenced = previousBlockState() == InsideFence;
+    if ((wasFenced ? fenceClose : fenceOpen).matchView(text).hasMatch()) {
         merge(0, text.size(), dim);
-        setCurrentBlockState(wasFenced ? Normal : InFence);
+        setCurrentBlockState(wasFenced ? NormalBlock : InsideFence);
         return;
     }
-    setCurrentBlockState(wasFenced ? InFence : Normal);
+    setCurrentBlockState(wasFenced ? InsideFence : NormalBlock);
     if (wasFenced) {
         merge(0, text.size(), code);
         return;
     }
 
+    if (rule.matchView(text).hasMatch()) {
+        merge(0, text.size(), dim);
+        return;
+    }
     if (const auto m = heading.matchView(text); m.hasMatch()) {
         static constexpr std::array sizes{32, 28, 25, 23, 22, 22};
         QTextCharFormat head;
@@ -167,4 +154,6 @@ void MarkdownHighlighter::highlightInline(const QString &source, qsizetype from)
     QTextCharFormat italicStyle;
     italicStyle.setFontItalic(true);
     apply(italic, italicStyle, false);
+}
+
 }

@@ -1,0 +1,229 @@
+#include "journal/journalcontroller.h"
+
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace scrapbook;
+
+class TestJournalController : public QObject
+{
+    Q_OBJECT
+
+    std::unique_ptr<QTemporaryDir> m_dir;
+    std::unique_ptr<QQuickWindow> m_window;
+    std::unique_ptr<QQuickItem> m_editor;
+    std::unique_ptr<JournalController> m_journal;
+    QQmlEngine m_engine;
+    const QString m_today = QDate::currentDate().toString(Qt::ISODate);
+
+    QString path(const QString &day) const { return m_dir->filePath("journal/" + day + "/entry.md"); }
+    QByteArray onDisk(const QString &day) const
+    {
+        QFile f(path(day));
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("<none>");
+    }
+    void write(const QString &day, const QByteArray &data)
+    {
+        QDir().mkpath(QFileInfo(path(day)).path());
+        QFile f(path(day));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(data);
+    }
+    void type(const char *text) 
+    {
+        for (; *text; ++text)
+            QTest::keyClick(m_window.get(), *text);
+    }
+    void press(Qt::Key key, Qt::KeyboardModifiers mods = {}) { QTest::keyClick(m_window.get(), key, mods); }
+    QString shown() const { return m_editor->property("text").toString(); }
+    void start()
+    {
+        m_journal = std::make_unique<JournalController>(m_dir->path(), nullptr);
+        m_journal->setEditor(m_editor.get());
+    }
+
+private slots:
+    void init()
+    {
+        m_dir = std::make_unique<QTemporaryDir>();
+        m_window = std::make_unique<QQuickWindow>();
+        QQmlComponent component(&m_engine);
+        component.setData("import QtQuick\nTextEdit { width: 400; height: 400; focus: true; wrapMode: TextEdit.Wrap }", {});
+        m_editor.reset(qobject_cast<QQuickItem *>(component.create()));
+        QVERIFY(m_editor);
+        m_editor->setParentItem(m_window->contentItem());
+        m_window->show();
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window.get()));
+        m_editor->forceActiveFocus();
+        start();
+    }
+    void cleanup()
+    {
+        m_journal.reset();
+        m_editor.reset();
+        m_window.reset();
+    }
+
+    void emptyDayCreatesNothing()
+    {
+        QCOMPARE(m_journal->day(), m_today);
+        QVERIFY(m_journal->step(-1));
+        QVERIFY(m_journal->step(1));
+        QVERIFY(QDir(m_dir->path()).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot));
+    }
+    void autosavesAfterAPause()
+    {
+        type("hello");
+        QCOMPARE(m_journal->state(), JournalController::Unsaved);
+        QTRY_COMPARE_WITH_TIMEOUT(onDisk(m_today), QByteArray("hello"), 2000);
+        QTRY_COMPARE(m_journal->state(), JournalController::Saved);
+        QCOMPARE(m_journal->daysWithEntries(), QStringList{m_today});
+    }
+    void savesWhileTypingNonStop()
+    {
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 1400) { // never pauses long enough for the quiet timer
+            type("a");
+            QTest::qWait(30);
+        }
+        QVERIFY(onDisk(m_today).startsWith("aaa"));
+    }
+    void eachDayKeepsItsOwnText()
+    {
+        type("today");
+        QVERIFY(m_journal->step(-1));
+        QCOMPARE(onDisk(m_today), QByteArray("today"));
+        QCOMPARE(shown(), QString());
+        press(Qt::Key_Z, Qt::ControlModifier); // must not bring back the other day's text
+        QCOMPARE(shown(), QString());
+        type("yesterday");
+        QVERIFY(m_journal->openToday());
+        QCOMPARE(shown(), QStringLiteral("today"));
+        QCOMPARE(m_journal->daysWithEntries().size(), 2);
+    }
+    void openingAndLeavingDoesNotRewrite()
+    {
+        const QByteArray original = "caf\xc3\xa9\xc2\xa0nbsp\r\nline\xe2\x80\xa8sep\n\n";
+        write("2020-01-02", original);
+        QVERIFY(m_journal->open("2020-01-02"));
+        QTest::qWait(700);
+        QVERIFY(m_journal->openToday());
+        QCOMPARE(onDisk("2020-01-02"), original);
+    }
+    void editingKeepsUnusualCharacters()
+    {
+        write("2020-01-02", "a\xc2\xa0" "b\n\xe0\xa4\xa8\xe0\xa5\x87 \xf0\x9f\x99\x82");
+        QVERIFY(m_journal->open("2020-01-02"));
+        type("!");
+        QVERIFY(m_journal->flush());
+        QCOMPARE(onDisk("2020-01-02"), QByteArray("a\xc2\xa0" "b\n\xe0\xa4\xa8\xe0\xa5\x87 \xf0\x9f\x99\x82!"));
+    }
+    void conflictStaysPutUntilResolved()
+    {
+        type("mine");
+        QVERIFY(m_journal->flush());
+        write(m_today, "theirs");
+        type("!");
+        QVERIFY(!m_journal->flush());
+        QCOMPARE(m_journal->state(), JournalController::Conflict);
+        QVERIFY(!m_journal->step(-1));
+        QCOMPARE(m_journal->day(), m_today);
+        QCOMPARE(shown(), QStringLiteral("mine!"));
+        QCOMPARE(onDisk(m_today), QByteArray("theirs"));
+        m_journal->keepMine();
+        QCOMPARE(m_journal->state(), JournalController::Saved);
+        QCOMPARE(onDisk(m_today), QByteArray("mine!"));
+    }
+    void conflictCanUseDisk()
+    {
+        type("mine");
+        QVERIFY(m_journal->flush());
+        write(m_today, "theirs");
+        type("!");
+        QVERIFY(!m_journal->flush());
+        m_journal->useDisk();
+        QCOMPARE(m_journal->state(), JournalController::Saved);
+        QCOMPARE(shown(), QStringLiteral("theirs"));
+    }
+    void refreshPicksUpOutsideEdits()
+    {
+        type("mine");
+        QVERIFY(m_journal->flush());
+        write(m_today, "edited elsewhere");
+        m_journal->refresh();
+        QCOMPARE(shown(), QStringLiteral("edited elsewhere"));
+        type("!");
+        QVERIFY(m_journal->flush());
+    }
+    void failedSaveKeepsTextAndRecovers()
+    {
+        QFile::setPermissions(m_dir->path(), QFile::ReadOwner | QFile::ExeOwner);
+        type("precious");
+        QTRY_COMPARE_WITH_TIMEOUT(m_journal->state(), JournalController::SaveFailed, 2000);
+        QVERIFY(!m_journal->message().isEmpty());
+        QVERIFY(!m_journal->step(1));
+        QCOMPARE(shown(), QStringLiteral("precious"));
+        QFile::setPermissions(m_dir->path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        QVERIFY(m_journal->flush());
+        QCOMPARE(onDisk(m_today), QByteArray("precious"));
+    }
+    void unreadableEntryIsLeftAlone()
+    {
+        write("2020-01-02", "\xff\xfe broken");
+        QVERIFY(m_journal->open("2020-01-02"));
+        QCOMPARE(m_journal->state(), JournalController::Unreadable);
+        type("x");
+        QVERIFY(m_journal->openToday());
+        QCOMPARE(onDisk("2020-01-02"), QByteArray("\xff\xfe broken"));
+        type("fine again");
+        QVERIFY(m_journal->flush());
+        QCOMPARE(onDisk(m_today), QByteArray("fine again"));
+    }
+    void listsContinue()
+    {
+        type("- milk");
+        press(Qt::Key_Return);
+        type("eggs");
+        QCOMPARE(shown(), QStringLiteral("- milk\n- eggs"));
+        press(Qt::Key_Return);
+        press(Qt::Key_Return);
+        type("done");
+        QVERIFY(shown().startsWith("- milk\n- eggs\n"));
+        QVERIFY(shown().endsWith("\ndone"));
+        QVERIFY(!shown().contains("- done"));
+    }
+    void listKeysReachTheEditor()
+    {
+        type("1. one");
+        press(Qt::Key_Return);
+        type("two");
+        QCOMPARE(shown(), QStringLiteral("1. one\n2. two"));
+        press(Qt::Key_Tab);
+        QVERIFY(shown().contains("\n   "));
+        press(Qt::Key_Backtab, Qt::ShiftModifier);
+        QCOMPARE(shown(), QStringLiteral("1. one\n2. two"));
+        press(Qt::Key_Return, Qt::ShiftModifier);
+        type("plain");
+        QCOMPARE(shown(), QStringLiteral("1. one\n2. two\nplain"));
+        QVERIFY(m_journal->flush());
+        QCOMPARE(onDisk(m_today), QByteArray("1. one\n2. two\nplain"));
+    }
+    void closingSaves()
+    {
+        type("last words");
+        m_journal.reset();
+        QCOMPARE(onDisk(m_today), QByteArray("last words"));
+    }
+};
+
+QTEST_MAIN(TestJournalController)
+#include "test_journalcontroller.moc"

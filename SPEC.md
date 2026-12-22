@@ -1,6 +1,6 @@
 # scrapbook: v1 spec
 
-Status: planning, no code yet. Last updated 2026-12-22.
+Status: Phase 1 (journal) built, waiting for your testing. Last updated 2026-12-22.
 
 A personal, offline, native Linux app with two sections:
 
@@ -61,11 +61,13 @@ How we get there:
 
 **Live formatting (v1):** headings, bold, italic, strikethrough, inline code, quotes, bullet and numbered lists, checkboxes, links. Tables and code-block language highlighting are out.
 
+**Lists continue themselves (v1):** Enter in a list item starts the next line with the same marker (`-`, `*`, `+`, the next number, or a fresh `[ ]`), keeping the indentation; quotes continue too. Enter on an empty item removes the marker and ends the list. Enter in the middle of an item splits it. Shift+Enter gives a plain new line. Tab and Shift+Tab indent and outdent list items. Each of these is one undo step, and none apply inside code blocks.
+
 **Implementation:** a QML `TextArea` with a C++ `QSyntaxHighlighter` attached to its document. The document text *is* the Markdown, so nothing is converted on save and formatting bugs cannot corrupt an entry.
 
 **Known limits:** markers are dimmed, not hidden, and the highlighter styles characters, not paragraph layout. Headings at larger sizes, dimmed markers and ruled-paper alignment must be proven in Phase 0. If one fails, we revisit this approach before building on it.
 
-**Proven in Phase 0** (`experiments/editor`): larger headings, dimmed markers and ruled-paper alignment all work. Every line has a fixed 38 px height, so headings sit on the same rules as body text. In a 5,000-word entry, a keystroke costs about 2.5 ms of work. Entries must be loaded through the `TextEdit`'s `text` property; loading straight into the document disables Qt's long-text handling and costs about 28 ms per keystroke.
+**Proven in Phase 0**: larger headings, dimmed markers and ruled-paper alignment all work. Every line has a fixed 38 px height, so headings sit on the same rules as body text. In a 5,000-word entry, a keystroke costs about 2.5 ms of work. Entries must be loaded through the `TextEdit`'s `text` property; loading straight into the document disables Qt's long-text handling and costs about 28 ms per keystroke.
 
 **Font:** Excalifont (open licence; include its licence file). It has no real bold or italic, so bold will be synthesised or shown by colour or weight; decide by eye in Phase 0. The font is a setting, not hard-coded.
 
@@ -116,7 +118,7 @@ Your data lives outside the project directory, so code changes and git never tou
     journal/  boards/
 ```
 
-Settings go in `~/.config/scrapbook/`. The data location is a setting. Development builds use `~/Scrapbook-dev/` so testing never touches real entries.
+Settings go in `~/.config/scrapbook/`. The data location is a setting. Only the installed app (the `install` CMake preset) uses `~/Scrapbook/`. Every other build uses `~/Scrapbook-dev/` and says "dev" in its title, so testing never touches real entries. `SCRAPBOOK_DATA` overrides both, for tests.
 
 Board file:
 
@@ -164,7 +166,7 @@ build/          # generated, ignored by git
 
 Storage, undo and shape code must not depend on QML, so they can be tested without a window.
 
-Setup needed in Phase 0 (not installed yet):
+Packages needed to build:
 
 ```
 sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel libasan libubsan
@@ -185,6 +187,7 @@ sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel libasan libubsan
 *Done when:* both experiments look and feel right to you, and launch time is on target.
 
 **1. Journal.** Today's entry, live formatting, safe saving and backups, day navigation, calendar, search, desktop entry and local install.
+To install or update: `cmake --preset install && cmake --build --preset install && cmake --install build/install`.
 *Done when:* save and backup tests pass, killing the app mid-typing loses at most the last second, and you can launch it from your app launcher.
 
 **2. Styling.** Your visual direction, applied to the journal and shared theme.
@@ -205,4 +208,3 @@ None of these block Phase 0.
 
 - Final name ("scrapbook" for now).
 - Visual direction: paper style, colours, dark mode, decorations. Needed before Phase 2.
-- Whether `~/Scrapbook/` is where you want your data. Needed before Phase 1.

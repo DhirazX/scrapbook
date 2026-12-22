@@ -1,0 +1,44 @@
+#include "app/devshot.h"
+
+#include "common/paths.h"
+
+#include <QCoreApplication>
+#include <QImage>
+#include <QKeyEvent>
+#include <QKeySequence>
+#include <QQuickWindow>
+#include <QTimer>
+
+// Exported by QtGui for QtTest; takes the same route as real keys, shortcuts included.
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key,
+                                    Qt::KeyboardModifiers mods, const QString &text = QString(),
+                                    bool autorep = false, ushort count = 1);
+
+namespace scrapbook {
+
+void setUpDevShot(QQuickWindow *window)
+{
+    const QString path = qEnvironmentVariable("SCRAPBOOK_SHOT");
+    if (!isDevBuild() || path.isEmpty())
+        return;
+    const QStringList keys = qEnvironmentVariable("SCRAPBOOK_KEYS").split(u',', Qt::SkipEmptyParts);
+    int delay = 500; // precise timers below: coarse ones can fire out of order
+    for (const QString &name : keys) {
+        QTimer::singleShot(delay, Qt::PreciseTimer, window, [window, name] {
+            const QKeySequence sequence(name);
+            if (sequence.isEmpty())
+                return;
+            const auto combo = sequence[0];
+            const QString text = combo.keyboardModifiers() ? QString() : name.toLower();
+            for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease})
+                qt_handleKeyEvent(window, type, combo.key(), combo.keyboardModifiers(), text);
+        });
+        delay += 60;
+    }
+    QTimer::singleShot(delay + 700, window, [window, path] {
+        const bool saved = window->grabWindow().save(path);
+        QCoreApplication::exit(saved ? 0 : 1);
+    });
+}
+
+}
