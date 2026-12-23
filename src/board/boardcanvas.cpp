@@ -636,6 +636,9 @@ void BoardCanvas::fulfilViewRequest()
 void BoardCanvas::geometryChange(const QRectF &now, const QRectF &before)
 {
     QQuickItem::geometryChange(now, before);
+    // What is in the middle stays there, so the drawing glides along when room is made.
+    if (!before.isEmpty() && !now.isEmpty() && now.size() != before.size() && m_gesture == NoGesture)
+        applyView(m_offset + QPointF(now.width() - before.width(), now.height() - before.height()) / 2, m_zoom);
     fulfilViewRequest();
     update();
 }

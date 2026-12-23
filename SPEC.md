@@ -84,14 +84,14 @@ How we get there:
 
 ## 4. Pages
 
-- **Two halves of one thing:** notes take the left 40%, a whiteboard the right 60%. The line between them can be dragged (a double click resets it) and is remembered. In a window narrower than 760 px the notes go above the drawing. The notes use the same editor, paper and Markdown as the journal.
-- **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. The page's name opens the list, grouped into today, yesterday, this week and by month, showing how each page's notes begin.
+- **Two halves of one thing:** notes take the left 40%, a whiteboard the right 60%. The line between them moves only while it is dragged (a double click resets it) and is remembered. A button at the top left of the drawing, or Ctrl+\\, slides the writing away and back; hidden writing gets no keys. In a window narrower than 760 px the notes go above the drawing. The notes use the same editor, paper and Markdown as the journal.
+- **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. Clicking the page's name renames it. The arrow beside it (Ctrl+P) opens the list, grouped into today, yesterday, this week and by month, showing how each page's notes begin.
 - **Search is a popup over whatever is open** (Ctrl+F or Ctrl+K), covering page names, notes, text on drawings, and the journal. Nothing behind it changes until a result is picked. Before anything is typed it lists what was worked on lately, so Ctrl+F, Return goes back to the previous page.
 
 The drawing side:
 
 - **Quick by design:** `scrapbook --new` (or `--board`) opens straight onto a blank page, also when the app is already running. The launcher icon offers it as an action, and it can be bound to a key. A blank page is not saved until something is written or drawn, so quick pages leave no clutter.
-- Pages can be renamed and moved to the system trash from the list. New ones are named by date until renamed.
+- Pages can be renamed and moved to the system trash from the list. New ones are named like "Page Dec 23" until renamed. Journal days keep their dates as names.
 - Infinite canvas with pan and zoom toward the cursor.
 - Tools: select, pen, rectangle, arrow, text, eraser.
 - Select supports move, resize, delete, duplicate and multi-select. *This was missing from the original tool list, but a board is hard to use without it.*

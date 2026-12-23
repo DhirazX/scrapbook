@@ -12,6 +12,8 @@ AbstractButton {
     contentItem: SketchIcon {
         name: button.icon.name
         size: button.iconSize
+        scale: button.pressed ? 0.86 : 1
+        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutQuad } }
         color: button.highlighted || button.hovered || button.visualFocus ? Theme.accent : Theme.faint
     }
     HoverHandler { cursorShape: Qt.PointingHandCursor }

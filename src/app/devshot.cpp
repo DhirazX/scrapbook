@@ -27,10 +27,19 @@ void setUpDevShot(QQuickWindow *window)
     for (const QString &name : keys) {
         QTimer::singleShot(delay, Qt::PreciseTimer, window, [window, name] {
             // "click:x:y" and "drag:x1:y1:x2:y2" use the left button, in window pixels;
-            // "size:w:h" resizes the window.
+            // "move:x1:y1:x2:y2" only points; "size:w:h" resizes the window.
             const QStringList parts = name.split(u':');
             if (parts.size() == 3 && parts[0] == u"size") {
                 window->resize(parts[1].toInt(), parts[2].toInt());
+                return;
+            }
+            if (parts.size() == 5 && parts[0] == u"move") { // no button held
+                const QPointF a(parts[1].toDouble(), parts[2].toDouble()), b(parts[3].toDouble(), parts[4].toDouble());
+                for (int i = 0; i <= 12; ++i) {
+                    const QPointF p = a + (b - a) * i / 12;
+                    QMouseEvent event(QEvent::MouseMove, p, window->mapToGlobal(p), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                    QCoreApplication::sendEvent(window, &event);
+                }
                 return;
             }
             if (parts.size() >= 3) {

@@ -101,6 +101,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+T"; enabled: window.section !== Main.Journal; onActivated: window.run("journal") }
     Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar; onActivated: window.go(Main.Journal) }
     Shortcut { sequences: [StandardKey.New]; onActivated: window.run("board") }
+    Shortcut { sequence: "Ctrl+P"; enabled: window.section === Main.Pages; onActivated: window.page.showPages(pageName) }
+    Shortcut { sequence: "F2"; enabled: window.section === Main.Pages && nameButton.enabled; onActivated: nameField.begin() }
     Shortcut { sequences: [StandardKey.Find, "Ctrl+K"]; onActivated: window.openSearch() }
     Shortcut { sequence: "Ctrl+,"; onActivated: settings.show() }
     Shortcut { sequences: ["F1", "Ctrl+/"]; onActivated: shortcuts.show() }
@@ -185,14 +187,67 @@ ApplicationWindow {
                 text: qsTr("Older page (Alt+Left)")
                 onClicked: window.page.step(-1)
             }
-            TextButton {
+            Item {
                 id: pageName
+                readonly property real room: nav.to - nav.from - 5 * (older.width + pageNav.spacing)
                 anchors.verticalCenter: parent.verticalCenter
-                text: pageNav.library ? pageNav.library.name : ""
-                width: Math.max(0, Math.min(implicitWidth, nav.to - nav.from - 3 * (older.width + pageNav.spacing)))
-                font.pixelSize: 21
-                highlighted: true
-                tip: qsTr("All pages")
+                height: nameButton.height
+                width: Math.max(0, Math.min(room, nameField.visible ? Math.max(200, nameField.contentWidth + 28) : nameButton.implicitWidth))
+                Behavior on width { enabled: nameField.visible; NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
+                TextButton {
+                    id: nameButton
+                    width: parent.width
+                    visible: !nameField.visible
+                    enabled: window.page !== null && window.page.library.editable
+                    text: pageNav.library ? pageNav.library.name : ""
+                    font.pixelSize: 21
+                    highlighted: true
+                    tip: qsTr("Rename (F2)")
+                    onClicked: nameField.begin()
+                }
+                TextField {
+                    id: nameField
+                    property string renaming // the page this name is for, whatever is opened meanwhile
+                    visible: false
+                    anchors { fill: parent; topMargin: 1; bottomMargin: 1 }
+                    padding: 5
+                    leftPadding: 8
+                    verticalAlignment: Text.AlignVCenter
+                    font { family: Theme.family; pixelSize: 21 }
+                    color: Theme.ink
+                    selectionColor: Theme.selection
+                    selectedTextColor: Theme.ink
+                    maximumLength: 120
+                    background: Rectangle { radius: 7; color: Theme.card; border.color: Theme.accent }
+                    function begin() {
+                        renaming = pageNav.library.boardId
+                        text = pageNav.library.name
+                        visible = true
+                        forceActiveFocus()
+                        selectAll()
+                    }
+                    function end(keep: bool) {
+                        if (!visible)
+                            return
+                        const hadFocus = activeFocus
+                        const wanted = text.trim()
+                        const page = window.page
+                        visible = false // first, so that losing focus does not end it again
+                        const before = renaming === page.library.boardId ? page.library.name : ""
+                        if (keep && wanted !== "" && wanted !== before)
+                            page.library.rename(renaming, wanted)
+                        if (hadFocus)
+                            page.refocus()
+                    }
+                    onAccepted: end(true)
+                    onActiveFocusChanged: if (!activeFocus) end(true)
+                    Keys.onEscapePressed: end(false)
+                }
+            }
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon.name: "down"; iconSize: 18
+                text: qsTr("All pages (Ctrl+P)")
                 onClicked: window.page.showPages(pageName)
             }
             IconButton {
@@ -244,11 +299,15 @@ ApplicationWindow {
         Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.rule }
     }
 
+    component FadeIn: NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 170; easing.type: Easing.OutQuad }
+
     JournalView {
         id: journal
         anchors.fill: parent
         enabled: window.section === Main.Journal // or typing elsewhere would reach the hidden entry
         visible: enabled
+        onVisibleChanged: if (visible) journalIn.restart()
+        FadeIn { id: journalIn; target: journal }
         onEdited: window.writing = true
     }
 
@@ -259,6 +318,8 @@ ApplicationWindow {
         active: false
         enabled: window.section === Main.Pages
         visible: enabled
+        onVisibleChanged: if (visible) Qt.callLater(pagesIn.restart)
+        FadeIn { id: pagesIn; target: pageLoader }
         sourceComponent: PageView {
             Component.onCompleted: { openLast(); focusNotes() }
             onEdited: window.writing = true
@@ -270,7 +331,8 @@ ApplicationWindow {
         active: false
         enabled: window.section === Main.Calendar
         visible: enabled
-        onVisibleChanged: if (visible) { active = true; item.show() }
+        onVisibleChanged: if (visible) { active = true; item.show(); calendarIn.restart() }
+        FadeIn { id: calendarIn; target: calendarLoader }
         sourceComponent: CalendarView {
             day: journal.controller.day
             today: journal.controller.today
@@ -374,6 +436,7 @@ ApplicationWindow {
             modal: true
             focus: true
             padding: 24
+            enter: PopIn {}
             background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 10 }
             contentItem: Column {
                 spacing: 14

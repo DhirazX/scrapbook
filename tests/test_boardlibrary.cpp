@@ -295,7 +295,7 @@ private slots:
     }
     void blankBoardsLeaveNothingBehind()
     {
-        QCOMPARE(m_library->name(), QLocale().toString(QDate::currentDate(), "d MMMM"));
+        QCOMPARE(m_library->name(), "Page " + QLocale().toString(QDate::currentDate(), "MMM d"));
         QVERIFY(m_library->newBoard());
         QVERIFY(m_library->openLast("nope"));
         QCOMPARE(m_library->rename(m_library->boardId(), "Named"), QString());
@@ -311,13 +311,13 @@ private slots:
     }
     void namesByDate()
     {
-        const QString day = QLocale().toString(QDate::currentDate(), "d MMMM");
+        const QString day = "Page " + QLocale().toString(QDate::currentDate(), "MMM d");
         made();
         QCOMPARE(m_library->name(), day);
         made();
-        QCOMPARE(m_library->name(), day + " 2");
+        QCOMPARE(m_library->name(), day + " (2)");
         made();
-        QCOMPARE(m_library->name(), day + " 3");
+        QCOMPARE(m_library->name(), day + " (3)");
         QCOMPARE(m_library->rowCount(), 3);
     }
     void savesInTheBackground()

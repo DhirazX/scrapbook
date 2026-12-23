@@ -53,7 +53,7 @@ set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(scrapbook
     URI Scrapbook
     QML_FILES
-        qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/Hint.qml
+        qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/Hint.qml qml/PopIn.qml
         qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/PagesPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
         qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml qml/ShortcutsPanel.qml
     SOURCES
@@ -92,7 +92,7 @@ target_link_libraries(test_boardcanvas PRIVATE Qt6::Quick)
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
 if(NOT SCRAPBOOK_REAL_DATA)
     add_test(NAME app COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app.sh $<TARGET_FILE:scrapbook>)
-    set_tests_properties(app PROPERTIES TIMEOUT 120
+    set_tests_properties(app PROPERTIES TIMEOUT 150
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
 endif()
 

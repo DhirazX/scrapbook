@@ -90,6 +90,26 @@ wait
     again both "F12,d"
     expect notes_continue "$(boards both) $(notes both)" "1 abcd" ) &
 wait
+(   # Pointing at the bar between them must not move it: drawing right beside it still draws.
+    again hover "move:480:400:497:400,move:497:400:900:400,drag:600:300:700:420" --board
+    expect bar_ignores_pointing "$(elements hover) $(grep -c notesShare "$work/hover/settings.ini")" "1 0" ) &
+(   # Dragging does.
+    again dragbar "drag:497:400:744:400,F12,a" --board
+    expect bar_can_be_dragged "$(grep -o 'notesShare=0.[0-9]' "$work/dragbar/settings.ini") $(notes dragbar)" "notesShare=0.5 a" ) &
+(   # Hidden writing gets no keys, and leaves its place to the drawing; then it is back.
+    f=F12,F12,F12,F12,F12,F12,F12
+    again hide "a,Ctrl+\\,$f,b,p,drag:200:300:400:420,Ctrl+\\,$f,c" --board
+    expect writing_can_be_hidden "$(elements hide) $(notes hide)" "1 ac" ) &
+(   # A page is renamed by clicking its name; the keys go back to the notes after.
+    again title "a,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,click:615:30,x,y,Return,F12,b" --board
+    expect page_renamed "$(grep -h '"name"' "$work"/title/boards/*.json) $(notes title)" '  "name": "xy", ab' ) &
+wait
+(   # Going elsewhere while renaming renames the page it was begun on.
+    again moved "a,F2,x,y,Ctrl+N,F12,b" --board
+    expect rename_stays_with_its_page "$(grep -l '"name": "xy"' "$work"/moved/boards/*.json | xargs grep -h '"notes"')" '  "notes": "a",' ) &
+(   # Escape keeps the old name.
+    again kept "a,F2,x,y,Escape,b" --board
+    expect rename_can_be_cancelled "$(grep -c '"name": "Page ' "$work"/kept/boards/*.json) $(notes kept)" "1 ab" ) &
 (   # Searching from a page stays there, and the keys go back to the notes after.
     again stay "a,Ctrl+F,F12,F12,z,z,F12,F12,F12,Escape,F12,b" --board
     expect search_stays "$(notes stay) $(ls "$work/stay/journal" 2>/dev/null | wc -l)" "ab 0" ) &
@@ -119,11 +139,11 @@ three() {
 export XDG_DATA_HOME=$work/trash
 (   # A double click on the bin takes one board, not the next one too.
     three bin
-    again bin "F12,F12,click:602:28,F12,F12,click:777:159,click:777:159,F12"
+    again bin "F12,F12,Ctrl+P,F12,F12,F12,F12,click:760:156,click:760:156,F12"
     expect double_click_trashes_one "$(boards bin)" "2" ) &
 (   # Escape leaves the name as it was, then closes the list, then keys draw again.
     three name
-    again name "F12,F12,click:602:28,F12,F12,click:743:159,F12,x,Escape,F12,Escape,F12,drag:600:300:800:420"
+    again name "F12,F12,Ctrl+P,F12,F12,F12,F12,click:726:156,F12,x,Escape,F12,Escape,F12,drag:600:300:800:420"
     expect rename_cancelled "$(cat "$work"/name/boards/*.json | grep -c '"x"$\|"name": *"x"') $(elements name)" "0 4" ) &
 wait
 [ ! -e "$work/failed" ]

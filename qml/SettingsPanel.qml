@@ -55,6 +55,8 @@ Popup {
     height: Math.min(implicitHeight, (Overlay.overlay ? Overlay.overlay.height : 560) - 24)
     padding: 18
     horizontalPadding: 8 // the rest is inside, so scrolling does not clip focus rings
+    transformOrigin: Popup.BottomLeft
+    enter: PopIn {}
     focus: true
     onClosed: { folderMessage = ""; folderMessageIsError = false }
 

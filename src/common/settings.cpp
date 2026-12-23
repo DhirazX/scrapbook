@@ -32,6 +32,7 @@ const QString kPaperStyle = QStringLiteral("paperStyle");
 const QString kTextSize = QStringLiteral("textSize");
 const QString kAccent = QStringLiteral("accent");
 const QString kStartOn = QStringLiteral("startOn");
+const QString kNotesHidden = QStringLiteral("notesHidden");
 const QString kNotesShare = QStringLiteral("notesShare");
 constexpr double kLeastShare = 0.2, kMostShare = 0.8, kUsualShare = 0.4;
 const QString kLastBoard = QStringLiteral("lastBoard");
@@ -586,6 +587,7 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     m_textSize = readEnum(m_file, kTextSize, Medium);
     m_accent = readEnum(m_file, kAccent, Rust);
     m_startOn = readEnum(m_file, kStartOn, LastUsed);
+    m_notesHidden = m_file.value(kNotesHidden).toString() == QStringLiteral("true");
     bool isNumber = false;
     const double share = m_file.value(kNotesShare).toDouble(&isNumber);
     m_notesShare = isNumber && share >= kLeastShare && share <= kMostShare ? share : kUsualShare;
@@ -669,6 +671,15 @@ void Settings::setNotesShare(double share)
     m_notesShare = share;
     persist(m_file.fileName(), kNotesShare, share);
     emit notesShareChanged();
+}
+
+void Settings::setNotesHidden(bool hidden)
+{
+    if (m_notesHidden == hidden)
+        return;
+    m_notesHidden = hidden;
+    persist(m_file.fileName(), kNotesHidden, hidden);
+    emit notesHiddenChanged();
 }
 
 void Settings::setLastBoard(const QString &id)

@@ -9,6 +9,8 @@ Popup {
     height: Math.min(implicitHeight, parent ? parent.height - 32 : 520)
     padding: 26
     modal: true
+    transformOrigin: Popup.Center
+    enter: PopIn {}
     dim: false
     focus: true
     background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 10 }
@@ -58,8 +60,11 @@ Popup {
                 rows: [
                     ["Ctrl+F", qsTr("search everything")],
                     ["Ctrl+N", qsTr("new page")],
+                    ["Ctrl+P", qsTr("all pages")],
+                    ["F2", qsTr("rename the page")],
                     ["Alt+Left", qsTr("the one before")],
                     ["Alt+Right", qsTr("the one after")],
+                    ["Ctrl+\\", qsTr("hide the writing")],
                     ["Ctrl+1", qsTr("pages")],
                     ["Ctrl+2", qsTr("journal")],
                     ["Ctrl+,", qsTr("settings")],

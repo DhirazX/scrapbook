@@ -120,10 +120,10 @@ void BoardLibrary::showNew()
 
 QString BoardLibrary::freshName() const
 {
-    const QString day = QLocale().toString(QDate::currentDate(), QStringLiteral("d MMMM"));
+    const QString day = tr("Page %1").arg(QLocale().toString(QDate::currentDate(), QStringLiteral("MMM d")));
     QString name = day;
     for (int i = 2; std::ranges::find(m_list, name, &BoardStore::Info::name) != m_list.end(); ++i)
-        name = QStringLiteral("%1 %2").arg(day).arg(i);
+        name = QStringLiteral("%1 (%2)").arg(day).arg(i);
     return name;
 }
 

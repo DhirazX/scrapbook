@@ -26,6 +26,8 @@ Popup {
     margins: 12
     width: 420
     padding: 12
+    transformOrigin: Popup.Top
+    enter: PopIn {}
     focus: true
     onAboutToShow: { problem = ""; renaming = ""; library.refresh() }
     background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 10 }

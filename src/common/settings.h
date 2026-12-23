@@ -28,6 +28,7 @@ class Settings : public QObject
     Q_PROPERTY(StartOn startOn READ startOn WRITE setStartOn NOTIFY startOnChanged)
     // Remembered by the app, not shown: the page last open, and the notes' share of the window.
     Q_PROPERTY(double notesShare READ notesShare WRITE setNotesShare NOTIFY notesShareChanged)
+    Q_PROPERTY(bool notesHidden READ notesHidden WRITE setNotesHidden NOTIFY notesHiddenChanged)
     Q_PROPERTY(QString lastBoard READ lastBoard WRITE setLastBoard NOTIFY lastChanged)
     Q_PROPERTY(QString notice READ notice CONSTANT)
     Q_PROPERTY(bool journalFolderIsDefault READ journalFolderIsDefault NOTIFY journalFolderChanged)
@@ -62,6 +63,8 @@ public:
     void setStartOn(StartOn start);
     double notesShare() const { return m_notesShare; }
     void setNotesShare(double share);
+    bool notesHidden() const { return m_notesHidden; }
+    void setNotesHidden(bool hidden);
     QString lastBoard() const { return m_lastBoard; }
     void setLastBoard(const QString &id);
 
@@ -91,6 +94,7 @@ signals:
     void startOnChanged();
     void lastChanged();
     void notesShareChanged();
+    void notesHiddenChanged();
     void journalFolderChanged();
     void boardsFolderChanged();
 
@@ -103,6 +107,7 @@ private:
     Accent m_accent = Rust;
     StartOn m_startOn = LastUsed;
     double m_notesShare = 0.4;
+    bool m_notesHidden = false;
     QString m_lastBoard;
     QString m_journalFolder; // empty = default
     QString m_boardsFolder;

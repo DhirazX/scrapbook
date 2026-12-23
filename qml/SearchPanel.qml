@@ -13,12 +13,13 @@ Popup {
     y: parent ? Math.max(16, parent.height * 0.14) : 0
     padding: 14
     focus: true
+    transformOrigin: Popup.Top
+    enter: PopIn {}
     modal: true
     Overlay.modal: Rectangle { color: Qt.alpha(Theme.dark ? "#000000" : Theme.ink, Theme.dark ? 0.35 : 0.12) }
     background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 14 }
 
     onAboutToShow: { field.text = ""; results.openPage = openPage; results.refresh() }
-    onOpened: field.forceActiveFocus()
     onClosed: field.openFirst = false
 
     SearchModel { id: results; query: field.text }
@@ -32,6 +33,7 @@ Popup {
             SketchIcon { id: glass; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 24 }
             TextField {
                 id: field
+                focus: true // has the keyboard at once, even while the popup is still appearing
                 width: parent.width - glass.width - parent.spacing
                 padding: 6
                 placeholderText: qsTr("Search pages and journal")

@@ -28,7 +28,8 @@ Rectangle {
         opacity: enabled ? 1 : 0.35
         background: Rectangle {
             radius: 9
-            color: tool.active ? Theme.selection : "transparent"
+            color: tool.active ? Theme.selection : Qt.alpha(Theme.selection, 0)
+            Behavior on color { ColorAnimation { duration: 130 } }
             border.width: tool.visualFocus ? 1 : 0
             border.color: Theme.faint
         }

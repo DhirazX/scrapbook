@@ -58,7 +58,7 @@ public:
     // nothing, if that fails.
     Q_INVOKABLE bool openBoard(const QString &id);
     Q_INVOKABLE bool step(int direction); // -1 older, 1 newer
-    // A blank board named by date ("23 December", then "23 December 2", ...). No file is
+    // A blank page named by date ("Page Dec 23", then "Page Dec 23 (2)", ...). No file is
     // written, and it is not listed, until it has content. Reuses the current one if blank.
     Q_INVOKABLE bool newBoard();
     // The given board if it exists, else the newest, else a blank one.
