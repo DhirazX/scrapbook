@@ -7,7 +7,7 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "install", "generator": "Ninja", "binaryDir": "${sourceDir}/build/install",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCRAPBOOK_REAL_DATA": "ON",
-        "SCRAPBOOK_EXPERIMENTS": "OFF", "CMAKE_INSTALL_PREFIX": "$env{HOME}/.local" } }
+        "CMAKE_INSTALL_PREFIX": "$env{HOME}/.local" } }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },

@@ -96,7 +96,12 @@ Item {
     }
 
     BoardTools {
-        anchors { bottom: parent.bottom; bottomMargin: 16; horizontalCenter: parent.horizontalCenter }
+        // In the middle, but clear of the gear, and smaller if the window is very narrow.
+        readonly property real gearSpace: 64
+        anchors { bottom: parent.bottom; bottomMargin: 16 }
+        transformOrigin: Item.BottomLeft
+        scale: Math.min(1, (view.width - gearSpace - 12) / width)
+        x: Math.max(gearSpace, (view.width - width * scale) / 2)
         canvas: surface.canvas
         document: library.document
         visible: library.editable

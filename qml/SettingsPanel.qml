@@ -12,6 +12,7 @@ Popup {
     // An empty url means "use the default folder".
     signal journalFolderPicked(url folder)
     signal boardsFolderPicked(url folder)
+    signal shortcutsWanted()
 
     // The outcome of the last folder change, set by the owner; cleared on closing.
     property string folderMessage
@@ -398,6 +399,14 @@ Popup {
                     : qsTr("Changing a folder copies what's in it and leaves the old one alone.")
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
+            }
+            TextButton {
+                x: -6
+                text: qsTr("keyboard shortcuts")
+                font.pixelSize: 16
+                tip: qsTr("F1")
+                onClicked: panel.shortcutsWanted()
+                FocusRing { anchors.margins: 1 }
             }
         }
     }

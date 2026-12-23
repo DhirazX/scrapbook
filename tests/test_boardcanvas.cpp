@@ -590,6 +590,16 @@ private slots:
         m_canvas->commitText({}, {}, "", {});
         QVERIFY(all().isEmpty());
     }
+    void enormousTextIsKept()
+    {
+        put({});
+        m_canvas->setTool(BoardCanvas::Text);
+        click({300, 300});
+        const QString blob(1'000'000, u'W'); // one line, wider than a board allows
+        m_canvas->commitText({}, {0, 0}, blob, {});
+        QCOMPARE(all().size(), 1);
+        QVERIFY(all()[0].text == blob);
+    }
     void textWhoseOriginalVanishedIsKept()
     {
         put({note(0, 0, "old")});

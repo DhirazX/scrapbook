@@ -7,7 +7,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(SCRAPBOOK_REAL_DATA "Use ~/Scrapbook instead of ~/Scrapbook-dev" OFF)
-option(SCRAPBOOK_EXPERIMENTS "Build the throwaway Phase 0 experiments" ON)
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Concurrent Gui Network Qml Quick QuickControls2 Test)
 qt_standard_project_setup(REQUIRES 6.11)
@@ -55,7 +54,7 @@ qt_add_qml_module(scrapbook
     QML_FILES
         qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/BoardView.qml
         qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/BoardsPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
-        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml
+        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml qml/ShortcutsPanel.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/searchmodel.cpp src/journal/searchmodel.h
@@ -89,16 +88,8 @@ target_link_libraries(test_boardcanvas PRIVATE Qt6::Quick)
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
 if(NOT SCRAPBOOK_REAL_DATA)
     add_test(NAME app COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app.sh $<TARGET_FILE:scrapbook>)
-    set_tests_properties(app PROPERTIES TIMEOUT 60
+    set_tests_properties(app PROPERTIES TIMEOUT 90
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
 endif()
 
 include(packaging/install.cmake)
-
-if(SCRAPBOOK_EXPERIMENTS)
-    foreach(exp canvas)
-        if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/experiments/${exp}/CMakeLists.txt)
-            add_subdirectory(experiments/${exp})
-        endif()
-    endforeach()
-endif()

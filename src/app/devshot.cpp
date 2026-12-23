@@ -26,8 +26,13 @@ void setUpDevShot(QQuickWindow *window)
     int delay = 500; // precise timers below: coarse ones can fire out of order
     for (const QString &name : keys) {
         QTimer::singleShot(delay, Qt::PreciseTimer, window, [window, name] {
-            // "click:x:y" and "drag:x1:y1:x2:y2" use the left button, in window pixels.
+            // "click:x:y" and "drag:x1:y1:x2:y2" use the left button, in window pixels;
+            // "size:w:h" resizes the window.
             const QStringList parts = name.split(u':');
+            if (parts.size() == 3 && parts[0] == u"size") {
+                window->resize(parts[1].toInt(), parts[2].toInt());
+                return;
+            }
             if (parts.size() >= 3) {
                 const QPointF from(parts[1].toDouble(), parts[2].toDouble());
                 const QPointF to = parts.size() >= 5 ? QPointF(parts[3].toDouble(), parts[4].toDouble()) : from;

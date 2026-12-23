@@ -1,6 +1,6 @@
 # scrapbook: v1 spec
 
-Status: journal, look, settings, calendar and whiteboard built; a week of real use (Phase 3) and finishing (Phase 5) remain. Last updated 2026-12-23.
+Status: everything planned for v1 is built; a week of real use (Phase 3) remains. Last updated 2026-12-23.
 
 A personal, offline, native Linux app with two sections:
 
@@ -101,7 +101,7 @@ How we get there:
 - After a large zoom change, curves are rebuilt at suitable detail once the zoom settles.
 - Rejected: `QQuickPaintedItem` and QML `Canvas`, which repaint in software and slow down as strokes accumulate; one QML object per element, which is too heavy.
 
-**Proven in Phase 0** (`experiments/canvas`), fullscreen at 1920x1080 on the Intel GPU: 2,000 elements hold 60 fps while panning and zooming. 10,000 stay smooth at normal zoom but drop to about 44 fps when zooming the whole board. The first full view of a 2,000-element board has one 91 ms frame. For Phase 4:
+**Proven in Phase 0**, fullscreen at 1920x1080 on the Intel GPU: 2,000 elements hold 60 fps while panning and zooming. 10,000 stay smooth at normal zoom but drop to about 44 fps when zooming the whole board. The first full view of a 2,000-element board has one 91 ms frame. For Phase 4:
 
 - Vertex count is the main cost: simplify strokes on release and again when building geometry.
 - Use feathered edges, not MSAA.
@@ -213,7 +213,7 @@ To install or update: `cmake --preset install && cmake --build --preset install 
 **4. Whiteboard.** (Started before the week of Phase 3 is over, by choice.) Storage and canvas first, then pen, shapes and text, then selection, eraser and undo.
 *Done when:* storage and undo tests pass and a 2,000-element board pans at 60 fps.
 
-**5. Finish.** Icon, keyboard shortcuts, clean install and uninstall, short README.
+**5. Finish.** Icon, keyboard shortcuts (F1 shows them), clean install and uninstall, short README.
 *Done when:* a clean checkout builds and installs with the documented commands.
 
 ## 9. Still open

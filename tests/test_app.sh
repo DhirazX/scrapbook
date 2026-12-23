@@ -28,6 +28,7 @@ wait
 run settings        "hello" "Ctrl+Comma,x,Backspace,Escape,y"  "helloy" &
 run search_return   "hello" "Ctrl+F,h,e,l,Return,F12,F12,F12,F12,F12,F12,F12,F12,z" "zlo" &
 run calendar_back   "hello" "Ctrl+D,F12,F12,Return,F12,F12,y"  "helloy" &
+run shortcuts       "hello" "F1,x,Escape,y"                    "helloy" &
 run no_tomorrow     "hello" "Alt+Right,y"                      "helloy" &
 wait
 
@@ -79,5 +80,23 @@ wait
 (   # The bar and the header do not draw on the board under them.
     again bar "click:550:720,drag:400:30:600:30" --board
     expect bar_does_not_draw "$(boards bar)" "0" ) &
+wait
+# Three boards for the list; trashed ones must not end up in the real trash.
+three() {
+    mkdir -p "$work/$1/boards" "$work/trash"
+    for n in 1 2 3; do
+        printf '{"version":1,"name":"b%s","elements":[{"id":"a","type":"rect","x":0,"y":0,"w":90,"h":60,"color":"ink","filled":false,"thickness":1,"seed":1}]}' \
+            $n > "$work/$1/boards/board$n.json"
+    done
+}
+export XDG_DATA_HOME=$work/trash
+(   # A double click on the bin takes one board, not the next one too.
+    three bin
+    again bin "Ctrl+2,F12,click:550:30,F12,F12,click:694:122,click:694:122,F12"
+    expect double_click_trashes_one "$(boards bin)" "2" ) &
+(   # Escape leaves the name as it was, then closes the list, then keys draw again.
+    three name
+    again name "Ctrl+2,F12,click:550:30,F12,F12,click:660:122,F12,x,Escape,F12,Escape,F12,r,drag:300:300:500:420"
+    expect rename_cancelled "$(cat "$work"/name/boards/*.json | grep -c '"x"$\|"name": *"x"') $(elements name)" "0 4" ) &
 wait
 [ ! -e "$work/failed" ]

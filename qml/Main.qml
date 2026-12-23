@@ -93,12 +93,17 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar; onActivated: window.go(Settings.lastSection === "board" ? Main.Board : Main.Journal) }
     Shortcut { sequences: [StandardKey.New]; onActivated: window.run("board") }
     Shortcut { sequence: "Ctrl+,"; onActivated: settings.show() }
+    Shortcut { sequences: ["F1", "Ctrl+/"]; onActivated: shortcuts.show() }
 
     header: Item {
         id: nav
         height: 58
         // Dragged or clicked here, nothing reaches the page.
         readonly property bool roomy: width >= 900
+        // The title goes in the middle, unless a narrow (say, tiled) window leaves no room there.
+        readonly property real from: brand.x + brand.width + 8
+        readonly property real to: sections.x - 8
+        function place(size: real): real { return Math.max(from, Math.min((width - size) / 2, to - size)) }
 
         AbstractButton {
             id: brand
@@ -123,11 +128,13 @@ ApplicationWindow {
         // What is open, in the middle.
         Row {
             id: dayNav
-            anchors.centerIn: parent
+            anchors.verticalCenter: parent.verticalCenter
+            x: nav.place(width)
             visible: window.section === Main.Journal
             spacing: 2
             readonly property JournalController day: journal.controller
             IconButton {
+                id: earlier
                 anchors.verticalCenter: parent.verticalCenter
                 icon.name: "left"; iconSize: 20
                 text: qsTr("Previous day (Alt+Left)")
@@ -136,6 +143,7 @@ ApplicationWindow {
             TextButton {
                 anchors.verticalCenter: parent.verticalCenter
                 text: dayNav.day.title
+                width: Math.max(0, Math.min(implicitWidth, nav.to - nav.from - 2 * (earlier.width + dayNav.spacing)))
                 font.pixelSize: 21
                 highlighted: true
                 tip: qsTr("Calendar (Ctrl+D)")
@@ -153,9 +161,10 @@ ApplicationWindow {
         }
         TextButton {
             id: boardName
-            anchors.centerIn: parent
+            anchors.verticalCenter: parent.verticalCenter
+            x: nav.place(width)
             visible: window.section === Main.Board
-            width: Math.min(implicitWidth, nav.width - 2 * Math.max(sections.width + 24, brand.width + 24))
+            width: Math.max(0, Math.min(implicitWidth, nav.to - nav.from))
             text: window.board ? window.board.library.name : ""
             font.pixelSize: 21
             highlighted: true
@@ -163,7 +172,8 @@ ApplicationWindow {
             onClicked: window.board.showBoards(boardName)
         }
         InkText {
-            anchors.centerIn: parent
+            anchors.verticalCenter: parent.verticalCenter
+            x: nav.place(width)
             visible: window.section === Main.Calendar
             text: qsTr("calendar")
             font.pixelSize: 21
@@ -240,6 +250,15 @@ ApplicationWindow {
         onClicked: settings.show()
     }
 
+    function focusPage() {
+        if (section === Main.Board)
+            board.focusCanvas()
+        else if (section === Main.Journal)
+            journal.focusEditor()
+        else
+            calendarLoader.item.show()
+    }
+
     // Built the first time they are opened, to keep startup fast.
     component Panel: Loader {
         active: false
@@ -267,7 +286,23 @@ ApplicationWindow {
             }
             onJournalFolderPicked: folder => change("journal", folder)
             onBoardsFolderPicked: folder => change("boards", folder)
-            onClosed: if (window.section === Main.Board) window.board.focusCanvas(); else journal.focusEditor()
+            property bool shortcutsNext: false // opened once this has let go of the keyboard
+            onShortcutsWanted: { shortcutsNext = true; close() }
+            onClosed: {
+                window.focusPage()
+                if (shortcutsNext) {
+                    shortcutsNext = false
+                    shortcuts.show()
+                }
+            }
+        }
+    }
+
+    Panel {
+        id: shortcuts
+        sourceComponent: ShortcutsPanel {
+            parent: window.contentItem
+            onClosed: window.focusPage()
         }
     }
 
