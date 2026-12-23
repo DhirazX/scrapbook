@@ -21,7 +21,7 @@ Item {
             return null
         const r = editor.positionToRectangle(at)
         const off = x - r.x
-        const near = y >= r.y && y <= r.y + r.height && Math.abs(off) <= Theme.textSize
+        const near = y >= r.y && y <= r.y + r.height && Math.abs(off) <= Theme.writingSize
         return near && !(at === link.start + 2 && off < 0) && !(at === link.end - 2 && off > 0) ? link : null
     }
 
@@ -141,14 +141,15 @@ Item {
         focusPolicy: Qt.NoFocus
         font.pixelSize: 16
     }
+    FontMetrics { id: metrics; font { family: Theme.family; pixelSize: 16 } }
     Flow {
         id: from
         readonly property int most: 8
-        readonly property int belowText: 3
+        readonly property int belowText: Math.round(Theme.lineHeight / 5 - metrics.descent) // like the text above
         property string allFor // the page for which every name is shown
         readonly property bool all: allFor === links.library.boardId
         readonly property var pages: links.library.linkedFrom
-        readonly property real foot: links.scroller.height - height - 64 // clear of the gear
+        readonly property real foot: links.scroller.height - height - 20
         visible: pages.length > 0 && links.library.editable
         width: parent.width
         y: Math.max(links.editor.implicitHeight + Theme.lineHeight, Math.floor(foot / Theme.lineHeight) * Theme.lineHeight)

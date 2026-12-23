@@ -336,11 +336,15 @@ QString BoardStore::trash(const QString &id)
         return QStringLiteral("Not a valid board");
     if (const QString problem = problemWith(m_folder); !problem.isEmpty())
         return problem;
-    QFile file(pathOf(m_folder, id));
+    const QString path = pathOf(m_folder, id);
+    QFile file(path);
     if (!QFileInfo(file.fileName()).isSymLink() && !file.exists())
         return {}; // already gone
     if (!file.moveToTrash())
         return QStringLiteral("The board could not be moved to the trash: %1").arg(file.errorString());
+    // Qt copies when it cannot move, and calls it done even if the original then stays.
+    if (QFileInfo::exists(path) || QFileInfo(path).isSymLink())
+        return QStringLiteral("The board could not be moved to the trash: its folder cannot be written to.");
     return {};
 }
 

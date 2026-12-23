@@ -13,7 +13,10 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/scrapbook.desktop
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES ${CMAKE_CURRENT_LIST_DIR}/scrapbook.svg
     DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-install(FILES ${PROJECT_SOURCE_DIR}/assets/fonts/Excalifont-OFL.txt
+install(FILES
+    ${PROJECT_SOURCE_DIR}/assets/fonts/Excalifont-OFL.txt
+    ${PROJECT_SOURCE_DIR}/assets/fonts/LiberationSerif-OFL.txt
+    ${PROJECT_SOURCE_DIR}/assets/fonts/FantasqueSansMNerdFont-OFL.txt
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/scrapbook)
 
 add_custom_target(uninstall

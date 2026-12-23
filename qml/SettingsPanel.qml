@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Shapes
 
-// Opens just above its parent, the gear in the bottom-left corner.
+// Opens just above its parent, in the bottom-left corner.
 // Appearance changes apply at once. Folder changes are only requested, because the
 // owner has to save the open entry before entries are copied.
 Popup {
@@ -277,6 +277,35 @@ Popup {
                                     width: 2; height: 2; radius: 1
                                     color: parent.pencil
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Setting {
+                label: qsTr("font")
+                Repeater {
+                    model: [qsTr("handwriting"), qsTr("serif"), qsTr("nerd font")]
+                    Choice {
+                        id: face
+                        required property int index
+                        required property string modelData
+                        name: modelData
+                        tip: ""
+                        active: Settings.writingFont === index
+                        height: 30
+                        anchors.verticalCenter: parent.verticalCenter
+                        onClicked: Settings.writingFont = index
+                        // Each in its own font, on a shared baseline.
+                        contentItem: Item {
+                            implicitWidth: sample.implicitWidth
+                            InkText {
+                                id: sample
+                                y: 21 - baselineOffset
+                                text: face.name
+                                font { family: Fonts.preview(face.index); pixelSize: [18, 19, 16][face.index] }
+                                color: face.active ? Theme.accent : face.hovered ? Theme.ink : Theme.faint
                             }
                         }
                     }

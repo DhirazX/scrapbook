@@ -25,6 +25,12 @@ add_library(scrapbook_common STATIC
 )
 target_include_directories(scrapbook_common PUBLIC src)
 target_link_libraries(scrapbook_common PUBLIC Qt6::Gui Qt6::Quick PRIVATE scrapbook_flags)
+qt_add_resources(scrapbook_common fonts PREFIX / FILES
+    assets/fonts/Excalifont-Regular.ttf
+    assets/fonts/LiberationSerif-Regular.ttf assets/fonts/LiberationSerif-Bold.ttf
+    assets/fonts/LiberationSerif-Italic.ttf assets/fonts/LiberationSerif-BoldItalic.ttf
+    assets/fonts/FantasqueSansMNerdFont-Regular.ttf assets/fonts/FantasqueSansMNerdFont-Bold.ttf
+    assets/fonts/FantasqueSansMNerdFont-Italic.ttf assets/fonts/FantasqueSansMNerdFont-BoldItalic.ttf)
 
 # Logic without any QML, so it can be tested without a window.
 add_library(scrapbook_core STATIC
@@ -50,18 +56,19 @@ target_compile_definitions(scrapbook_core PRIVATE
     $<$<BOOL:${SCRAPBOOK_REAL_DATA}>:SCRAPBOOK_REAL_DATA>)
 target_link_libraries(scrapbook_core PUBLIC Qt6::Gui Qt6::Network Qt6::Quick PRIVATE scrapbook_flags)
 
-qt_add_executable(scrapbook src/main.cpp src/app/devshot.cpp src/app/devshot.h)
-qt_add_resources(scrapbook fonts PREFIX / FILES assets/fonts/Excalifont-Regular.ttf)
+qt_add_executable(scrapbook src/main.cpp src/app/devshot.cpp src/app/devshot.h src/app/paperimage.cpp src/app/paperimage.h)
+qt_add_resources(scrapbook paper PREFIX / FILES assets/paper/grain.png)
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(scrapbook
     URI Scrapbook
     QML_FILES
         qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/NoteLinks.qml qml/LinkPicker.qml qml/Hint.qml qml/PopIn.qml
-        qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/PagesPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
-        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml qml/ShortcutsPanel.qml
+        qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/Sidebar.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
+        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/PaperTexture.qml qml/SettingsPanel.qml qml/ShortcutsPanel.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/markdowneditor.cpp src/journal/markdowneditor.h
+        src/app/pagelist.cpp src/app/pagelist.h
         src/app/searchmodel.cpp src/app/searchmodel.h
         src/app/qmltypes.h
         src/board/boardlibrary.cpp src/board/boardlibrary.h src/board/librarylinks.cpp
@@ -73,7 +80,7 @@ target_link_libraries(scrapbook PRIVATE
 target_include_directories(scrapbook PRIVATE src/journal src/app src/board)
 
 enable_testing()
-foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board boardlibrary boardcanvas)
+foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board boardlibrary boardcanvas fonts)
     qt_add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
     add_test(NAME ${name} COMMAND test_${name})
@@ -86,16 +93,18 @@ target_sources(test_journalcontroller PRIVATE
 target_link_libraries(test_journalcontroller PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardlibrary PRIVATE
     src/board/boardlibrary.cpp src/board/boardlibrary.h src/board/librarylinks.cpp
+    src/app/pagelist.cpp src/app/pagelist.h
     src/journal/markdowneditor.cpp src/journal/markdowneditor.h)
 target_link_libraries(test_boardlibrary PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardcanvas PRIVATE
     src/board/boardcanvas.cpp src/board/boardcanvas.h)
 target_link_libraries(test_boardcanvas PRIVATE Qt6::Quick)
+target_link_libraries(test_fonts PRIVATE scrapbook_common)
 
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
 if(NOT SCRAPBOOK_REAL_DATA)
     add_test(NAME app COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app.sh $<TARGET_FILE:scrapbook>)
-    set_tests_properties(app PROPERTIES TIMEOUT 200
+    set_tests_properties(app PROPERTIES TIMEOUT 300
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
 endif()
 

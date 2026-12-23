@@ -99,9 +99,11 @@ QVariantList BoardLibrary::linkTargets(const QString &query) const
     }
     std::ranges::stable_sort(matches, {}, &Match::order); // the list itself is by last change
     QVariantList found;
+    const QDate yesterday = QDate::currentDate().addDays(-1);
     for (const Match &match : std::as_const(matches).first(std::min<qsizetype>(matches.size(), kMostTargets))) {
+        const bool lately = m_list[match.row].modified.date() == yesterday; // a time alone would not say so
         found.append(QVariantMap{{QStringLiteral("id"), m_list[match.row].id}, {QStringLiteral("name"), m_list[match.row].name},
-                                 {QStringLiteral("when"), data(index(match.row), WhenRole)}});
+                                 {QStringLiteral("when"), lately ? tr("yesterday") : data(index(match.row), WhenRole)}});
     }
     if (const QString name = titleOf(QStringLiteral("# ") + typed); !exact && !name.isEmpty())
         found.append(QVariantMap{{QStringLiteral("id"), QString()}, {QStringLiteral("name"), name}, {QStringLiteral("when"), QString()}});

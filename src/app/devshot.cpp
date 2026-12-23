@@ -3,6 +3,7 @@
 #include "common/paths.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QDropEvent>
 #include <QKeyEvent>
@@ -17,6 +18,10 @@ Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key,
                                     Qt::KeyboardModifiers mods, const QString &text = QString(),
                                     bool autorep = false, ushort count = 1);
 
+Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global,
+                                      Qt::MouseButtons state, Qt::MouseButton button, QEvent::Type type,
+                                      Qt::KeyboardModifiers mods, int timestamp);
+
 namespace scrapbook {
 
 void setUpDevShot(QQuickWindow *window)
@@ -28,15 +33,15 @@ void setUpDevShot(QQuickWindow *window)
     int delay = 500; // precise timers below: coarse ones can fire out of order
     for (const QString &name : keys) {
         QTimer::singleShot(delay, Qt::PreciseTimer, window, [window, name] {
-            // "click:x:y" and "drag:x1:y1:x2:y2" use the left button, in window pixels;
-            // "drop:x:y:id" drops a page and "dragover:x:y:id" holds it there;
+            // "click:x:y" and "drag:x1:y1:x2:y2" use the left button, in window pixels, "rclick" the right;
+            // "page:x:y:id" drops a page and "pageover:x:y:id" holds it there;
             // "move:x1:y1:x2:y2" only points; "size:w:h" resizes the window.
             const QStringList parts = name.split(u':');
             if (parts.size() == 3 && parts[0] == u"size") {
                 window->resize(parts[1].toInt(), parts[2].toInt());
                 return;
             }
-            if (parts.size() >= 4 && (parts[0] == u"drop" || parts[0] == u"dragover")) { // a page, by its id
+            if (parts.size() >= 4 && (parts[0] == u"page" || parts[0] == u"pageover")) { // a page, by its id
                 QMimeData page;
                 page.setData(QStringLiteral("application/x-scrapbook-page"), parts[3].toUtf8());
                 const QPoint at(parts[1].toInt(), parts[2].toInt());
@@ -44,10 +49,24 @@ void setUpDevShot(QQuickWindow *window)
                 QCoreApplication::sendEvent(window, &enter);
                 QDragMoveEvent over(at, Qt::CopyAction, &page, Qt::LeftButton, Qt::NoModifier);
                 QCoreApplication::sendEvent(window, &over);
-                if (parts[0] == u"drop") {
+                if (parts[0] == u"page") {
                     QDropEvent drop(at, Qt::CopyAction, &page, Qt::LeftButton, Qt::NoModifier);
                     QCoreApplication::sendEvent(window, &drop);
                 }
+                return;
+            }
+            // "hold:x:y" presses, "pull:x:y" moves on and "drop:x:y" lets go, each a step of its own
+            // and by the same route as a real mouse, which dragging something out needs.
+            if (parts.size() == 3 && (parts[0] == u"hold" || parts[0] == u"pull" || parts[0] == u"drop")) {
+                static QElapsedTimer clock;
+                if (!clock.isValid())
+                    clock.start();
+                const QPointF p(parts[1].toDouble(), parts[2].toDouble());
+                const bool hold = parts[0] == u"hold", drop = parts[0] == u"drop";
+                qt_handleMouseEvent(window, p, window->mapToGlobal(p), drop ? Qt::NoButton : Qt::LeftButton,
+                                    hold || drop ? Qt::LeftButton : Qt::NoButton,
+                                    hold ? QEvent::MouseButtonPress : drop ? QEvent::MouseButtonRelease : QEvent::MouseMove,
+                                    Qt::NoModifier, int(clock.elapsed()) + 1);
                 return;
             }
             if (parts.size() == 5 && parts[0] == u"move") { // no button held
@@ -62,15 +81,16 @@ void setUpDevShot(QQuickWindow *window)
             if (parts.size() >= 3) {
                 const QPointF from(parts[1].toDouble(), parts[2].toDouble());
                 const QPointF to = parts.size() >= 5 ? QPointF(parts[3].toDouble(), parts[4].toDouble()) : from;
+                const auto used = parts[0] == u"rclick" ? Qt::RightButton : Qt::LeftButton;
                 const auto send = [&](QEvent::Type type, QPointF p, Qt::MouseButton button, Qt::MouseButtons held) {
                     QMouseEvent event(type, p, window->mapToGlobal(p), button, held, Qt::NoModifier);
                     QCoreApplication::sendEvent(window, &event);
                 };
                 send(QEvent::MouseMove, from, Qt::NoButton, Qt::NoButton);
-                send(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+                send(QEvent::MouseButtonPress, from, used, used);
                 for (int i = 1; from != to && i <= 12; ++i)
-                    send(QEvent::MouseMove, from + (to - from) * i / 12, Qt::NoButton, Qt::LeftButton);
-                send(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+                    send(QEvent::MouseMove, from + (to - from) * i / 12, Qt::NoButton, used);
+                send(QEvent::MouseButtonRelease, to, used, Qt::NoButton);
                 return;
             }
             const QKeySequence sequence(QString(name).replace(QStringLiteral("Comma"), QStringLiteral(",")));

@@ -19,10 +19,55 @@ ApplicationWindow {
     property bool closeAnyway: false
     readonly property PageView page: pageLoader.item as PageView
 
-    // The gear fades away while writing, until the mouse moves.
-    property bool writing: false
+    // The sidebar moves the page aside. Where there is no room for both it lies over the
+    // page instead, and only while it is being used: such a window never starts out covered.
+    readonly property bool floating: width < 1000
+    property bool drawer: false
+    readonly property bool sidebarOpen: floating ? drawer : Settings.sidebarOpen
+    readonly property bool covered: floating && drawer
+    property bool sliding: false // only when asked to, not when the window changes size
+    property real sidebarShown: sidebarOpen ? 1 : 0
+    Behavior on sidebarShown { enabled: window.sliding; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    onFloatingChanged: { drawer = false; Qt.callLater(recoverFocus) }
+    onSidebarOpenChanged: if (sidebarOpen && drawn) fillSidebar()
+
+    function slideSidebar(open: bool) {
+        sliding = true
+        if (floating)
+            drawer = open
+        else
+            Settings.sidebarOpen = open
+        sliding = false
+    }
+    function openSidebar(withKeys: bool) {
+        fillSidebar()
+        if (!sidebarOpen) {
+            if (page)
+                page.refresh() // other programs may have changed something
+            slideSidebar(true)
+        }
+        if (withKeys || covered)
+            sidebar.item.focusList()
+    }
+    function closeSidebar() {
+        const hadKeys = covered || sidebar.activeFocus
+        slideSidebar(false)
+        if (hadKeys)
+            focusPage()
+    }
+    function uncover() { if (covered) closeSidebar() }
+
+    // The page comes first; what is in the sidebar follows once that is on screen.
+    property bool drawn: false
+    Connections { target: window; enabled: !window.drawn; function onFrameSwapped() { window.drawn = true; soon.start() } }
+    Timer { id: soon; interval: 1; onTriggered: if (window.sidebarOpen) window.fillSidebar() }
+    function fillSidebar() {
+        pageLoader.active = true // has the list
+        sidebar.active = true
+    }
 
     function go(to: int) {
+        uncover()
         if (to === Main.Pages)
             pageLoader.active = true
         section = to
@@ -34,8 +79,9 @@ ApplicationWindow {
             if (panel.item)
                 panel.item.close()
         }
-        if (page)
-            page.closePopups()
+        if (sidebar.item)
+            sidebar.item.closePopups()
+        uncover()
         if (command === "board") {
             go(Main.Pages)
             page.newPage()
@@ -83,29 +129,19 @@ ApplicationWindow {
         }
     }
 
-    HoverHandler {
-        property point last
-        onPointChanged: {
-            const p = point.position
-            if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) > 3) {
-                last = p
-                window.writing = false
-            }
-        }
-    }
-
     Shortcut { sequence: "Ctrl+1"; onActivated: window.go(Main.Pages) }
     Shortcut { sequence: "Ctrl+2"; onActivated: window.go(Main.Journal) }
     Shortcut { sequence: "Ctrl+3"; onActivated: window.go(Main.Calendar) }
     Shortcut { sequence: "Ctrl+D"; enabled: window.section === Main.Journal; onActivated: window.go(Main.Calendar) }
     Shortcut { sequence: "Ctrl+T"; enabled: window.section !== Main.Journal; onActivated: window.run("journal") }
-    Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar; onActivated: window.go(Main.Journal) }
+    Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar && !sidebar.activeFocus; onActivated: window.go(Main.Journal) }
     Shortcut { sequences: [StandardKey.New]; onActivated: window.run("board") }
-    Shortcut { sequence: "Ctrl+P"; enabled: window.section === Main.Pages; onActivated: window.page.showPages(pageName) }
-    Shortcut { sequence: "F2"; enabled: window.section === Main.Pages && nameButton.enabled; onActivated: nameField.begin() }
+    Shortcut { sequence: "Ctrl+B"; onActivated: if (window.sidebarOpen) window.closeSidebar(); else window.openSidebar(false) }
+    Shortcut { sequence: "Ctrl+P"; onActivated: window.openSidebar(true) }
+    Shortcut { sequence: "F2"; enabled: window.section === Main.Pages && nameButton.enabled && !sidebar.activeFocus; onActivated: nameField.begin() }
     Shortcut { sequences: [StandardKey.Find, "Ctrl+K"]; onActivated: window.openSearch() }
-    Shortcut { sequence: "Ctrl+,"; onActivated: settings.show() }
-    Shortcut { sequences: ["F1", "Ctrl+/"]; onActivated: shortcuts.show() }
+    Shortcut { sequence: "Ctrl+,"; onActivated: window.openSettings() }
+    Shortcut { sequences: ["F1", "Ctrl+/"]; onActivated: { window.uncover(); shortcuts.show() } }
 
     header: Item {
         id: nav
@@ -117,9 +153,19 @@ ApplicationWindow {
         readonly property real to: sections.x - 8
         function place(size: real): real { return Math.max(from, Math.min((width - size) / 2, to - size)) }
 
+        // Using anything else up here puts a floating sidebar away.
+        PointHandler { onActiveChanged: if (active && !sidebarButton.contains(sidebarButton.mapFromItem(nav, point.position))) window.uncover() }
+
+        IconButton {
+            id: sidebarButton
+            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+            icon.name: "sidebar"; iconSize: 24
+            text: window.sidebarOpen ? qsTr("Close the sidebar (Ctrl+B)") : qsTr("Open the sidebar (Ctrl+B)")
+            onClicked: if (window.sidebarOpen) window.closeSidebar(); else window.openSidebar(false)
+        }
         AbstractButton {
             id: brand
-            anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+            anchors { left: sidebarButton.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
             focusPolicy: Qt.TabFocus
             Accessible.name: qsTr("scrapbook, pages")
             onClicked: window.go(Main.Pages)
@@ -189,7 +235,7 @@ ApplicationWindow {
             }
             Item {
                 id: pageName
-                readonly property real room: nav.to - nav.from - 5 * (older.width + pageNav.spacing)
+                readonly property real room: nav.to - nav.from - 3 * (older.width + pageNav.spacing)
                 anchors.verticalCenter: parent.verticalCenter
                 height: nameButton.height
                 width: Math.max(0, Math.min(room, nameField.visible ? Math.max(200, nameField.contentWidth + 28) : nameButton.implicitWidth))
@@ -246,12 +292,6 @@ ApplicationWindow {
             }
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
-                icon.name: "down"; iconSize: 18
-                text: qsTr("All pages (Ctrl+P)")
-                onClicked: window.page.showPages(pageName)
-            }
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
                 opacity: enabled ? 1 : 0
                 enabled: pageNav.library !== null && pageNav.library.hasNewer
                 icon.name: "right"; iconSize: 20
@@ -260,6 +300,7 @@ ApplicationWindow {
             }
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: !window.sidebarOpen // which has one of its own
                 icon.name: "plus"; iconSize: 20
                 text: qsTr("New page (Ctrl+N)")
                 onClicked: window.run("board")
@@ -301,60 +342,112 @@ ApplicationWindow {
 
     component FadeIn: NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 170; easing.type: Easing.OutQuad }
 
-    JournalView {
-        id: journal
-        anchors.fill: parent
-        enabled: window.section === Main.Journal // or typing elsewhere would reach the hidden entry
-        visible: enabled
-        onVisibleChanged: if (visible) journalIn.restart()
-        FadeIn { id: journalIn; target: journal }
-        onEdited: window.writing = true
-    }
+    // What is open. Nothing in it gets keys while the sidebar lies over it.
+    Item {
+        id: stage
+        anchors { fill: parent; leftMargin: window.floating ? 0 : Math.round(sidePanel.width * window.sidebarShown) }
+        enabled: !window.covered
 
-    // Both created the first time they are opened, then kept.
-    Loader {
-        id: pageLoader
-        anchors.fill: parent
-        active: false
-        enabled: window.section === Main.Pages
-        visible: enabled
-        onVisibleChanged: if (visible) Qt.callLater(pagesIn.restart)
-        FadeIn { id: pagesIn; target: pageLoader }
-        sourceComponent: PageView {
-            Component.onCompleted: { openLast(); focusNotes() }
-            onEdited: window.writing = true
+        JournalView {
+            id: journal
+            anchors.fill: parent
+            enabled: window.section === Main.Journal // or typing elsewhere would reach the hidden entry
+            visible: window.section === Main.Journal
+            onVisibleChanged: if (visible) journalIn.restart()
+            FadeIn { id: journalIn; target: journal }
+        }
+
+        // Both created the first time they are opened, then kept.
+        Loader {
+            id: pageLoader
+            anchors.fill: parent
+            active: false
+            enabled: window.section === Main.Pages
+            visible: window.section === Main.Pages
+            onVisibleChanged: if (visible) Qt.callLater(pagesIn.restart)
+            FadeIn { id: pagesIn; target: pageLoader }
+            sourceComponent: PageView {
+                Component.onCompleted: { openLast(); focusNotes() }
+            }
+        }
+        Loader {
+            id: calendarLoader
+            anchors.fill: parent
+            active: false
+            enabled: window.section === Main.Calendar
+            visible: window.section === Main.Calendar
+            onVisibleChanged: if (visible) { active = true; item.show(); calendarIn.restart() }
+            FadeIn { id: calendarIn; target: calendarLoader }
+            sourceComponent: CalendarView {
+                day: journal.controller.day
+                today: journal.controller.today
+                marked: journal.controller.daysWithEntries
+                previewOf: day => journal.controller.preview(day)
+                onPicked: day => { window.go(Main.Journal); journal.controller.open(day); journal.focusEditor() }
+            }
         }
     }
-    Loader {
-        id: calendarLoader
+
+    Rectangle {
         anchors.fill: parent
-        active: false
-        enabled: window.section === Main.Calendar
-        visible: enabled
-        onVisibleChanged: if (visible) { active = true; item.show(); calendarIn.restart() }
-        FadeIn { id: calendarIn; target: calendarLoader }
-        sourceComponent: CalendarView {
-            day: journal.controller.day
-            today: journal.controller.today
-            marked: journal.controller.daysWithEntries
-            previewOf: day => journal.controller.preview(day)
-            onPicked: day => { window.go(Main.Journal); journal.controller.open(day); journal.focusEditor() }
+        visible: opacity > 0
+        opacity: window.floating ? window.sidebarShown : 0
+        color: Qt.alpha(Theme.dark ? "#000000" : Theme.ink, Theme.dark ? 0.4 : 0.16)
+        MouseArea { anchors.fill: parent; enabled: window.covered; acceptedButtons: Qt.AllButtons; onPressed: window.closeSidebar(); onWheel: wheel => wheel.accepted = true }
+    }
+    Rectangle {
+        id: sidePanel
+        width: 240
+        height: parent.height
+        x: Math.round(-width * (1 - window.sidebarShown))
+        visible: window.sidebarShown > 0
+        color: Theme.sidebar
+        Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.rule }
+        Loader {
+            id: sidebar
+            anchors { fill: parent; rightMargin: 1 }
+            active: false
+            enabled: window.sidebarOpen
+            onLoaded: if (window.sidebarShown === 1) sidebarIn.restart()
+            FadeIn { id: sidebarIn; target: sidebar }
+            sourceComponent: Sidebar {
+                page: window.page
+                openPage: window.section === Main.Pages && window.page ? window.page.library.boardId : ""
+                openDay: window.section === Main.Journal ? journal.controller.day : ""
+                inCalendar: window.section === Main.Calendar
+                today: journal.controller.today
+                marked: journal.controller.daysWithEntries
+                onPagePicked: id => { window.go(Main.Pages); window.page.openPage(id) }
+                onPageMade: { window.go(Main.Pages); window.page.focusNotes() }
+                onDayPicked: day => { window.go(Main.Journal); journal.controller.open(day); journal.focusEditor() }
+                onNewWanted: window.run("board")
+                onSearchWanted: window.openSearch()
+                onCalendarWanted: window.go(Main.Calendar)
+                onSettingsWanted: window.openSettings()
+                onFinished: if (window.covered) window.closeSidebar(); else window.focusPage()
+                onPageDragged: window.uncover() // to where it can be dropped
+            }
         }
     }
 
-    IconButton {
-        id: gear
-        anchors { left: parent.left; bottom: parent.bottom; margins: 14 }
-        icon.name: "gear"
-        iconSize: 28
-        text: qsTr("Settings (Ctrl+,)")
-        opacity: window.writing && window.section !== Main.Calendar ? 0 : 1
-        Behavior on opacity { NumberAnimation { duration: 250 } }
-        onClicked: settings.show()
+    // Where the settings open, whether or not the sidebar is there.
+    Item { id: corner; x: 12; anchors { bottom: parent.bottom; bottomMargin: window.floating || !window.sidebarOpen ? 6 : 46 } }
+
+    function openSettings() {
+        uncover()
+        settings.show()
+    }
+    // After the window changed size and took the sidebar away while it had the keyboard.
+    function recoverFocus() {
+        const at = activeFocusItem
+        if (!at || !at.enabled || at === contentItem || at === contentItem.parent)
+            focusPage()
     }
 
     function focusPage() {
-        if (section === Main.Pages)
+        if (covered)
+            sidebar.item.focusList()
+        else if (section === Main.Pages)
             page.refocus()
         else if (section === Main.Journal)
             journal.focusEditor()
@@ -363,6 +456,7 @@ ApplicationWindow {
     }
 
     function openSearch() {
+        uncover()
         // What is on screen should be found too. Problems with saving show on their own.
         journal.flush()
         if (page)
@@ -379,7 +473,7 @@ ApplicationWindow {
     Panel {
         id: settings
         sourceComponent: SettingsPanel {
-            parent: gear
+            parent: corner
             folderExists: path => Settings.folderExists(path)
 
             function change(what, folder) {

@@ -1,4 +1,5 @@
 #include "app/devshot.h"
+#include "app/paperimage.h"
 #include "app/singleinstance.h"
 #include "common/fonts.h"
 #include "common/paths.h"
@@ -10,10 +11,18 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSurfaceFormat>
 
 int main(int argc, char *argv[])
 {
     scrapbook::timing::mark("main");
+
+    // Unasked, Qt may settle for 16-bit colour, which shifts the paper and makes its grain coarse.
+    QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+    format.setRedBufferSize(8);
+    format.setGreenBufferSize(8);
+    format.setBlueBufferSize(8);
+    QSurfaceFormat::setDefaultFormat(format);
 
     // Qt may consume the launcher's token; a second launch must hand it on.
     const QByteArray token = qgetenv("XDG_ACTIVATION_TOKEN");
@@ -41,10 +50,11 @@ int main(int argc, char *argv[])
     if (consumed)
         qunsetenv("XDG_ACTIVATION_TOKEN");
 
-    if (const QString family = scrapbook::loadHandwritingFont(); !family.isEmpty())
+    if (const QString family = scrapbook::fontFamily(scrapbook::Settings::Handwriting); !family.isEmpty())
         QGuiApplication::setFont(QFont(family, 14));
 
     QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("paper"), new scrapbook::PaperImage); // the engine's now
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.setInitialProperties({{QStringLiteral("devBuild"), scrapbook::isDevBuild()},

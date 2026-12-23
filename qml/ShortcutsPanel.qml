@@ -60,7 +60,8 @@ Popup {
                 rows: [
                     ["Ctrl+F", qsTr("search everything")],
                     ["Ctrl+N", qsTr("new page")],
-                    ["Ctrl+P", qsTr("all pages")],
+                    ["Ctrl+B", qsTr("open or close the sidebar")],
+                    ["Ctrl+P", qsTr("pages in the sidebar")],
                     ["F2", qsTr("rename the page")],
                     ["Alt+Left", qsTr("the one before")],
                     ["Alt+Right", qsTr("the one after")],

@@ -49,7 +49,8 @@ How we get there:
 - Launch straight into the last page. Load only that page and today's entry.
 - Create the calendar, lists and popups the first time they are opened, not at startup.
 - Compile QML ahead of time; use the lightweight Basic controls style with our own styling.
-- Bundle the font in the binary.
+- Bundle the fonts in the binary, and load only the one in use; the others wait until the settings show them.
+- Show the page first and fill the sidebar right after. It uses the list the pages already have, and each save changes only the rows that differ.
 - Print startup timing when `SCRAPBOOK_TIMING=1` is set, and check it at the end of every phase.
 
 ## 3. Journal
@@ -71,28 +72,36 @@ How we get there:
 
 **Font:** Excalifont (open licence; include its licence file). It has no real bold or italic, so bold will be synthesised or shown by colour or weight; decide by eye in Phase 0. The font is a setting, not hard-coded.
 
+**Other fonts for the writing:** entries and notes can also be in Liberation Serif (the shapes and widths of Times New Roman) or FantasqueSansM Nerd Font, both bundled under the Open Font License. The interface and the text on drawings stay in Excalifont: boards store how large their text came out, so another font would shift them. Lines keep their height whatever the font. The Nerd Font is set slightly smaller, because its letters are larger. All four of its faces are included (10 MB): Qt does not imitate a missing bold italic. Changing the font is not an edit.
+
 **No writing ahead.** The journal stops at today: there is no way forward from today, and future days cannot be opened. An entry that already exists on a future date (a wrong clock, say) can still be read and edited, so nothing gets stranded.
 
 **Calendar:** a full page, one month at a time, with a dot on every day that has an entry. Pointing at a day previews it; clicking opens it.
 
-**Look: minimal.** One slim header, always there: a small hand-drawn logo and "scrapbook" on the left, the open page or day in the middle with arrows to its neighbours, and pages, journal and search on the right. The calendar icon only appears in the journal. The rest of the interface fades while typing. No badges or decorations. Everything adjustable lives behind one hand-drawn gear in the bottom left:
+**Look: minimal.** One slim header, always there: the sidebar's button, a small hand-drawn logo and "scrapbook" on the left, the open page or day in the middle with arrows to its neighbours, and pages, journal and search on the right. The calendar icon only appears in the journal. No badges or decorations. Everything adjustable lives behind "settings" at the bottom of the sidebar (or Ctrl+,):
 
-- Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three text sizes; a few accent colours.
+- Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three fonts for the writing; three text sizes; a few accent colours.
 - Folders: where the journal is kept, and where pages are kept, chosen separately.
+
+**Paper:** the journal, and only the journal, lies on textured paper: fine grain, soft fibres and slightly darker edges, with the ruled, dotted or grid lines printed on top. There is no setting for it. A small see-through tile, made by `assets/paper/make_paper.py`, is mixed once with the theme's paper colour, so it suits light and dark alike and costs one plain layer per frame. The grain moves with the writing and is drawn one image pixel to one screen pixel, so it stays sharp at any scaling. It is loaded the first time the journal is shown, never when the app opens on a page. The window asks for 8 bits per colour, because Qt may otherwise pick 16-bit colour, which spoils quiet tones.
 
 **Changing a folder never deletes anything.** If the new folder has no entries, existing ones are copied there, compared, and only then does the app switch; the old folder is left as it was. If the new folder already has entries, the app just uses them and merges nothing. If a chosen folder is missing later (an unplugged drive, say), the app says so instead of starting an empty journal there.
 
 ## 4. Pages
 
 - **Two halves of one thing:** notes take the left 40%, a whiteboard the right 60%. The line between them moves only while it is dragged (a double click resets it) and is remembered. A button at the top left of the drawing, or Ctrl+\\, slides the writing away and back; hidden writing gets no keys. In a window narrower than 760 px the notes go above the drawing. The notes use the same editor, paper and Markdown as the journal.
-- **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. The first line of the writing is the page's title, `# Name`, and is the same thing as its name: changing either changes the other, and clicking the name at the top renames it too. New pages open with the title there and the cursor on the line below. The arrow beside it (Ctrl+P) opens the list, grouped into today, yesterday, this week and by month, showing how each page's notes begin.
+- **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. The first line of the writing is the page's title, `# Name`, and is the same thing as its name: changing either changes the other, and clicking the name at the top renames it too. New pages open with the title there and the cursor on the line below.
+- **The sidebar** (the button at the top left, or Ctrl+B) lists everything: new page, search, pinned pages, then the rest grouped into today, yesterday, this week and by month; below them the journal's last three days, the calendar and the settings. One click opens a page or day. It is open on the first run and then stays as it was left. In a window narrower than 1000 px it lies over the page instead, never on its own accord, and goes away after a pick, a click outside or Escape; the page under it gets no keys or clicks. Ctrl+P goes to its list: arrows, Return, F2 to rename, Delete, and the Menu key. A right click or the dots on a row rename, pin, duplicate or trash a page. No folders.
+- **Journal days in the sidebar are only named,** with a dot if they have an entry; what was written never shows there, and looking creates no files.
+- **Pins** are a list of ids in the settings, so pinning never touches a page's file or its date. Throwing a page away in the app forgets its pin; a page that merely cannot be found keeps it.
+- **A duplicate** is a new page, "Name copy", saved like any other, after the open page has been saved.
 - **Search is a popup over whatever is open** (Ctrl+F or Ctrl+K), covering page names, notes, text on drawings, and the journal. Nothing behind it changes until a result is picked. Before anything is typed it lists what was worked on lately, so Ctrl+F, Return goes back to the previous page.
 - **Links between pages:** typing `[[` in the notes lists the pages under the caret, last used first, narrowed down by typing on; Up, Down, Enter or Tab pick, Escape closes the list. The last choice makes a page with the typed name, without leaving this one. A click on a link (or Ctrl+Enter in it) opens it; with the caret already in the link a click just places the caret, and the brackets never open anything. A link to a page that does not exist is paler, and following it makes the page. A page dragged onto the notes (mime type `application/x-scrapbook-page`, holding its id) becomes a link. At the foot of the notes, "linked from" names the pages that link here. Not in the journal.
 
 The drawing side:
 
 - **Quick by design:** `scrapbook --new` (or `--board`) opens straight onto a blank page, also when the app is already running. The launcher icon offers it as an action, and it can be bound to a key. A blank page is not saved until something is written or drawn, so quick pages leave no clutter.
-- Pages can be renamed and moved to the system trash from the list. New ones are named by when they were begun, like "Wednesday evening", until renamed. Pages from before titles get one when shown; their files change only at the next edit. A page with nothing but its first title is blank and is not saved. Journal days keep their dates as names.
+- Pages can be renamed and moved to the system trash from the sidebar. New ones are named by when they were begun, like "Wednesday evening", until renamed. Pages from before titles get one when shown; their files change only at the next edit. A page with nothing but its first title is blank and is not saved. Journal days keep their dates as names.
 - Infinite canvas with pan and zoom toward the cursor.
 - Tools: select, pen, rectangle, arrow, text, eraser.
 - Select supports move, resize, delete, duplicate and multi-select. *This was missing from the original tool list, but a board is hard to use without it.*
@@ -189,6 +198,7 @@ src/
   common/       # atomic saving, backups, settings
 qml/            # window, journal view, board view, theme
 assets/fonts/
+assets/paper/   # the journal's paper, and the script that makes it
 packaging/      # desktop entry, icon
 tests/
 build/          # generated, ignored by git

@@ -414,7 +414,6 @@ FocusScope {
             id: preview
             width: parent.width
             height: view.previewHeight
-            readonly property real inset: Math.max(0, 64 - (view.width - width) / 2) // clear of the gear
             readonly property string about: view.hovered !== "" ? view.hovered : view.cursor
             readonly property bool written: view.entries.days[about] === true
             readonly property string text: written && view.visible ? view.plain(view.previewOf(about)) : ""
@@ -422,14 +421,13 @@ FocusScope {
             Rectangle { width: parent.width; height: 1; color: Theme.rule }
             InkText {
                 id: previewDay
-                x: preview.inset
                 y: view.small ? 4 : 10
                 text: view.longDate(preview.about)
                 color: preview.written ? Theme.accent : Theme.faint
                 font.pixelSize: view.small ? 14 : 17
             }
             InkText {
-                anchors { left: parent.left; leftMargin: preview.inset; right: parent.right; top: previewDay.bottom; topMargin: view.small ? 0 : 2 }
+                anchors { left: parent.left; right: parent.right; top: previewDay.bottom; topMargin: view.small ? 0 : 2 }
                 textFormat: Text.PlainText
                 text: preview.text !== "" ? preview.text : preview.written ? qsTr("No words to show.")
                     : preview.about > view.today ? qsTr("Not here yet.") : qsTr("Nothing written.")

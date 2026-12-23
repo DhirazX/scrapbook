@@ -109,6 +109,7 @@ private slots:
     {
         QCOMPARE(m_settings->colorMode(), Settings::Light);
         QCOMPARE(m_settings->paperStyle(), Settings::Ruled);
+        QCOMPARE(m_settings->writingFont(), Settings::Handwriting);
         QCOMPARE(m_settings->textSize(), Settings::Medium);
         QCOMPARE(m_settings->accent(), Settings::Rust);
         QCOMPARE(m_settings->journal(), (DataFolder{root() + "/journal", root() + "/.backups/journal", false}));
@@ -132,31 +133,89 @@ private slots:
         m_settings->setColorMode(Settings::Dark);
         m_settings->setPaperStyle(Settings::Grid);
         m_settings->setPaperStyle(Settings::Grid);
+        QSignalSpy fontSpy(m_settings.get(), &Settings::writingFontChanged);
+        m_settings->setWritingFont(Settings::Serif);
+        m_settings->setWritingFont(Settings::Serif);
+        QCOMPARE(fontSpy.count(), 1);
         m_settings->setTextSize(Settings::Large);
         m_settings->setAccent(Settings::Plum);
         QCOMPARE(spy.count(), 1);
         open();
         QCOMPARE(m_settings->colorMode(), Settings::Dark);
         QCOMPARE(m_settings->paperStyle(), Settings::Grid);
+        QCOMPARE(m_settings->writingFont(), Settings::Serif);
         QCOMPARE(m_settings->textSize(), Settings::Large);
         QCOMPARE(m_settings->accent(), Settings::Plum);
+        m_settings->setWritingFont(Settings::WritingFont(42));
+        QCOMPARE(m_settings->writingFont(), Settings::Serif);
         m_settings->setAccent(Settings::Accent(42));
         QCOMPARE(m_settings->accent(), Settings::Plum);
     }
 
+    void sidebarAndPinsAreKept()
+    {
+        QVERIFY(m_settings->sidebarOpen()); // on the very first run
+        QVERIFY(m_settings->pinnedPages().isEmpty());
+        QSignalSpy spy(m_settings.get(), &Settings::pinnedPagesChanged);
+        m_settings->setSidebarOpen(false);
+        QCOMPARE(m_settings->setPinned("a, b", true), QString()); // one, whatever is in it
+        open();
+        QVERIFY(!m_settings->sidebarOpen());
+        QCOMPARE(m_settings->pinnedPages(), QStringList{"a, b"});
+        QCOMPARE(m_settings->setPinned("c", true), QString());
+        QCOMPARE(m_settings->setPinned("c", true), QString());
+        QCOMPARE(m_settings->setPinned("", true), QString());
+        open();
+        QCOMPARE(m_settings->pinnedPages(), (QStringList{"a, b", "c"}));
+        m_settings->setPinned("a, b", false);
+        m_settings->setPinned("c", false);
+        open();
+        QVERIFY(m_settings->pinnedPages().isEmpty());
+    }
+
+    void pinsSurviveADamagedFile()
+    {
+        put(file(), "[General]\npinnedPages=a, b, a\n\x01\x02 nonsense \xff\n");
+        open();
+        QCOMPARE(m_settings->pinnedPages(), (QStringList{"a", "b"}));
+        m_settings->setSidebarOpen(false);
+        open();
+        QCOMPARE(m_settings->pinnedPages(), (QStringList{"a", "b"}));
+    }
+
+    void aPinThatCannotBeSavedIsRefused()
+    {
+        if (geteuid() == 0)
+            QSKIP("root ignores permissions");
+        QCOMPARE(m_settings->setPinned("a", true), QString());
+        QSignalSpy spy(m_settings.get(), &Settings::pinnedPagesChanged);
+        QVERIFY(QFile::setPermissions(file(), QFile::ReadOwner));
+        QVERIFY(QFile::setPermissions(at("config"), QFile::ReadOwner | QFile::ExeOwner));
+        const QString add = m_settings->setPinned("b", true), drop = m_settings->setPinned("a", false);
+        QVERIFY(QFile::setPermissions(at("config"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QVERIFY(QFile::setPermissions(file(), QFile::ReadOwner | QFile::WriteOwner));
+        QVERIFY(!add.isEmpty());
+        QVERIFY(!drop.isEmpty());
+        QCOMPARE(spy.count(), 0);
+        QCOMPARE(m_settings->pinnedPages(), QStringList{"a"});
+        open();
+        QCOMPARE(m_settings->pinnedPages(), QStringList{"a"});
+    }
+
     void unknownValuesFallBack()
     {
-        put(file(), "[General]\ncolorMode=Neon\npaperStyle=99\ntextSize=Large\njournalFolder=not/absolute\n");
+        put(file(), "[General]\ncolorMode=Neon\npaperStyle=99\nwritingFont=Comic Sans\ntextSize=Large\njournalFolder=not/absolute\n");
         open();
         QCOMPARE(m_settings->colorMode(), Settings::Light);
         QCOMPARE(m_settings->paperStyle(), Settings::Ruled);
+        QCOMPARE(m_settings->writingFont(), Settings::Handwriting);
         QCOMPARE(m_settings->textSize(), Settings::Large);
         QVERIFY(m_settings->journalFolderIsDefault());
     }
 
     void damagedFileKeepsWhatIsReadable()
     {
-        const QByteArray garbage = "[General]\njournalFolder=/some/where\n\x01\x02 nonsense \xff\naccent=Moss\n";
+        const QByteArray garbage = "[General]\njournalFolder=/some/where\n\x01\x02 nonsense \xff\naccent=Moss\nwritingFont=NerdFont\n";
         put(file(), garbage);
         open();
         QCOMPARE(m_settings->journalFolder(), QStringLiteral("/some/where"));
@@ -164,6 +223,7 @@ private slots:
         open();
         QCOMPARE(m_settings->journalFolder(), QStringLiteral("/some/where"));
         QCOMPARE(m_settings->accent(), Settings::Moss);
+        QCOMPARE(m_settings->writingFont(), Settings::NerdFont);
         QCOMPARE(m_settings->paperStyle(), Settings::Dotted);
         const QStringList kept = QDir(at("config")).entryList({"*.damaged-*"}, QDir::Files);
         QCOMPARE(kept.size(), 1);
