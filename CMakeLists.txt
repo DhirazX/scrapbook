@@ -31,6 +31,7 @@ target_link_libraries(scrapbook_common PUBLIC Qt6::Gui Qt6::Quick PRIVATE scrapb
 add_library(scrapbook_core STATIC
     src/common/paths.cpp src/common/paths.h
     src/common/safefile.cpp src/common/safefile.h
+    src/common/settings.cpp src/common/settings.h
     src/journal/journalstore.cpp src/journal/journalstore.h
     src/journal/journalsearch.cpp src/journal/journalsearch.h
     src/journal/listediting.cpp src/journal/listediting.h
@@ -50,17 +51,19 @@ qt_add_qml_module(scrapbook
     QML_FILES
         qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/BoardView.qml
         qml/CalendarPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
+        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/searchmodel.cpp src/journal/searchmodel.h
+        src/app/qmltypes.h
 )
 target_link_libraries(scrapbook PRIVATE
     scrapbook_common scrapbook_core scrapbook_flags
     Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
-target_include_directories(scrapbook PRIVATE src/journal)
+target_include_directories(scrapbook PRIVATE src/journal src/app)
 
 enable_testing()
-foreach(name journalstore journalsearch editing singleinstance journalcontroller)
+foreach(name journalstore journalsearch editing singleinstance settings journalcontroller)
     qt_add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
     add_test(NAME ${name} COMMAND test_${name})
@@ -70,6 +73,13 @@ endforeach()
 target_sources(test_journalcontroller PRIVATE
     src/journal/journalcontroller.cpp src/journal/journalcontroller.h)
 target_link_libraries(test_journalcontroller PRIVATE Qt6::Concurrent Qt6::Quick)
+
+# Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
+if(NOT SCRAPBOOK_REAL_DATA)
+    add_test(NAME app COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app.sh $<TARGET_FILE:scrapbook>)
+    set_tests_properties(app PROPERTIES TIMEOUT 60
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
+endif()
 
 include(packaging/install.cmake)
 

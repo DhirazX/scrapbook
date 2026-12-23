@@ -18,9 +18,9 @@ struct Day {
     QString path;
 };
 
-QList<Day> daysNewestFirst(const QString &root)
+QList<Day> daysNewestFirst(const QString &entriesFolder)
 {
-    const QDir journal(QDir(root).filePath(QStringLiteral("journal")));
+    const QDir journal(entriesFolder);
     const QString format = QStringLiteral("yyyy-MM-dd");
     QList<Day> days;
     for (const QString &name : journal.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -111,7 +111,7 @@ void fillSnippet(SearchHit &hit, const QString &text, qsizetype length)
 
 }
 
-QList<SearchHit> searchJournal(const QString &root, const QString &query, int limit,
+QList<SearchHit> searchJournal(const QString &entriesFolder, const QString &query, int limit,
                                std::stop_token stop)
 {
     // simplified() also turns tabs and no-break spaces into plain separators.
@@ -120,7 +120,7 @@ QList<SearchHit> searchJournal(const QString &root, const QString &query, int li
     if (words.isEmpty() || limit <= 0)
         return hits;
 
-    for (const Day &day : daysNewestFirst(root)) {
+    for (const Day &day : daysNewestFirst(entriesFolder)) {
         if (stop.stop_requested())
             break;
         const QString text = readEntry(day.path);

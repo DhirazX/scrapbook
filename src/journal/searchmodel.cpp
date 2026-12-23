@@ -1,6 +1,6 @@
 #include "journal/searchmodel.h"
 
-#include "common/paths.h"
+#include "app/qmltypes.h"
 
 #include <QLocale>
 #include <QtConcurrentRun>
@@ -38,8 +38,8 @@ void SearchModel::start()
     m_stop = std::stop_source();
     // Replacing the future drops any result still coming from an older query.
     m_watcher.setFuture(QtConcurrent::run(
-        [root = dataRoot(), query = m_query, stop = m_stop.get_token()] {
-            return searchJournal(root, query, 200, stop);
+        [entries = sharedSettings()->journalFolder(), query = m_query, stop = m_stop.get_token()] {
+            return searchJournal(entries, query, 200, stop);
         }));
 }
 

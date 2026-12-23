@@ -22,7 +22,7 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     scrapbook::timing::mark("application ready");
 
-    scrapbook::SingleInstance instance(scrapbook::dataRoot());
+    scrapbook::SingleInstance instance(scrapbook::instanceKey());
     const bool consumed = !token.isEmpty() && !qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN");
     if (consumed)
         qputenv("XDG_ACTIVATION_TOKEN", token);

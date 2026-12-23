@@ -3,7 +3,7 @@ import QtQuick
 Item {
     InkText {
         anchors.centerIn: parent
-        text: qsTr("Boards arrive in Phase 4")
+        text: qsTr("Boards are coming soon")
         color: Theme.faint
         font.pixelSize: 24
     }

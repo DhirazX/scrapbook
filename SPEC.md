@@ -1,6 +1,6 @@
 # scrapbook: v1 spec
 
-Status: Phase 1 (journal) built, waiting for your testing. Last updated 2026-12-22.
+Status: Phases 1 and 2 (journal, look and settings) built; Phase 3, a week of real use, is next. Last updated 2026-12-23.
 
 A personal, offline, native Linux app with two sections:
 
@@ -71,7 +71,12 @@ How we get there:
 
 **Font:** Excalifont (open licence; include its licence file). It has no real bold or italic, so bold will be synthesised or shown by colour or weight; decide by eye in Phase 0. The font is a setting, not hard-coded.
 
-**Look:** you will supply details before Phase 2. Until then, a warm paper background, one comfortable centred column, generous line spacing, and minimal visible controls.
+**Look (Phase 2): minimal.** The page is the interface. Navigation is a few quiet words that fade out while typing and return when the mouse moves. No toolbars, badges or decorations. Everything adjustable lives behind one hand-drawn gear in the bottom left:
+
+- Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three text sizes; a few accent colours.
+- Folders: where the journal is kept, and where boards are kept, chosen separately.
+
+**Changing a folder never deletes anything.** If the new folder has no entries, existing ones are copied there, compared, and only then does the app switch; the old folder is left as it was. If the new folder already has entries, the app just uses them and merges nothing. If a chosen folder is missing later (an unplugged drive, say), the app says so instead of starting an empty journal there.
 
 ## 4. Whiteboard
 
@@ -118,7 +123,7 @@ Your data lives outside the project directory, so code changes and git never tou
     journal/  boards/
 ```
 
-Settings go in `~/.config/scrapbook/`. The data location is a setting. Only the installed app (the `install` CMake preset) uses `~/Scrapbook/`. Every other build uses `~/Scrapbook-dev/` and says "dev" in its title, so testing never touches real entries. `SCRAPBOOK_DATA` overrides both, for tests.
+Settings go in `~/.config/scrapbook/settings.ini`. The journal and boards folders are separate settings; the layout above is the default. A custom folder holds the day folders (or boards) directly, with its backups in a `.backups/` folder inside it. Only the installed app (the `install` CMake preset) uses `~/Scrapbook/`. Every other build uses `~/Scrapbook-dev/` and says "dev" in its title, so testing never touches real entries. `SCRAPBOOK_DATA` overrides both, for tests.
 
 Board file:
 
@@ -139,7 +144,9 @@ List order is drawing order. `version` allows later format changes. The app refu
 
 - Autosave about 500 ms after the last change, and on day or board switch, focus loss and close.
 - Write to a temporary file, then atomically replace the original (`QSaveFile`).
-- Before the first change to a file each day, copy the old version to `.backups/`; keep the last 14 copies per file.
+- Copy the old version to `.backups/` before the first change to a file each day, and again before text is cut from an entry that has grown well past today's backups, so wiping a day's writing always leaves a copy. Keep the last 30 copies per file.
+- Text that is replaced by the version on disk is kept in `.backups/` first.
+- A hidden section never receives keys.
 - If a file changed on disk since it was loaded, ask instead of overwriting.
 - If a save fails, show it clearly and keep the text in memory.
 - If a board cannot be read, leave it untouched and say so.
@@ -207,4 +214,3 @@ To install or update: `cmake --preset install && cmake --build --preset install 
 None of these block Phase 0.
 
 - Final name ("scrapbook" for now).
-- Visual direction: paper style, colours, dark mode, decorations. Needed before Phase 2.

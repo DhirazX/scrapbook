@@ -14,6 +14,8 @@ class MarkdownHighlighter : public QSyntaxHighlighter
 public:
     explicit MarkdownHighlighter(QObject *parent = nullptr);
     void setColors(const QColor &faint, const QColor &accent);
+    // Size of ordinary text in pixels; headings and code are scaled from it.
+    void setBaseSize(int pixels);
 
 protected:
     void highlightBlock(const QString &text) override;
@@ -22,6 +24,9 @@ private:
     void merge(qsizetype start, qsizetype length, const QTextCharFormat &extra);
     void highlightInline(const QString &text, qsizetype from);
 
+    int scaled(int pixels) const { return qRound(pixels * m_baseSize / 22.0); }
+
+    int m_baseSize = 22;
     QColor m_faint = Qt::gray;
     QColor m_accent = Qt::red;
 };

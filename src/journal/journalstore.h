@@ -1,16 +1,17 @@
 #pragma once
 #include "common/safefile.h"
+#include "common/settings.h"
 
 #include <QDate>
 #include <QList>
 
 namespace scrapbook {
 
-// Entries at <root>/journal/yyyy-MM-dd/entry.md, backups under <root>/.backups/journal/.
+// Entries at <folder.entries>/yyyy-MM-dd/entry.md, backups in <folder.backups>/yyyy-MM-dd/.
 class JournalStore
 {
 public:
-    explicit JournalStore(QString root);
+    explicit JournalStore(DataFolder folder);
 
     struct Entry {
         ReadResult::Status status = ReadResult::Error; // Missing means an empty day
@@ -18,6 +19,7 @@ public:
         QByteArray fingerprint;
         QString error;
     };
+    // If folder.mustExist and it does not, loading and saving are Errors and create nothing.
     // Invalid UTF-8 is an Error, so a damaged file is never replaced by a mangled copy.
     Entry load(QDate date) const;
 
@@ -25,13 +27,16 @@ public:
     WriteResult save(QDate date, const QString &text, const QByteArray &expected,
                      OnConflict onConflict = OnConflict::Refuse);
 
+    // Puts text that is about to be discarded among the day's backups. "" or the reason.
+    QString keepCopy(QDate date, const QString &text) const;
+
     // Days with a non-empty entry, oldest first. Ignores anything not named as a date.
     QList<QDate> dates() const;
     QString entryPath(QDate date) const;
-    QString root() const { return m_root; }
+    const DataFolder &folder() const { return m_folder; }
 
 private:
-    QString m_root;
+    DataFolder m_folder;
 };
 
 }

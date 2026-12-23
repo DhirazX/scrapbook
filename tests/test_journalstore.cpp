@@ -53,7 +53,7 @@ class TestJournalStore : public QObject
 
     std::unique_ptr<QTemporaryDir> m_dir;
     QString root() const { return m_dir->path() + "/data"; }
-    JournalStore store() const { return JournalStore(root()); }
+    JournalStore store() const { return JournalStore({root() + "/journal", root() + "/.backups/journal", false}); }
     QString backupDir() const { return root() + "/.backups/journal/2026-12-22"; }
     QStringList backups() const { return QDir(backupDir()).entryList(QDir::Files | QDir::Hidden, QDir::Name); }
 
@@ -226,11 +226,38 @@ private slots:
         QCOMPARE(contents(store().entryPath(kDay)), QByteArray("old"));
     }
 
+    void wipingADaysWritingKeepsIt()
+    {
+        QByteArray print = store().save(kDay, "H", {}).fingerprint;
+        const auto save = [&](const QString &text) {
+            const WriteResult r = store().save(kDay, text, print);
+            QCOMPARE(r.status, WriteResult::Saved);
+            print = r.fingerprint;
+        };
+        save("Hello"); // today's ordinary backup now holds just "H"
+        const QString full = QString("a day of writing ").repeated(50);
+        save(full);
+        const auto kept = [&](const QString &text) {
+            return std::ranges::any_of(backups(), [&](const QString &name) {
+                return contents(backupDir() + "/" + name) == text.toUtf8();
+            });
+        };
+        QVERIFY(!kept(full));
+        for (qsizetype n = full.size() - 5; n > 0; n -= 5) // deleted bit by bit
+            save(full.first(n));
+        save("");
+        QVERIFY(kept(full));
+        QVERIFY2(backups().size() <= 3, "small edits must not each make a backup");
+        save("short");
+        save("");
+        QVERIFY(kept(full));
+    }
+
     void pruningOnlyRemovesOurOldest()
     {
         put(store().entryPath(kDay), "current");
-        for (int i = 10; i < 30; ++i)
-            put(backupDir() + QStringLiteral("/entry.md.202001%1T120000000Z-000.bak").arg(i), "old");
+        for (int i = 10; i <= 50; ++i)
+            put(backupDir() + "/entry.md.20200101T12" + QString::number(i) + "00000Z-000.bak", "old");
         const QStringList strangers{"entry.md.bak", "notes.txt", "other.md.20200101T120000000Z-000.bak",
                                     "entryXmd.20200101T120000000Z-000.bak", "entry.md.20200101T120000000Z-000.bak.txt"};
         for (const QString &name : strangers)
@@ -239,9 +266,9 @@ private slots:
         const QStringList left = backups();
         for (const QString &name : strangers)
             QVERIFY2(left.contains(name), qPrintable(name));
-        QCOMPARE(left.size() - strangers.size(), 14);
-        QVERIFY(!left.contains("entry.md.20200116T120000000Z-000.bak"));
-        QVERIFY(left.contains("entry.md.20200117T120000000Z-000.bak"));
+        QCOMPARE(left.size() - strangers.size(), 30);
+        QVERIFY(!left.contains("entry.md.20200101T122100000Z-000.bak"));
+        QVERIFY(left.contains("entry.md.20200101T122200000Z-000.bak"));
     }
 
     void rapidOverwritesNeverReuseABackupName()
@@ -266,6 +293,31 @@ private slots:
         put(root() + "/journal/notes/entry.md", "x");
         QVERIFY(QDir().mkpath(root() + "/journal/2026-12-18"));
         QCOMPARE(s.dates(), (QList<QDate>{QDate(2025, 1, 2), QDate(2026, 12, 21)}));
+    }
+
+    void chosenFolderMustExist()
+    {
+        const QString chosen = root() + "/usb";
+        JournalStore s({chosen, chosen + "/.backups", true});
+        const auto e = s.load(kDay);
+        QCOMPARE(e.status, ReadResult::Error);
+        QVERIFY(e.error.contains("missing"));
+        for (const char *text : {"words", ""}) {
+            const auto r = s.save(kDay, text, {}, OnConflict::Overwrite);
+            QCOMPARE(r.status, WriteResult::Error);
+            QVERIFY(r.error.contains("missing"));
+        }
+        QVERIFY(s.dates().isEmpty());
+        QVERIFY(!QFileInfo::exists(root()));
+
+        QVERIFY(QDir().mkpath(chosen));
+        QCOMPARE(s.load(kDay).status, ReadResult::Missing);
+        const auto first = s.save(kDay, "words", {});
+        QCOMPARE(first.status, WriteResult::Saved);
+        QCOMPARE(s.save(kDay, "more", first.fingerprint).status, WriteResult::Saved);
+        QCOMPARE(contents(chosen + "/2026-12-22/entry.md"), QByteArray("more"));
+        QCOMPARE(QDir(chosen + "/.backups/2026-12-22").entryList({"*.bak"}, QDir::Files).size(), 1);
+        QCOMPARE(s.dates(), QList<QDate>{kDay});
     }
 
     void invalidDate()

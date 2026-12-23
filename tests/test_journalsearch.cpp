@@ -24,7 +24,7 @@ class TestJournalSearch : public QObject
         QCOMPARE(file.write(bytes), bytes.size());
     }
     QString path(const QString &day) const { return m_dir.filePath("journal/" + day + "/entry.md"); }
-    QList<SearchHit> find(const QString &query) const { return searchJournal(m_dir.path(), query); }
+    QList<SearchHit> find(const QString &query) const { return searchJournal(m_dir.filePath("journal"), query); }
 
 private slots:
     void init()
@@ -43,7 +43,7 @@ private slots:
         QCOMPARE(hits[0].date, QDate(2026, 12, 22));
         QCOMPARE(hits[1].date, QDate(2025, 1, 2));
         QCOMPARE(hits[0].position, 5);
-        QCOMPARE(searchJournal(m_dir.path(), "tea", 1).size(), 1);
+        QCOMPARE(searchJournal(m_dir.filePath("journal"), "tea", 1).size(), 1);
     }
 
     void needsEveryWord()
@@ -63,7 +63,7 @@ private slots:
         write("2026-01-01", "text");
         QVERIFY(find("").isEmpty());
         QVERIFY(find(" \t ").isEmpty());
-        QVERIFY(searchJournal(m_dir.path(), "text", 0).isEmpty());
+        QVERIFY(searchJournal(m_dir.filePath("journal"), "text", 0).isEmpty());
     }
 
     void skipsWhatIsNotAnEntry()
@@ -142,7 +142,7 @@ private slots:
         write("2026-01-01", "needle");
         std::stop_source source;
         source.request_stop();
-        QVERIFY(searchJournal(m_dir.path(), "needle", 200, source.get_token()).isEmpty());
+        QVERIFY(searchJournal(m_dir.filePath("journal"), "needle", 200, source.get_token()).isEmpty());
     }
 
     void tenYears()

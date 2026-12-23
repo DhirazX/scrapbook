@@ -26,10 +26,14 @@ enum class OnConflict { Refuse, Overwrite };
 
 // Atomically replaces `path`. `expected` is the fingerprint from the last read or
 // write (empty = the file should not exist); if the disk differs, it is a Conflict.
-// Before the first change to a file each day, and before every Overwrite of
-// unexpected contents, the old file is copied into `backupDir`. If that copy
-// fails, nothing is written. Keeps the newest 14 copies.
+// The old file is first copied into `backupDir` before the day's first change, before
+// an Overwrite of unexpected contents, and before text is cut from a file that has
+// grown well past today's backups. If that copy fails, nothing is written.
+// Keeps the newest 30 copies.
 WriteResult writeFile(const QString &path, const QByteArray &data, const QByteArray &expected,
                       const QString &backupDir, OnConflict onConflict = OnConflict::Refuse);
+
+// Puts `data` among the backups of `path` without touching `path`. Returns "" or the reason.
+QString keepCopy(const QString &path, const QByteArray &data, const QString &backupDir);
 
 }

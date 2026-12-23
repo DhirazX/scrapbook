@@ -2,14 +2,27 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    readonly property color paper: "#fbf6ec"
-    readonly property color card: "#fffdf8"
-    readonly property color rule: "#e4dccb"
-    readonly property color ink: "#2f2a26"
-    readonly property color faint: "#a89f92"
-    readonly property color accent: "#c4623f"
-    readonly property color selection: "#f0cdb8"
+    readonly property bool dark: Settings.colorMode === Settings.Dark
+        || (Settings.colorMode === Settings.FollowSystem && Application.styleHints.colorScheme === Qt.Dark)
+
+    readonly property color paper: dark ? "#211e1b" : "#fbf6ec"
+    readonly property color card: dark ? "#2b2723" : "#fffdf8"
+    readonly property color rule: dark ? "#37322c" : "#e4dccb"
+    readonly property color ink: dark ? "#e9e0d2" : "#2f2a26"
+    readonly property color faint: dark ? "#8f8577" : "#978d7f"  // quiet interface text
+    readonly property color marker: dark ? "#6f675c" : "#b5ab9c" // Markdown markers
+    readonly property color accent: accentOf(Settings.accent)
+    readonly property color selection: dark ? Qt.tint(paper, Qt.alpha(accent, 0.45)) : Qt.tint(paper, Qt.alpha(accent, 0.3))
+
+    function accentOf(which): color {
+        const light = ["#c4623f", "#5f7f4a", "#3f7391", "#8a5480"]
+        const night = ["#e08a66", "#9dbb82", "#7fb3d1", "#c795bd"]
+        return (dark ? night : light)[which]
+    }
+
     readonly property string family: "Excalifont"
     readonly property int columnWidth: 720
-    readonly property int textSize: 22
+    readonly property int textSize: [18, 22, 26][Settings.textSize]
+    // Every line of an entry is exactly this tall, so it sits on the paper's rules.
+    readonly property int lineHeight: [32, 38, 45][Settings.textSize]
 }

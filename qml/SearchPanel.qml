@@ -11,6 +11,7 @@ Popup {
     focus: true
     background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 10 }
 
+    onClosed: field.openFirst = false
     onOpened: {
         field.forceActiveFocus()
         field.selectAll()
@@ -38,7 +39,10 @@ Popup {
             }
             Keys.onDownPressed: list.incrementCurrentIndex()
             Keys.onUpPressed: list.decrementCurrentIndex()
-            onAccepted: if (list.currentItem) list.currentItem.clicked()
+            // Return pressed before the results are in opens the first one when they arrive.
+            property bool openFirst: false
+            onTextEdited: openFirst = false
+            onAccepted: if (results.busy) openFirst = true; else list.openCurrent()
         }
 
         ListView {
@@ -46,6 +50,24 @@ Popup {
             anchors { top: field.bottom; topMargin: 10; bottom: parent.bottom; left: parent.left; right: parent.right }
             clip: true
             model: results
+            Connections {
+                target: results
+                function onBusyChanged() {
+                    if (results.busy)
+                        return;
+                    list.currentIndex = results.count > 0 ? 0 : -1
+                    if (field.openFirst)
+                        Qt.callLater(list.openFirst) // once the list has made its rows
+                }
+            }
+            function openFirst() {
+                if (!field.openFirst)
+                    return // typed on or closed in the meantime
+                field.openFirst = false
+                forceLayout()
+                openCurrent()
+            }
+            function openCurrent() { if (currentItem) currentItem.clicked() }
             ScrollBar.vertical: ScrollBar {}
             delegate: ItemDelegate {
                 id: row

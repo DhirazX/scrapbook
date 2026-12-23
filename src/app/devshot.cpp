@@ -25,11 +25,12 @@ void setUpDevShot(QQuickWindow *window)
     int delay = 500; // precise timers below: coarse ones can fire out of order
     for (const QString &name : keys) {
         QTimer::singleShot(delay, Qt::PreciseTimer, window, [window, name] {
-            const QKeySequence sequence(name);
+            const QKeySequence sequence(QString(name).replace(QStringLiteral("Comma"), QStringLiteral(",")));
             if (sequence.isEmpty())
                 return;
             const auto combo = sequence[0];
-            const QString text = combo.keyboardModifiers() ? QString() : name.toLower();
+            // Only letters and the like carry text; a named key such as F12 must not type its name.
+            const QString text = combo.keyboardModifiers() || name.size() != 1 ? QString() : name.toLower();
             for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease})
                 qt_handleKeyEvent(window, type, combo.key(), combo.keyboardModifiers(), text);
         });

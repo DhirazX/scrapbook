@@ -2,9 +2,13 @@
 #include <QString>
 
 namespace scrapbook {
-// Folder holding journal/, boards/ and .backups/. Absolute, never created here.
-// Order: SCRAPBOOK_DATA, then the "dataRoot" setting, then the default.
-QString dataRoot();
+// Default folder holding journal/, boards/ and .backups/: SCRAPBOOK_DATA if set,
+// else ~/Scrapbook, or ~/Scrapbook-dev in dev builds. Never created here.
+QString defaultRoot();
+// <SCRAPBOOK_DATA>/settings.ini if set, else ~/.config/scrapbook[-dev]/settings.ini.
+QString settingsFile();
+// Separates running instances: real, dev, and each SCRAPBOOK_DATA.
+QString instanceKey();
 // True for builds that keep away from the real ~/Scrapbook.
 bool isDevBuild();
 }

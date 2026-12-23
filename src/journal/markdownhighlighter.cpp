@@ -19,6 +19,15 @@ void MarkdownHighlighter::setColors(const QColor &faint, const QColor &accent)
         rehighlight();
 }
 
+void MarkdownHighlighter::setBaseSize(int pixels)
+{
+    if (pixels == m_baseSize)
+        return;
+    m_baseSize = pixels;
+    if (document())
+        rehighlight();
+}
+
 // Adds to the formatting already on a range, so bold inside a heading keeps its size.
 void MarkdownHighlighter::merge(qsizetype start, qsizetype length, const QTextCharFormat &extra)
 {
@@ -43,7 +52,7 @@ void MarkdownHighlighter::highlightBlock(const QString &text)
     dim.setForeground(m_faint);
     QTextCharFormat code;
     code.setFontFamilies({QStringLiteral("monospace")});
-    code.setProperty(QTextFormat::FontPixelSize, 18);
+    code.setProperty(QTextFormat::FontPixelSize, scaled(18));
 
     const bool wasFenced = previousBlockState() == InsideFence;
     if ((wasFenced ? fenceClose : fenceOpen).matchView(text).hasMatch()) {
@@ -64,7 +73,7 @@ void MarkdownHighlighter::highlightBlock(const QString &text)
     if (const auto m = heading.matchView(text); m.hasMatch()) {
         static constexpr std::array sizes{32, 28, 25, 23, 22, 22};
         QTextCharFormat head;
-        head.setProperty(QTextFormat::FontPixelSize, sizes[size_t(m.capturedLength(1) - 1)]);
+        head.setProperty(QTextFormat::FontPixelSize, scaled(sizes[size_t(m.capturedLength(1) - 1)]));
         head.setFontWeight(QFont::Bold);
         merge(0, text.size(), head);
         merge(0, m.capturedLength(0), dim);
@@ -73,7 +82,7 @@ void MarkdownHighlighter::highlightBlock(const QString &text)
     }
     if (const auto m = quote.matchView(text); m.hasMatch()) {
         QTextCharFormat quoted;
-        quoted.setForeground(m_faint.darker(135));
+        quoted.setForeground(m_faint.lightness() < 128 ? m_faint.lighter(160) : m_faint.darker(135));
         quoted.setFontItalic(true);
         merge(0, text.size(), quoted);
         merge(0, m.capturedLength(0), dim);
@@ -134,7 +143,7 @@ void MarkdownHighlighter::highlightInline(const QString &source, qsizetype from)
 
     QTextCharFormat codeStyle;
     codeStyle.setFontFamilies({QStringLiteral("monospace")});
-    codeStyle.setProperty(QTextFormat::FontPixelSize, 18);
+    codeStyle.setProperty(QTextFormat::FontPixelSize, scaled(18));
     codeStyle.setForeground(m_accent);
     apply(code, codeStyle, true);
 

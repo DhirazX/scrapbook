@@ -1,8 +1,10 @@
 #include "journal/journalcontroller.h"
 
-#include "common/paths.h"
+#include "app/qmltypes.h"
 #include "journal/listediting.h"
 
+#include <QGuiApplication>
+#include <QInputMethod>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QQuickTextDocument>
@@ -12,13 +14,19 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <utility>
 
 namespace scrapbook {
 
-JournalController::JournalController(QObject *parent) : JournalController(dataRoot(), parent) {}
+JournalController::JournalController(QObject *parent)
+    : JournalController(sharedSettings()->journal(), parent)
+{
+    connect(sharedSettings(), &Settings::journalFolderChanged, this,
+            [this] { setFolder(sharedSettings()->journal()); });
+}
 
-JournalController::JournalController(const QString &root, QObject *parent)
-    : QObject(parent), m_store(root), m_date(QDate::currentDate())
+JournalController::JournalController(DataFolder folder, QObject *parent)
+    : QObject(parent), m_store(std::move(folder)), m_date(QDate::currentDate())
 {
     m_pool.setMaxThreadCount(1);
     m_quiet.setSingleShot(true);
@@ -28,9 +36,68 @@ JournalController::JournalController(const QString &root, QObject *parent)
     connect(&m_quiet, &QTimer::timeout, this, &JournalController::saveInBackground);
     connect(&m_atMost, &QTimer::timeout, this, &JournalController::saveInBackground);
     connect(&m_watcher, &QFutureWatcherBase::finished, this, &JournalController::finishBackgroundSave);
+    connect(&m_midnight, &QTimer::timeout, this, [this] {
+        if (const QDate now = QDate::currentDate(); now != m_knownToday) {
+            m_knownToday = now;
+            emit dayChanged();
+        }
+    });
+    m_midnight.start(30'000);
+    listDays();
+}
+
+void JournalController::listDays()
+{
+    m_days.clear();
     const auto dates = m_store.dates();
     for (const QDate date : dates)
         m_days.append(date.toString(Qt::ISODate));
+    emit daysWithEntriesChanged();
+}
+
+void JournalController::setFolder(const DataFolder &folder)
+{
+    if (folder == m_store.folder())
+        return;
+    if (!flush())
+        return; // unsaved text belongs in the folder it was written for, so stay there
+    m_store = JournalStore(folder);
+    listDays();
+    show(m_store.load(m_date));
+}
+
+void JournalController::setLineHeight(int height)
+{
+    if (height == m_lineHeight || height <= 0)
+        return;
+    m_lineHeight = height;
+    applyLineHeight();
+    emit metricsChanged();
+}
+
+void JournalController::setTextSize(int size)
+{
+    if (size == m_textSize || size <= 0)
+        return;
+    m_textSize = size;
+    m_highlighter.setBaseSize(size);
+    emit metricsChanged();
+}
+
+void JournalController::applyLineHeight()
+{
+    QTextDocument *doc = document();
+    if (!doc)
+        return;
+    const bool wasLoading = std::exchange(m_loading, true);
+    doc->setUndoRedoEnabled(false); // also clears the history
+    QTextBlockFormat block;
+    block.setLineHeight(m_lineHeight, QTextBlockFormat::FixedHeight);
+    QTextCursor cursor(doc);
+    cursor.select(QTextCursor::Document);
+    cursor.mergeBlockFormat(block);
+    doc->setUndoRedoEnabled(true);
+    m_loading = wasLoading;
 }
 
 JournalController::~JournalController()
@@ -101,16 +168,12 @@ void JournalController::show(const JournalStore::Entry &entry)
     m_atMost.stop();
     m_loading = true;
     if (QTextDocument *doc = document()) {
-        doc->setUndoRedoEnabled(false); // also clears the previous day's undo history
         // Load through the TextEdit, not the document: only then does Qt notice long
         // text and draw just the visible part (1.4 ms instead of 28 ms per key).
+        // Cleared first, because it ignores text differing only in kinds of space.
+        m_editor->setProperty("text", QString());
         m_editor->setProperty("text", entry.text);
-        QTextBlockFormat block;
-        block.setLineHeight(m_lineHeight, QTextBlockFormat::FixedHeight);
-        QTextCursor cursor(doc);
-        cursor.select(QTextCursor::Document);
-        cursor.mergeBlockFormat(block);
-        doc->setUndoRedoEnabled(true);
+        applyLineHeight(); // and forget the previous day's undo history
         m_editor->setProperty("cursorPosition", doc->characterCount() - 1);
         m_editor->setProperty("readOnly", entry.status == ReadResult::Error);
     }
@@ -121,6 +184,7 @@ void JournalController::show(const JournalStore::Entry &entry)
         setState(Unreadable, entry.error);
     else
         setState(Saved);
+    emit entryShown();
 }
 
 bool JournalController::open(const QString &day)
@@ -210,6 +274,8 @@ void JournalController::applyResult(const WriteResult &result, const QString &sa
 
 bool JournalController::flush()
 {
+    if (qGuiApp)
+        QGuiApplication::inputMethod()->commit(); // half-typed Nepali and the like
     if (m_saving) {
         m_watcher.waitForFinished();
         m_saving = false;
@@ -237,18 +303,44 @@ void JournalController::keepMine()
 
 void JournalController::useDisk()
 {
-    if (m_state == Conflict || m_state == Unreadable)
-        show(m_store.load(m_date));
+    if (m_state != Conflict && m_state != Unreadable)
+        return;
+    const auto entry = m_store.load(m_date);
+    if (m_state == Conflict) {
+        // Never trade readable text for nothing, and keep a copy of what is replaced.
+        if (entry.status == ReadResult::Error) {
+            setState(Conflict, tr("The file on disk can't be used: %1").arg(entry.error));
+            return;
+        }
+        if (const QString problem = m_store.keepCopy(m_date, text()); !problem.isEmpty()) {
+            setState(Conflict, tr("Your version could not be backed up first: %1").arg(problem));
+            return;
+        }
+    }
+    show(entry);
+    noteEntry(!entry.text.trimmed().isEmpty());
 }
 
 void JournalController::refresh()
 {
     emit dayChanged();
-    if (m_state != Saved || m_saving || !m_editor)
+    if ((m_state != Saved && m_state != Unreadable) || m_saving || !m_editor)
         return;
     const auto entry = m_store.load(m_date);
+    if (m_state == Unreadable) {
+        if (entry.status != ReadResult::Error) {
+            listDays();
+            show(entry);
+        }
+        return;
+    }
     if (entry.status == ReadResult::Error || entry.fingerprint == m_fingerprint)
         return;
+    if (entry.status == ReadResult::Missing && !text().trimmed().isEmpty()) {
+        // What is on screen may be the only copy left.
+        setState(Conflict, tr("The file for this entry is gone. Your text is still here."));
+        return;
+    }
     const int caret = m_editor->property("cursorPosition").toInt();
     show(entry);
     m_editor->setProperty("cursorPosition", std::min(caret, document()->characterCount() - 1));

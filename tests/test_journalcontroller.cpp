@@ -7,6 +7,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -23,6 +24,10 @@ class TestJournalController : public QObject
     QQmlEngine m_engine;
     const QString m_today = QDate::currentDate().toString(Qt::ISODate);
 
+    static DataFolder folderIn(const QTemporaryDir &dir)
+    {
+        return {dir.filePath("journal"), dir.filePath(".backups/journal"), false};
+    }
     QString path(const QString &day) const { return m_dir->filePath("journal/" + day + "/entry.md"); }
     QByteArray onDisk(const QString &day) const
     {
@@ -45,7 +50,7 @@ class TestJournalController : public QObject
     QString shown() const { return m_editor->property("text").toString(); }
     void start()
     {
-        m_journal = std::make_unique<JournalController>(m_dir->path(), nullptr);
+        m_journal = std::make_unique<JournalController>(folderIn(*m_dir), nullptr);
         m_journal->setEditor(m_editor.get());
     }
 
@@ -154,6 +159,68 @@ private slots:
         QCOMPARE(m_journal->state(), JournalController::Saved);
         QCOMPARE(shown(), QStringLiteral("theirs"));
     }
+    void usingDiskKeepsACopyOfMine()
+    {
+        type("mine");
+        QVERIFY(m_journal->flush());
+        write(m_today, "theirs");
+        type("!");
+        QVERIFY(!m_journal->flush());
+        m_journal->useDisk();
+        const QDir kept(m_dir->filePath(".backups/journal/" + m_today));
+        bool found = false;
+        for (const QString &name : kept.entryList(QDir::Files)) {
+            QFile f(kept.filePath(name));
+            found = found || (f.open(QIODevice::ReadOnly) && f.readAll() == "mine!");
+        }
+        QVERIFY(found);
+    }
+    void unusableDiskFileNeverReplacesMine()
+    {
+        type("mine");
+        QVERIFY(m_journal->flush());
+        write(m_today, "\xff\xfe broken");
+        type("!");
+        QVERIFY(!m_journal->flush());
+        m_journal->useDisk();
+        QCOMPARE(m_journal->state(), JournalController::Conflict);
+        QCOMPARE(shown(), QStringLiteral("mine!"));
+        m_journal->keepMine();
+        QCOMPARE(onDisk(m_today), QByteArray("mine!"));
+    }
+    void vanishedFileKeepsTheTextOnScreen()
+    {
+        type("only copy");
+        QVERIFY(m_journal->flush());
+        QVERIFY(QFile::remove(path(m_today)));
+        m_journal->refresh();
+        QCOMPARE(m_journal->state(), JournalController::Conflict);
+        QCOMPARE(shown(), QStringLiteral("only copy"));
+        m_journal->keepMine();
+        QCOMPARE(m_journal->state(), JournalController::Saved);
+        QCOMPARE(onDisk(m_today), QByteArray("only copy"));
+    }
+    void folderDoesNotSwitchWithUnsavedText()
+    {
+        QTemporaryDir other;
+        type("mine");
+        QVERIFY(m_journal->flush());
+        write(m_today, "theirs");
+        type("!");
+        m_journal->setFolder(folderIn(other));
+        QCOMPARE(m_journal->state(), JournalController::Conflict);
+        QCOMPARE(shown(), QStringLiteral("mine!"));
+    }
+    void daysDifferingOnlyInSpacesDoNotMix()
+    {
+        write("2020-01-02", "a\xc2\xa0" "b");
+        write("2020-01-03", "a b");
+        QVERIFY(m_journal->open("2020-01-02"));
+        QVERIFY(m_journal->open("2020-01-03"));
+        type("!");
+        QVERIFY(m_journal->flush());
+        QCOMPARE(onDisk("2020-01-03"), QByteArray("a b!"));
+    }
     void refreshPicksUpOutsideEdits()
     {
         type("mine");
@@ -216,6 +283,71 @@ private slots:
         QCOMPARE(shown(), QStringLiteral("1. one\n2. two\nplain"));
         QVERIFY(m_journal->flush());
         QCOMPARE(onDisk(m_today), QByteArray("1. one\n2. two\nplain"));
+    }
+    void switchingFolderSavesThenShowsTheOther()
+    {
+        QTemporaryDir other;
+        type("old place");
+        m_journal->setFolder(folderIn(other)); // not even flushed first
+        QCOMPARE(onDisk(m_today), QByteArray("old place"));
+        QCOMPARE(shown(), QString());
+        QVERIFY(m_journal->daysWithEntries().isEmpty());
+        type("new place");
+        QVERIFY(m_journal->flush());
+        QCOMPARE(onDisk(m_today), QByteArray("old place"));
+        QFile f(other.filePath("journal/" + m_today + "/entry.md"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("new place"));
+        m_journal->setFolder(folderIn(*m_dir));
+        QCOMPARE(shown(), QStringLiteral("old place"));
+    }
+    void missingChosenFolderIsNotAFreshStart()
+    {
+        DataFolder gone{m_dir->filePath("unplugged"), m_dir->filePath("unplugged/.backups"), true};
+        m_journal->setFolder(gone);
+        QCOMPARE(m_journal->state(), JournalController::Unreadable);
+        QVERIFY(!m_journal->message().isEmpty());
+        type("x");
+        QVERIFY(m_journal->step(1));
+        QVERIFY(!QFileInfo::exists(gone.entries));
+        // Back again, and refreshed by returning to the window.
+        QDir().mkpath(gone.entries);
+        m_journal->refresh();
+        QCOMPARE(m_journal->state(), JournalController::Saved);
+        type("plugged in");
+        QVERIFY(m_journal->flush());
+    }
+    void changingLookNeverChangesText()
+    {
+        type("# Title");
+        press(Qt::Key_Return);
+        type("- item");
+        QVERIFY(m_journal->flush());
+        const QFileInfo before(path(m_today));
+        const QDateTime modified = before.lastModified();
+        QSignalSpy shownAgain(m_journal.get(), &JournalController::entryShown);
+        m_journal->setLineHeight(45);
+        m_journal->setTextSize(26);
+        m_journal->setColors(Qt::green, Qt::blue);
+        QTest::qWait(700);
+        QCOMPARE(m_journal->state(), JournalController::Saved);
+        QCOMPARE(QFileInfo(path(m_today)).lastModified(), modified);
+        QCOMPARE(shownAgain.count(), 0);
+        QCOMPARE(m_editor->property("contentHeight").toInt(), 90);
+        press(Qt::Key_Return);
+        type("next");
+        QCOMPARE(shown(), QStringLiteral("# Title\n- item\n- next"));
+        QCOMPARE(m_editor->property("contentHeight").toInt(), 135);
+    }
+    void returningToTheWindowKeepsThePlace()
+    {
+        type("text");
+        QVERIFY(m_journal->flush());
+        QSignalSpy shownAgain(m_journal.get(), &JournalController::entryShown);
+        m_editor->setProperty("cursorPosition", 2);
+        m_journal->refresh();
+        QCOMPARE(shownAgain.count(), 0);
+        QCOMPARE(m_editor->property("cursorPosition").toInt(), 2);
     }
     void closingSaves()
     {

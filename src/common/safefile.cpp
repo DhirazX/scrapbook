@@ -20,7 +20,7 @@
 namespace scrapbook {
 namespace {
 
-constexpr int kBackupsKept = 14;
+constexpr int kBackupsKept = 30;
 constexpr auto kUserOnlyDir = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
 constexpr auto kUserOnlyFile = QFile::ReadOwner | QFile::WriteOwner;
 
@@ -104,6 +104,23 @@ bool backedUpToday(const QList<Backup> &backups)
     return std::ranges::any_of(backups, [&](const Backup &b) { return b.time.toLocalTime().date() == today; });
 }
 
+// Text is about to be cut, and today's backups hold much less than the file does now.
+// Compared with the largest backup, so deleting bit by bit is caught at its start.
+bool losesUnsavedGrowth(const QString &backupDir, const QList<Backup> &backups,
+                        const QByteArray &old, const QByteArray &next)
+{
+    if (next.size() >= old.size())
+        return false;
+    const QDate today = QDate::currentDate();
+    qint64 largest = 0;
+    for (const Backup &b : backups) {
+        if (b.time.toLocalTime().date() == today)
+            largest = std::max(largest, QFileInfo(QDir(backupDir).filePath(b.name)).size());
+    }
+    const qint64 slack = next.trimmed().isEmpty() ? 0 : std::max<qint64>(64, largest / 4);
+    return old.size() > largest + slack;
+}
+
 bool makeBackup(const QString &backupDir, const QString &fileName, const QByteArray &data, QString *error)
 {
     if (!makeDirs(backupDir, error))
@@ -184,8 +201,9 @@ WriteResult writeFile(const QString &path, const QByteArray &data, const QByteAr
     QString error;
     const QFileInfo target(path);
     // An empty file holds nothing worth a backup slot.
+    const QList<Backup> backups = listBackups(backupDir, target.fileName());
     if (!current.data.isEmpty()
-        && (unexpected || !backedUpToday(listBackups(backupDir, target.fileName())))
+        && (unexpected || !backedUpToday(backups) || losesUnsavedGrowth(backupDir, backups, current.data, data))
         && !makeBackup(backupDir, target.fileName(), current.data, &error)) {
         return failure(QStringLiteral("Not saved, because the old version could not be backed up: %1").arg(error));
     }
@@ -219,6 +237,17 @@ WriteResult writeFile(const QString &path, const QByteArray &data, const QByteAr
     syncDir(realPath.isEmpty() ? target.path() : realPath);
     pruneBackups(backupDir, target.fileName());
     return {WriteResult::Saved, fingerprintOf(data), {}};
+}
+
+
+QString keepCopy(const QString &path, const QByteArray &data, const QString &backupDir)
+{
+    QString error;
+    const QString name = QFileInfo(path).fileName();
+    if (!data.trimmed().isEmpty() && !makeBackup(backupDir, name, data, &error))
+        return error.isEmpty() ? QStringLiteral("unknown error") : error;
+    pruneBackups(backupDir, name);
+    return {};
 }
 
 }

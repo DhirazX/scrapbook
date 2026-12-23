@@ -16,19 +16,30 @@ bool isBlank(QStringView text)
     return std::ranges::all_of(text, [](QChar c) { return c.isSpace(); });
 }
 
+// "" if the folder can be used, else why not.
+QString problemWith(const DataFolder &folder)
+{
+    if (!folder.mustExist || QFileInfo(folder.entries).isDir())
+        return {};
+    return QStringLiteral("The journal folder %1 is missing. If it is on another drive, connect it and try again.")
+        .arg(folder.entries);
 }
 
-JournalStore::JournalStore(QString root) : m_root(std::move(root)) {}
+}
+
+JournalStore::JournalStore(DataFolder folder) : m_folder(std::move(folder)) {}
 
 QString JournalStore::entryPath(QDate date) const
 {
-    return QStringLiteral("%1/journal/%2/entry.md").arg(m_root, date.toString(kDateFormat));
+    return QStringLiteral("%1/%2/entry.md").arg(m_folder.entries, date.toString(kDateFormat));
 }
 
 JournalStore::Entry JournalStore::load(QDate date) const
 {
     if (!date.isValid())
         return {ReadResult::Error, {}, {}, QStringLiteral("Not a valid date")};
+    if (const QString problem = problemWith(m_folder); !problem.isEmpty())
+        return {ReadResult::Error, {}, {}, problem};
     const QString path = entryPath(date);
     const ReadResult file = readFile(path);
     if (file.status != ReadResult::Ok)
@@ -46,17 +57,27 @@ WriteResult JournalStore::save(QDate date, const QString &text, const QByteArray
 {
     if (!date.isValid())
         return {WriteResult::Error, {}, QStringLiteral("Not a valid date")};
+    if (const QString problem = problemWith(m_folder); !problem.isEmpty())
+        return {WriteResult::Error, {}, problem};
     const QString path = entryPath(date);
     if (isBlank(text) && readFile(path).status == ReadResult::Missing)
         return {WriteResult::Unchanged, {}, {}};
-    const QString backups = QStringLiteral("%1/.backups/journal/%2").arg(m_root, date.toString(kDateFormat));
+    const QString backups = QStringLiteral("%1/%2").arg(m_folder.backups, date.toString(kDateFormat));
     return writeFile(path, text.toUtf8(), expected, backups, onConflict);
+}
+
+QString JournalStore::keepCopy(QDate date, const QString &text) const
+{
+    if (const QString problem = problemWith(m_folder); !problem.isEmpty())
+        return problem;
+    return scrapbook::keepCopy(entryPath(date), text.toUtf8(),
+                               QStringLiteral("%1/%2").arg(m_folder.backups, date.toString(kDateFormat)));
 }
 
 QList<QDate> JournalStore::dates() const
 {
     QList<QDate> found;
-    const QStringList names = QDir(m_root + QStringLiteral("/journal")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    const QStringList names = QDir(m_folder.entries).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
     for (const QString &name : names) {
         const QDate date = QDate::fromString(name, kDateFormat);
         if (!date.isValid() || date.toString(kDateFormat) != name)

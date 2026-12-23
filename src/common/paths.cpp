@@ -1,9 +1,17 @@
 #include "common/paths.h"
 
 #include <QDir>
-#include <QSettings>
 
 namespace scrapbook {
+namespace {
+
+QString forcedRoot()
+{
+    const QString forced = qEnvironmentVariable("SCRAPBOOK_DATA");
+    return forced.isEmpty() ? QString() : QDir::cleanPath(QDir(forced).absolutePath());
+}
+
+}
 
 bool isDevBuild()
 {
@@ -14,18 +22,29 @@ bool isDevBuild()
 #endif
 }
 
-QString dataRoot()
+QString defaultRoot()
 {
-    if (const QString forced = qEnvironmentVariable("SCRAPBOOK_DATA"); !forced.isEmpty())
-        return QDir(forced).absolutePath();
-    const QString fallback = QDir::home().filePath(
-        isDevBuild() ? QStringLiteral("Scrapbook-dev") : QStringLiteral("Scrapbook"));
-    // Dev builds ignore the setting, so it can never point them at real entries.
-    if (isDevBuild())
-        return fallback;
-    const QSettings settings(QStringLiteral("scrapbook"), QStringLiteral("scrapbook"));
-    const QString chosen = settings.value(QStringLiteral("dataRoot")).toString();
-    return QDir::isAbsolutePath(chosen) ? QDir::cleanPath(chosen) : fallback;
+    if (const QString forced = forcedRoot(); !forced.isEmpty())
+        return forced;
+    return QDir::home().filePath(isDevBuild() ? QStringLiteral("Scrapbook-dev") : QStringLiteral("Scrapbook"));
+}
+
+QString settingsFile()
+{
+    if (const QString forced = forcedRoot(); !forced.isEmpty())
+        return forced + QStringLiteral("/settings.ini");
+    QString config = qEnvironmentVariable("XDG_CONFIG_HOME");
+    if (!QDir::isAbsolutePath(config))
+        config = QDir::home().filePath(QStringLiteral(".config"));
+    return config + (isDevBuild() ? QStringLiteral("/scrapbook-dev/settings.ini")
+                                  : QStringLiteral("/scrapbook/settings.ini"));
+}
+
+QString instanceKey()
+{
+    if (const QString forced = forcedRoot(); !forced.isEmpty())
+        return forced;
+    return isDevBuild() ? QStringLiteral("scrapbook-dev") : QStringLiteral("scrapbook");
 }
 
 }
