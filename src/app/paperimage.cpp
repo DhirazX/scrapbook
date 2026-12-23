@@ -25,8 +25,8 @@ QImage fibres(const QColor &paper, double strength)
     return tile;
 }
 
-// Handmade paper as an illustrator would hint at it: a few long loose threads, and between
-// them curled fibres, flecks and dots. The seed is fixed, so it is always the same.
+// Paper as an illustrator would hint at it: short soft pencil flecks and dots, and nothing
+// long or curled, which looks like hair on the page. The seed is fixed, so it is always the same.
 class Drawn
 {
 public:
@@ -41,10 +41,8 @@ public:
 
     QImage draw()
     {
-        everywhere(7, 5, [&](QPointF at) { thread(at); });
-        everywhere(12, 9, [&](QPointF at) { fibre(at); });
-        everywhere(20, 15, [&](QPointF at) { fleck(at); });
-        everywhere(26, 20, [&](QPointF at) { dot(at); });
+        everywhere(19, 15, [&](QPointF at) { fleck(at); });
+        everywhere(30, 23, [&](QPointF at) { dot(at); });
         m_painter.end();
         return m_image;
     }
@@ -84,33 +82,11 @@ private:
         path.quadTo(at + across * bend, at + along * length / 2);
         return path;
     }
-    void thread(QPointF at) // wanders, now and then with a loop
+    void fleck(QPointF at) // short and wide, almost straight
     {
-        double angle = between(0, kTau), turn = between(-0.5, 0.5);
-        QPainterPath path(at);
-        QPointF from = at;
-        const int steps = 5 + m_random.bounded(5);
-        for (int i = 0; i < steps; ++i) {
-            const double step = between(11, 19);
-            const QPointF bend = from + QPointF(std::cos(angle), std::sin(angle)) * step;
-            angle += turn;
-            const QPointF to = bend + QPointF(std::cos(angle), std::sin(angle)) * step * 0.5;
-            path.quadTo(bend, to);
-            from = to;
-            turn = std::clamp(turn + between(-0.75, 0.75), -1.3, 1.3);
-        }
-        put(path, pencil(1.4, 0.085));
+        const double length = between(3, 7.5);
+        put(stroke(at, between(0, kTau), length, length * between(-0.12, 0.12)), pencil(between(1.6, 2.4), between(0.055, 0.1)));
     }
-    void fibre(QPointF at) // a loose S, or a C where both halves bend the same way
-    {
-        const double angle = between(0, kTau), size = between(9, 20);
-        const QPointF along(std::cos(angle) * size, std::sin(angle) * size), across(-along.y(), along.x());
-        QPainterPath path(at - along);
-        path.quadTo(at - along * 0.5 + across * between(0.25, 0.7), at);
-        path.quadTo(at + along * 0.5 + across * between(-0.7, 0.5), at + along);
-        put(path, pencil(between(1.1, 1.5), between(0.09, 0.14)));
-    }
-    void fleck(QPointF at) { put(stroke(at, between(0, kTau), between(4, 11), between(-2.5, 2.5)), pencil(between(1.1, 1.7), between(0.08, 0.14))); }
     void dot(QPointF at)
     {
         QPainterPath path;
