@@ -139,7 +139,7 @@ wait
     before=$(find "$work/font" -type f -printf '%P %T@ ' -exec cksum {} \; | sort)
     open=$(printf 'F12,%.0s' $(seq 8))
     for start in --journal ""; do
-        again font "Ctrl+Comma,${open}click:250:355,F12,F12,click:318:355,${open}Escape,$open" $start
+        again font "Ctrl+Comma,${open}click:248:402,F12,F12,click:316:402,${open}Escape,$open" $start
         expect font_chosen "$(grep writingFont "$work/font/settings.ini")" "writingFont=NerdFont"
         expect font_is_not_an_edit "$(find "$work/font/journal" "$work/font/boards" "$work/font/.backups" -type f -printf '%P\n' 2>/dev/null | wc -l) $(
             find "$work/font" -type f ! -newermt 2020-01-02 | wc -l)" "2 2"
@@ -150,12 +150,51 @@ wait
 (   # The caret stays, and undo takes back words, not the font.
     mkdir -p "$work/fontundo/journal/$day"; printf 'hello' > "$work/fontundo/journal/$day/entry.md"
     open=$(printf 'F12,%.0s' $(seq 8))
-    again fontundo "Left,Left,x,Ctrl+Comma,${open}click:250:355,F12,F12,Escape,${open}y,Ctrl+Z,Ctrl+Z,z" --journal
+    again fontundo "Left,Left,x,Ctrl+Comma,${open}click:248:402,F12,F12,Escape,${open}y,Ctrl+Z,Ctrl+Z,z" --journal
     expect font_keeps_caret_and_undo "$(grep writingFont "$work/fontundo/settings.ini") $(cat "$work/fontundo/journal/$day/entry.md")" "writingFont=Serif helzlo" ) &
 (   # The bar and the header do not draw on the board under them.
     again bar "click:870:745,drag:400:30:900:30" --board
     expect bar_does_not_draw "$(boards bar)" "0" ) &
 wait
+# The journal lies on textured paper; page notes stay flat. Looking at either writes nothing.
+if command -v python3 > /dev/null; then
+    shades() { # picture, x: is an empty patch near the bottom one flat colour?
+        python3 - "$1" "$2" << 'PY'
+import struct, sys, zlib
+data, at, idat = open(sys.argv[1], "rb").read(), 8, b""
+while at < len(data):
+    size, name = struct.unpack(">I4s", data[at:at + 8])
+    body = data[at + 8:at + 8 + size]
+    if name == b"IHDR": w, h, depth, kind = struct.unpack(">IIBB", body[:10])
+    if name == b"IDAT": idat += body
+    at += size + 12
+assert depth == 8 and kind in (2, 6)
+n = 4 if kind == 6 else 3
+raw, row, seen, x0 = zlib.decompress(idat), bytearray(w * n), set(), int(sys.argv[2])
+for y in range(h):
+    line = raw[y * (w * n + 1):(y + 1) * (w * n + 1)]
+    new = bytearray(line[1:])
+    for i in range(w * n):
+        a, b = new[i - n] if i >= n else 0, row[i]
+        c = row[i - n] if i >= n else 0
+        p = a + b - c
+        near = min((abs(p - a), 0, a), (abs(p - b), 1, b), (abs(p - c), 2, c))[2]
+        new[i] = (new[i] + (0, a, b, (a + b) // 2, near)[line[0]]) & 255
+    row = new
+    if h - 90 <= y < h - 60: seen |= {bytes(row[x * n:x * n + 3]) for x in range(x0, x0 + 60)}
+print("textured" if len(seen) > 8 else "flat" if len(seen) <= 2 else len(seen))
+PY
+    }
+    for mode in Light Dark; do
+        (   mkdir -p "$work/paper$mode"
+            printf '[General]\ncolorMode=%s\npaperStyle=Plain\n' $mode > "$work/paper$mode/settings.ini"
+            again paper$mode "F12,F12,F12,F12" --journal
+            journal=$(shades "$work/paper$mode/shot.png" 300)
+            again paper$mode "Ctrl+2,F12,F12,Ctrl+1,F12,F12,F12,F12"
+            expect paper_$mode "$journal $(shades "$work/paper$mode/shot.png" 300) $(find "$work/paper$mode" -name '*.md' -o -name '*.json' | wc -l)" "textured flat 0" ) &
+    done
+    wait
+fi
 # Three boards for the list; trashed ones must not end up in the real trash.
 three() {
     mkdir -p "$work/$1/boards" "$work/trash"
@@ -258,10 +297,10 @@ wait
     three lift
     again lift "$f,$pull,$f,Ctrl+P,Escape,F12,w"
     expect dragging_is_not_clicking "$(setting lift lastBoard) $(notes lift)" "board3 w" ) &
-(   # Nor in a narrow window, where the sidebar makes way for it.
+(   # Nor in a narrow window. Until notes understand links, pulling a page does nothing at all.
     three liftover
     again liftover "size:800:800,$f,Ctrl+B,$f,$pull,$f,v"
-    expect dragging_uncovers_the_page "$(setting liftover lastBoard) $(notes liftover)" "board3 v" ) &
+    expect dragging_does_nothing_yet "$(setting liftover lastBoard) $(notes liftover)" "board3 " ) &
 (   # The journal first: keys stay there although the pages are being listed behind it.
     three diary; printf '[General]\nstartOn=StartJournal\n' > "$work/diary/settings.ini"; before=$(state diary)
     again diary "h,i,$f,j"

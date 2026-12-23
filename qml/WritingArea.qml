@@ -7,6 +7,7 @@ Item {
     id: area
 
     readonly property alias editor: editor
+    readonly property alias contentY: page.contentY
     property MarkdownEditor markdown: null // styled to match the theme
     property string placeholder
     property bool titled: false // the first line is a title, so the placeholder belongs below it

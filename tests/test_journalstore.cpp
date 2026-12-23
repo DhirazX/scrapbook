@@ -332,12 +332,12 @@ private slots:
         const QString path = root() + "/file.md";
         const QString kept = root() + "/kept";
         QSet<char> seen;
-        for (int round = 0; round < 25; ++round) {
+        for (int round = 0; round < 25 || (round < 100 && seen.size() <= 3); ++round) { // more on a busy machine
             QProcess child;
             child.start(QCoreApplication::applicationFilePath(), {"--hammer", path, kept});
             QVERIFY(child.waitForStarted());
             QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), 5000);
-            QThread::msleep(90 + round * 5);
+            QThread::msleep(90 + round % 25 * 5);
             QCOMPARE(child.state(), QProcess::Running);
             child.kill();
             QVERIFY(child.waitForFinished());

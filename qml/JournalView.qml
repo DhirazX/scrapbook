@@ -14,7 +14,22 @@ Item {
             writing.select(position, length)
     }
 
-    onVisibleChanged: if (visible) writing.editor.forceActiveFocus(); else journal.flush()
+    onVisibleChanged: {
+        if (visible) {
+            texture.active = true
+            writing.editor.forceActiveFocus()
+        } else {
+            journal.flush()
+        }
+    }
+
+    // Loaded the first time the journal is shown, as the app usually opens on pages.
+    Loader {
+        id: texture
+        anchors.fill: parent
+        active: false
+        sourceComponent: PaperTexture { contentY: writing.contentY }
+    }
 
     JournalController {
         id: journal

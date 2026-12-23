@@ -83,13 +83,15 @@ How we get there:
 - Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three fonts for the writing; three text sizes; a few accent colours.
 - Folders: where the journal is kept, and where pages are kept, chosen separately.
 
+**Paper:** the journal, and only the journal, lies on textured paper: fine grain, soft fibres and slightly darker edges, with the ruled, dotted or grid lines printed on top. There is no setting for it. A small see-through tile, made by `assets/paper/make_paper.py`, is mixed once with the theme's paper colour, so it suits light and dark alike and costs one plain layer per frame. The grain moves with the writing and is drawn one image pixel to one screen pixel, so it stays sharp at any scaling. It is loaded the first time the journal is shown, never when the app opens on a page. The window asks for 8 bits per colour, because Qt may otherwise pick 16-bit colour, which spoils quiet tones.
+
 **Changing a folder never deletes anything.** If the new folder has no entries, existing ones are copied there, compared, and only then does the app switch; the old folder is left as it was. If the new folder already has entries, the app just uses them and merges nothing. If a chosen folder is missing later (an unplugged drive, say), the app says so instead of starting an empty journal there.
 
 ## 4. Pages
 
 - **Two halves of one thing:** notes take the left 40%, a whiteboard the right 60%. The line between them moves only while it is dragged (a double click resets it) and is remembered. A button at the top left of the drawing, or Ctrl+\\, slides the writing away and back; hidden writing gets no keys. In a window narrower than 760 px the notes go above the drawing. The notes use the same editor, paper and Markdown as the journal.
 - **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. The first line of the writing is the page's title, `# Name`, and is the same thing as its name: changing either changes the other, and clicking the name at the top renames it too. New pages open with the title there and the cursor on the line below.
-- **The sidebar** (the button at the top left, or Ctrl+B) lists everything: new page, search, pinned pages, then the rest grouped into today, yesterday, this week and by month; below them the journal's last three days, the calendar and the settings. One click opens a page or day. It is open on the first run and then stays as it was left. In a window narrower than 1000 px it lies over the page instead, never on its own accord, and goes away after a pick, a click outside or Escape; the page under it gets no keys or clicks. Ctrl+P goes to its list: arrows, Return, F2 to rename, Delete, and the Menu key. A right click or the dots on a row rename, pin, duplicate or trash a page. A row can be dragged out as `[[Page name]]`. No folders.
+- **The sidebar** (the button at the top left, or Ctrl+B) lists everything: new page, search, pinned pages, then the rest grouped into today, yesterday, this week and by month; below them the journal's last three days, the calendar and the settings. One click opens a page or day. It is open on the first run and then stays as it was left. In a window narrower than 1000 px it lies over the page instead, never on its own accord, and goes away after a pick, a click outside or Escape; the page under it gets no keys or clicks. Ctrl+P goes to its list: arrows, Return, F2 to rename, Delete, and the Menu key. A right click or the dots on a row rename, pin, duplicate or trash a page. No folders.
 - **Journal days in the sidebar are only named,** with a dot if they have an entry; what was written never shows there, and looking creates no files.
 - **Pins** are a list of ids in the settings, so pinning never touches a page's file or its date. Throwing a page away in the app forgets its pin; a page that merely cannot be found keeps it.
 - **A duplicate** is a new page, "Name copy", saved like any other, after the open page has been saved.
@@ -187,6 +189,7 @@ src/
   common/       # atomic saving, backups, settings
 qml/            # window, journal view, board view, theme
 assets/fonts/
+assets/paper/   # the journal's paper, and the script that makes it
 packaging/      # desktop entry, icon
 tests/
 build/          # generated, ignored by git
