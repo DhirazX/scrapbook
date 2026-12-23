@@ -119,7 +119,8 @@ bool usable(const Element &e)
         return e.size.width() >= 0 && e.size.height() >= 0
             && std::isfinite(e.fontSize) && e.fontSize >= 1 && e.fontSize <= kMaxFont;
     case Element::Picture:
-        return e.size.width() > 0 && e.size.height() > 0 && PictureStore::validName(e.picture);
+        // Smaller would be rounded to nothing.
+        return e.size.width() >= 0.01 && e.size.height() >= 0.01 && PictureStore::validName(e.picture);
     }
     return false;
 }
@@ -146,8 +147,13 @@ Element rounded(Element e)
         e.text.clear();
         e.fontSize = Element().fontSize;
     }
-    if (e.type != Element::Picture)
+    if (e.type == Element::Picture) { // has nothing drawn by hand
+        e.color = Element().color;
+        e.thickness = Element().thickness;
+        e.seed = 0;
+    } else {
         e.picture.clear();
+    }
     return e;
 }
 
@@ -262,10 +268,12 @@ QJsonObject Element::toJson() const
         {QLatin1String("type"), kTypes[size_t(e.type)]},
         {QLatin1String("x"), e.pos.x()},
         {QLatin1String("y"), e.pos.y()},
-        {QLatin1String("color"), kColors[size_t(e.color)]},
-        {QLatin1String("thickness"), e.thickness},
-        {QLatin1String("seed"), qint64(e.seed)},
     };
+    if (e.type != Picture) {
+        json[QLatin1String("color")] = kColors[size_t(e.color)];
+        json[QLatin1String("thickness")] = e.thickness;
+        json[QLatin1String("seed")] = qint64(e.seed);
+    }
     if (e.type == Stroke) {
         QJsonArray flat; // x, y, x, y, ...
         for (const QPointF p : e.points) {

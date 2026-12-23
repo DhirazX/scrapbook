@@ -37,6 +37,10 @@ using Measure = qint64 (*)(const QByteArray &);
 WriteResult writeFile(const QString &path, const QByteArray &data, const QByteArray &expected,
                       const QString &backupDir, OnConflict onConflict = OnConflict::Refuse, const QList<Measure> &measures = {});
 
+// Puts `data` at `path` only if nothing is there; never replaces, whoever else is writing.
+// Unchanged if exactly this is there already, a Conflict if anything else is.
+WriteResult createFile(const QString &path, const QByteArray &data);
+
 // Puts `data` among the backups of `path` without touching `path`. Returns "" or the reason.
 QString keepCopy(const QString &path, const QByteArray &data, const QString &backupDir);
 

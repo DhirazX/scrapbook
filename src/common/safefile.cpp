@@ -259,6 +259,43 @@ WriteResult writeFile(const QString &path, const QByteArray &data, const QByteAr
     return {WriteResult::Saved, fingerprintOf(data), {}};
 }
 
+WriteResult createFile(const QString &path, const QByteArray &data)
+{
+    const QFileInfo target(path);
+    const auto couldNotSave = [&](const QString &why) {
+        return failure(QStringLiteral("Could not save %1: %2").arg(path, why));
+    };
+    // What is there already, if anything.
+    const auto existing = [&]() -> WriteResult {
+        const ReadResult there = readFile(path);
+        if (there.status == ReadResult::Error)
+            return failure(there.error);
+        if (there.status == ReadResult::Ok && there.data == data)
+            return {WriteResult::Unchanged, there.fingerprint, {}};
+        return {WriteResult::Conflict, {}, QStringLiteral("%1 already exists and is different").arg(path)};
+    };
+    if (target.exists() || target.isSymLink())
+        return existing();
+
+    QString error;
+    const bool newFolder = !QFileInfo(target.path()).isDir();
+    if (!makeDirs(target.path(), &error))
+        return failure(error);
+    if (newFolder)
+        syncDir(QFileInfo(target.path()).path());
+    QTemporaryFile file(target.dir().filePath(QStringLiteral(".new-XXXXXX.tmp")));
+    if (!file.open() || file.write(data) != data.size())
+        return couldNotSave(file.errorString());
+    if (!syncToDisk(file, &error))
+        return couldNotSave(error);
+    if (!file.rename(path)) { // refuses to replace an existing file
+        const QString why = file.errorString();
+        return QFileInfo::exists(path) || QFileInfo(path).isSymLink() ? existing() : couldNotSave(why);
+    }
+    file.setAutoRemove(false);
+    syncDir(target.path());
+    return {WriteResult::Saved, fingerprintOf(data), {}};
+}
 
 QString keepCopy(const QString &path, const QByteArray &data, const QString &backupDir)
 {
