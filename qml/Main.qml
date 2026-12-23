@@ -71,7 +71,10 @@ ApplicationWindow {
         uncover()
         if (to === Main.Pages)
             pageLoader.active = true
+        const already = section === to
         section = to
+        if (already && sidebar.activeFocus) // no change that would bring the keyboard along
+            focusPage()
     }
     // Asked for on the command line, by this launch or a later one.
     function run(command: string) {
@@ -494,7 +497,7 @@ ApplicationWindow {
     // After the window changed size and took the sidebar away while it had the keyboard.
     function recoverFocus() {
         const at = activeFocusItem
-        if (!at || !at.enabled || at === contentItem || at === contentItem.parent)
+        if (!at || !at.enabled || !at.parent) // the last is the window itself: nothing has it
             focusPage()
     }
 

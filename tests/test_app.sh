@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the real app offscreen, presses keys, and checks the entry it leaves on disk.
 app=$1
+export QT_QPA_PLATFORM=offscreen # also when run by hand: never on the real screen, where it would fail too
 export QT_FORCE_STDERR_LOGGING=1 # Fedora otherwise sends warnings to the journal, unseen
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
@@ -326,6 +327,82 @@ wait
     SCRAPBOOK_DATA=$work/past "$app" --new 2> /dev/null
     wait
     expect second_launch_closes_menu "$(boards past) $(notes past)" "4 x" ) &
+wait
+# The same three, last changed yesterday: b3, b2, b1 again.
+yesterdays() {
+    three "$1"
+    for n in 1 2 3; do touch -d "$(date -d yesterday +%F) 12:0$n" "$work/$1/boards/board$n.json"; done
+}
+(   # Saving moves a page to another group; the keyboard goes with it, and Delete is for that page.
+    yesterdays follow; printf '[General]\nlastBoard=board2\n' > "$work/follow/settings.ini"
+    again follow "$f,a,Ctrl+P,$f,$f,$f,Delete,$f,Return,$f"
+    expect keyboard_follows_a_saved_page "$(names follow)" "b1 b3 " ) &
+(   # So does renaming.
+    yesterdays follow2
+    again follow2 "$f,Ctrl+P,Down,F2,F12,x,y,Return,$f,Delete,$f,Return,$f"
+    expect keyboard_follows_a_renamed_page "$(names follow2)" "b1 b3 " ) &
+(   # The only page there is, renamed with the mouse: its row is made anew, and the keys still go back.
+    yesterdays only; rm "$work"/only/boards/board[12].json
+    again only "$f,rclick:100:186,$f,click:150:203,$f,x,y,Return,$f,z,$f"
+    expect keys_return_after_renaming_the_only_page "$(names only)$(notes only)" "xy z" ) &
+(   # The window gets too narrow for the sidebar, which had the keyboard.
+    three shrink
+    again shrink "$f,Ctrl+P,F12,size:800:800,F12,F12,z,$f"
+    expect keys_survive_a_smaller_window "$(notes shrink)" "z" ) &
+(   # Asking for the section that is open already takes the keyboard there too.
+    three there
+    again there "$f,Ctrl+P,Ctrl+1,p,Ctrl+2,F12,Ctrl+P,Ctrl+2,q,Ctrl+P,Ctrl+T,r,$f"
+    expect sections_take_the_keyboard "$(notes there) $(cat "$work/there/journal/$day/entry.md")" "p qr"
+    again there "$f,Ctrl+2,F12,Ctrl+P,Alt+Left,s,$f"
+    expect days_take_the_keyboard "$(cat "$work/there/journal/$(date -d yesterday +%F)/entry.md")" "s" ) &
+wait
+(   # Keys that change a page bring it into view first, if the wheel took it out.
+    mkdir -p "$work/far/boards"
+    for n in $(seq 10 60); do
+        printf '{"version":1,"name":"b%s","elements":[]}' "$n" > "$work/far/boards/board$n.json"
+        touch -d "$(date +%F) 00:00:$((n - 10))" "$work/far/boards/board$n.json"
+    done
+    again far "$f,Ctrl+P,F12,wheel:100:300:-1200,$f,Menu,$f,Escape,$f,click:100:220,$f"
+    expect keys_show_what_they_are_for "$(setting far lastBoard)" "board59" ) &
+(   # A low window hides the older days; Return must not open one that cannot be seen.
+    three low
+    again low "$f,Ctrl+P,Down,Down,Down,Down,F12,size:1240:450,F12,F12,Return,F12,s,$f"
+    expect hidden_days_get_no_keys "$(ls "$work/low/journal")" "$day" ) &
+if command -v python3 > /dev/null; then
+(   # Written on again, a page is under "today" at once: the list looks as it does after a new start.
+    # A pin that comes and goes leaves a heading behind, which Qt uses again.
+    yesterdays heading; touch -d "40 days ago" "$work/heading/boards/board2.json"; touch -d "80 days ago" "$work/heading/boards/board1.json"
+    side() { # the sidebar's part of a picture, apart from the header
+        python3 - "$1" << 'PY'
+import hashlib, struct, sys, zlib
+data, at, idat = open(sys.argv[1], "rb").read(), 8, b""
+while at < len(data):
+    size, name = struct.unpack(">I4s", data[at:at + 8])
+    body = data[at + 8:at + 8 + size]
+    if name == b"IHDR": w, h, depth, kind = struct.unpack(">IIBB", body[:10])
+    if name == b"IDAT": idat += body
+    at += size + 12
+n = 4 if kind == 6 else 3
+raw, row, seen = zlib.decompress(idat), bytearray(w * n), hashlib.md5()
+for y in range(h):
+    line = raw[y * (w * n + 1):(y + 1) * (w * n + 1)]
+    new = bytearray(line[1:])
+    for i in range(240 * n): # what is left of it does not depend on the rest
+        a, b = new[i - n] if i >= n else 0, row[i]
+        c = row[i - n] if i >= n else 0
+        p = a + b - c
+        near = min((abs(p - a), 0, a), (abs(p - b), 1, b), (abs(p - c), 2, c))[2]
+        new[i] = (new[i] + (0, a, b, (a + b) // 2, near)[line[0]]) & 255
+    row = new
+    if y >= 58: seen.update(bytes(row[:239 * n]))
+print(seen.hexdigest())
+PY
+    }
+    again heading "$f,Ctrl+P,Down,Menu,F12,Down,F12,Return,$f,Menu,F12,Down,F12,Return,$f,Escape,F12,a,$f,$f,$f,$f"
+    after=$(side "$work/heading/shot.png")
+    again heading "$f,$f,$f"
+    expect headings_keep_up "$after" "$(side "$work/heading/shot.png")" ) &
+fi
 wait
 sidebar=
 # Links between pages. garden is there already; "here" is the page being written.

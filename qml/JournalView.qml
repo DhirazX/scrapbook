@@ -51,9 +51,9 @@ Item {
         }
     }
 
-    Shortcut { enabled: view.enabled; sequence: "Alt+Left"; onActivated: journal.step(-1) }
-    Shortcut { enabled: view.enabled; sequence: "Alt+Right"; onActivated: journal.step(1) }
-    Shortcut { enabled: view.enabled; sequence: "Ctrl+T"; onActivated: journal.openToday() }
+    Shortcut { enabled: view.enabled; sequence: "Alt+Left"; onActivated: { journal.step(-1); view.focusEditor() } }
+    Shortcut { enabled: view.enabled; sequence: "Alt+Right"; onActivated: { journal.step(1); view.focusEditor() } }
+    Shortcut { enabled: view.enabled; sequence: "Ctrl+T"; onActivated: { journal.openToday(); view.focusEditor() } }
     Shortcut { enabled: view.enabled; sequences: [StandardKey.Save]; onActivated: journal.flush() }
 
     // Problems with saving stay visible until they are dealt with.

@@ -1309,6 +1309,109 @@ private slots:
             QCOMPARE(got, wantedIds);
         }
     }
+    // Against a plain list made from scratch each time, and in a view with headings, as in the sidebar.
+    void theListMatchesAPlainOne()
+    {
+        PageList list;
+        new QAbstractItemModelTester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest, &list);
+        QQmlComponent component(&m_engine);
+        component.setData(R"(import QtQuick
+            ListView {
+                width: 100; height: 20000; cacheBuffer: 20000; reuseItems: true
+                section.property: "group"
+                section.delegate: Item { readonly property bool heading: true; readonly property string shown: "[" + section + "]"; height: 20 }
+                delegate: Item { required property string boardId; required property string name; readonly property string shown: boardId + "=" + name; height: 30 }
+            })", {});
+        std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create()));
+        QVERIFY2(view, qPrintable(component.errorString()));
+        list.setLibrary(m_library.get());
+        view->setProperty("model", QVariant::fromValue(&list));
+        const auto item = notesEditor();
+        QRandomGenerator random(2);
+        QStringList pins;
+        const auto touch = [&](const QString &id) {
+            write(id, QStringLiteral(R"({"version":2,"name":"%1","notes":"%2text","elements":[]})")
+                          .arg(random.bounded(2) ? "Monday evening" : "n" + QString::number(random.bounded(99)),
+                               random.bounded(2) ? "# Title " + QString::number(random.bounded(99)) + "\\n" : QString()).toUtf8());
+            QFile f(path(id));
+            QVERIFY(f.open(QIODevice::ReadWrite));
+            f.setFileTime(QDateTime::currentDateTime().addSecs(-3600 * (random.bounded(2) ? random.bounded(50) : random.bounded(3000))),
+                          QFileDevice::FileModificationTime);
+        };
+        for (int round = 0; round < 300; ++round) {
+            const int several = round % 40 == 39 ? 45 : 1 + random.bounded(4);
+            for (int k = 0; k < several; ++k) {
+                const QString id = QStringLiteral("p%1").arg(random.bounded(60));
+                switch (random.bounded(8)) {
+                case 0: QFile::remove(path(id)); break;
+                case 1: pins.contains(id) ? void(pins.removeAll(id)) : pins.append(id); break;
+                case 2: if (pins.size() > 1) pins.move(0, random.bounded(pins.size())); break;
+                case 3: m_library->openBoard(id); break;
+                case 4: typeInto(item.get(), "x"); break;
+                case 5: item->setProperty("text", "# T" + QString::number(random.bounded(99))); break;
+                case 6: if (QFileInfo::exists(path(id))) m_library->rename(id, "r" + QString::number(random.bounded(99))); break;
+                default: touch(id);
+                }
+                if (random.bounded(3) == 0)
+                    list.setPinned(pins);
+            }
+            if (m_library->state() == BoardLibrary::Conflict)
+                m_library->keepMine();
+            if (random.bounded(2))
+                m_library->refresh();
+            list.setPinned(pins);
+
+            QStringList wanted, shown, inView;
+            const auto add = [&](int i, const QString &group) {
+                const QModelIndex at = m_library->index(i);
+                wanted.append(at.data(BoardLibrary::IdRole).toString() + u'=' + at.data(BoardLibrary::NameRole).toString() + u'/' + group);
+            };
+            for (const QString &id : std::as_const(pins)) {
+                for (int i = 0; i < m_library->rowCount(); ++i) {
+                    if (m_library->index(i).data(BoardLibrary::IdRole).toString() == id)
+                        add(i, "pinned");
+                }
+            }
+            bool listed = false; // the open page; if it has no file yet, it is the first of today
+            for (int i = 0; i < m_library->rowCount(); ++i)
+                listed |= m_library->index(i).data(BoardLibrary::IdRole).toString() == m_library->boardId();
+            if (!listed && m_library->editable())
+                wanted.append(m_library->boardId() + u'=' + m_library->name() + QStringLiteral("/today"));
+            for (int i = 0; i < m_library->rowCount(); ++i) {
+                if (!pins.contains(m_library->index(i).data(BoardLibrary::IdRole).toString()))
+                    add(i, m_library->index(i).data(BoardLibrary::GroupRole).toString());
+            }
+            for (int i = 0; i < list.rowCount(); ++i) {
+                const QModelIndex at = list.index(i);
+                shown.append(at.data(PageList::IdRole).toString() + u'=' + at.data(PageList::NameRole).toString() + u'/'
+                             + at.data(PageList::GroupRole).toString());
+            }
+            QCOMPARE(shown, wanted);
+
+            QMetaObject::invokeMethod(view.get(), "forceLayout");
+            QMultiMap<qreal, QString> placed;
+            const auto rows = view->property("contentItem").value<QQuickItem *>()->childItems();
+            for (const QQuickItem *heading : rows) {
+                if (heading->isVisible() && heading->property("heading").isValid())
+                    placed.insert(heading->y(), heading->property("shown").toString());
+            }
+            for (int i = 0; i < list.rowCount(); ++i) {
+                QQuickItem *row = nullptr;
+                QMetaObject::invokeMethod(view.get(), "itemAtIndex", qReturnArg(row), i);
+                QVERIFY(row);
+                placed.insert(row->y() + 1, row->property("shown").toString());
+            }
+            QString group;
+            for (const QString &row : std::as_const(placed)) {
+                if (row.startsWith(u'['))
+                    group = row.sliced(1).chopped(1);
+                else
+                    inView.append(row + u'/' + group);
+            }
+            QCOMPARE(inView, wanted);
+        }
+        m_library->notes()->setItem(nullptr);
+    }
     void conflictStaysPut()
     {
         const QString other = made("Other");
