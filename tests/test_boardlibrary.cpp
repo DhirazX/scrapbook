@@ -715,12 +715,12 @@ private slots:
         old("a");
         old("b");
         m_library->refresh();
+        // The first already, so it does not move; the view must still hear of its new heading.
+        const QString first = m_library->index(0).data(BoardLibrary::IdRole).toString();
+        QVERIFY(m_library->openBoard(first));
         PageList list;
         new QAbstractItemModelTester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest, &list);
         list.setLibrary(m_library.get());
-        // The first already, so it does not move; the view must still hear of its new heading.
-        const QString first = list.index(0).data(PageList::IdRole).toString();
-        QVERIFY(m_library->openBoard(first));
         QSignalSpy inserts(&list, &QAbstractItemModel::rowsInserted);
         draw();
         QVERIFY(m_library->flush());
@@ -728,6 +728,42 @@ private slots:
         QCOMPARE(list.index(0).data(PageList::GroupRole).toString(), "today");
         QCOMPARE(list.index(1).data(PageList::GroupRole).toString(), "yesterday");
         QCOMPARE(inserts.count(), 1);
+    }
+    void aNewPageIsListedAtOnce()
+    {
+        const QString a = made("A"), b = made("B");
+        PageList list;
+        new QAbstractItemModelTester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest, &list);
+        list.setLibrary(m_library.get());
+        list.setPinned({a});
+        QSignalSpy resets(&list, &QAbstractItemModel::modelReset);
+        const auto item = notesEditor();
+        const auto fresh = [&] { return list.index(1).data(PageList::FreshRole).toBool(); };
+        QVERIFY(m_library->newBoard());
+        const QString id = m_library->boardId(), name = m_library->name();
+        QCOMPARE(shown(list), (QStringList{"A", name, "B"}));
+        QCOMPARE(list.index(1).data(PageList::GroupRole).toString(), "today");
+        QVERIFY(fresh());
+        // Another in its place, and nothing left of the first.
+        QVERIFY(m_library->newBoard());
+        QCOMPARE(shown(list), (QStringList{"A", name, "B"}));
+        QVERIFY(list.rowOf(id) < 0);
+        // It is there all the time while it gets its name, its first words and its file.
+        QSignalSpy removals(&list, &QAbstractItemModel::rowsRemoved);
+        item->setProperty("text", "# Plan\nwords");
+        QCOMPARE(shown(list), (QStringList{"A", "Plan", "B"}));
+        QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::Saved, 3000);
+        QCOMPARE(shown(list), (QStringList{"A", "Plan", "B"}));
+        QVERIFY(!fresh());
+        QCOMPARE(removals.count(), 0);
+        // Left blank, it is gone, and so it never had a file.
+        QVERIFY(m_library->newBoard());
+        QCOMPARE(list.rowCount(), 4);
+        QVERIFY(m_library->openBoard(b));
+        QCOMPARE(shown(list), (QStringList{"A", "Plan", "B"}));
+        QCOMPARE(QFileInfo(path(a)).dir().entryList({"*.json"}, QDir::Files).size(), 3);
+        QCOMPARE(resets.count(), 0);
+        m_library->notes()->setItem(nullptr);
     }
     void theListKeepsUpWithAnything()
     {
@@ -759,6 +795,7 @@ private slots:
             for (const QString &id : std::as_const(pins))
                 if (QFileInfo::exists(path(id)))
                     wantedIds.append(id);
+            wantedIds.append(m_library->boardId()); // begun, and not in a file
             for (int i = 0; i < m_library->rowCount(); ++i) {
                 const QString id = m_library->index(i).data(BoardLibrary::IdRole).toString();
                 if (!pins.contains(id))

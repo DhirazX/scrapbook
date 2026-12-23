@@ -61,7 +61,7 @@ public:
     Q_INVOKABLE int placeOf(int positionInFile) const { return positionInFile + int(m_added); }
     Q_INVOKABLE bool step(int direction); // -1 older, 1 newer
     // A blank page named by when it is ("Wednesday evening", then "Wednesday evening 2", ...). No file is
-    // written, and it is not listed, until it has content.
+    // written, and it is not in this list, until it has content.
     Q_INVOKABLE bool newBoard();
     // The given board if it exists, else the newest, else a blank one.
     Q_INVOKABLE bool openLast(const QString &preferredId);

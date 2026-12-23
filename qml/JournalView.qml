@@ -70,7 +70,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.Wrap
                 color: Theme.ink
-                font.pixelSize: 17
+                font.pixelSize: Theme.px(17)
                 text: journal.state === JournalController.SaveFailed
                     ? qsTr("Not saved: %1 Your text is still here.").arg(journal.message)
                     : problem.notice ? Settings.notice : journal.message

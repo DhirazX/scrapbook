@@ -26,11 +26,12 @@ QtObject {
         ? ["#ebe6da", "#f58d83", "#f4ba66", "#a5c98a", "#82bde0", "#d3a0ca"]
         : ["#2f2a26", "#cf4a3f", "#d9851f", "#4f8a4a", "#2f76a6", "#8a5490"]
 
-    readonly property string family: "Excalifont"
-    // What entries and notes are written in; the interface and drawings stay in the one above.
-    readonly property string writingFamily: Fonts.family(Settings.writingFont)
+    readonly property string family: Fonts.family(Settings.writingFont)
+    // Drawings stay handwritten: the size of their texts is saved, and boxes are drawn around them.
+    readonly property string drawingFamily: "Excalifont"
     // Letters differ in size between fonts at the same pixel size; these look alike.
     readonly property int writingSize: Settings.writingFont === Settings.NerdFont ? [16, 20, 24][Settings.textSize] : textSize
+    function px(size: real): int { return Math.round(size * [1, 1.05, 0.94][Settings.writingFont]) } // for the interface
     readonly property int columnWidth: 720
     readonly property int textSize: [18, 22, 26][Settings.textSize]
     // Every line of an entry is exactly this tall, so it sits on the paper's rules.

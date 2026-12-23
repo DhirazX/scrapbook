@@ -7,7 +7,7 @@ AbstractButton {
     property string tip
     padding: 6
     focusPolicy: Qt.TabFocus
-    font { family: Theme.family; pixelSize: 18 }
+    font { family: Theme.family; pixelSize: Theme.px(18) }
     contentItem: InkText {
         text: button.text
         font: button.font

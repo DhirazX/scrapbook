@@ -10,6 +10,7 @@ FocusScope {
     property string openPage: "" // what is on screen, to mark it; one of these at a time
     property string openDay: ""
     property bool inCalendar: false
+    property bool inSettings: false
     required property string today // "yyyy-MM-dd"
     required property list<string> marked // days with an entry
     readonly property BoardLibrary library: page ? page.library : null
@@ -40,7 +41,12 @@ FocusScope {
     readonly property bool low: height < 440
 
     property string problem: ""
-    onOpenPageChanged: problem = ""
+    onOpenPageChanged: { problem = ""; Qt.callLater(reveal) }
+    function reveal() {
+        const row = pages.rowOf(openPage)
+        if (row >= 0)
+            list.positionViewAtIndex(row, ListView.Contain)
+    }
     onEnabledChanged: if (!enabled) { renaming = ""; closePopups() }
 
     // Off until notes understand links: dropped there, a page would only leave dead text.
@@ -96,7 +102,7 @@ FocusScope {
         topPadding: 12
         bottomPadding: 3
         color: Theme.faint
-        font.pixelSize: 14
+        font.pixelSize: Theme.px(14)
     }
     component Entry: AbstractButton {
         id: entry
@@ -125,7 +131,7 @@ FocusScope {
                 anchors { left: parent.left; leftMargin: sign.visible ? 30 : 0; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
                 text: entry.text
                 elide: Text.ElideRight
-                font.pixelSize: 17
+                font.pixelSize: Theme.px(17)
             }
             Rectangle {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
@@ -205,6 +211,7 @@ FocusScope {
         required property string about
         required property bool readable
         required property bool pinned
+        required property bool fresh
         readonly property bool editing: bar.renaming === boardId
         width: ListView.view ? ListView.view.width : 0
         height: 34
@@ -232,7 +239,7 @@ FocusScope {
             verticalAlignment: Text.AlignVCenter
             text: row.name
             elide: Text.ElideRight
-            font.pixelSize: 17
+            font.pixelSize: Theme.px(17)
             color: row.readable ? Theme.ink : Theme.faint
         }
         Loader {
@@ -253,7 +260,7 @@ FocusScope {
                 topPadding: 0
                 bottomPadding: 0
                 verticalAlignment: Text.AlignVCenter
-                font { family: Theme.family; pixelSize: 17 }
+                font { family: Theme.family; pixelSize: Theme.px(17) }
                 color: Theme.ink
                 selectionColor: Theme.selection
                 selectedTextColor: Theme.ink
@@ -308,7 +315,7 @@ FocusScope {
         maximumLineCount: bar.low ? 3 : 8
         elide: Text.ElideRight
         wrapMode: Text.Wrap
-        font.pixelSize: 15
+        font.pixelSize: Theme.px(15)
         color: bar.problem !== "" ? Theme.accent : Theme.faint
     }
 
@@ -340,7 +347,7 @@ FocusScope {
         Item { width: 1; height: 7 }
         Rectangle { width: parent.width; height: 1; color: Theme.rule }
         Item { width: 1; height: 6 }
-        Entry { id: settingsRow; icon.name: "gear"; text: qsTr("settings"); tip: qsTr("Ctrl+,"); above: calendarRow; below: settingsRow; onClicked: bar.settingsWanted() }
+        Entry { id: settingsRow; icon.name: "gear"; text: qsTr("settings"); tip: qsTr("Ctrl+,"); open: bar.inSettings; above: calendarRow; below: settingsRow; onClicked: bar.settingsWanted() }
     }
 
     // What can be done with a page. Built the first time it is opened.
@@ -352,14 +359,14 @@ FocusScope {
             if (bar.renaming !== "")
                 return
             active = true
-            item.about = { id: row.boardId, pinned: row.pinned, readable: row.readable }
+            item.about = { id: row.boardId, pinned: row.pinned, readable: row.readable, fresh: row.fresh }
             list.currentIndex = pages.rowOf(row.boardId)
             item.popup(row, x, y)
             item.currentIndex = onTrash ? item.count - 1 : 0
         }
         sourceComponent: Menu {
             id: choices
-            property var about: ({ id: "", pinned: false, readable: true })
+            property var about: ({ id: "", pinned: false, readable: true, fresh: false })
             // Done once this has closed and given the keyboard back.
             property var chosen: null
             function finish() {
@@ -385,13 +392,13 @@ FocusScope {
                 contentItem: Row {
                     spacing: 11
                     SketchIcon { anchors.verticalCenter: parent.verticalCenter; name: choice.icon.name; size: 19; color: choice.highlighted ? Theme.accent : Theme.faint }
-                    InkText { anchors.verticalCenter: parent.verticalCenter; text: choice.text; font.pixelSize: 17 }
+                    InkText { anchors.verticalCenter: parent.verticalCenter; text: choice.text; font.pixelSize: Theme.px(17) }
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
             Choice { icon.name: "pencil"; text: qsTr("rename"); enabled: choices.about.readable; onTriggered: choices.chosen = bar.rename }
-            Choice { icon.name: "pin"; text: choices.about.pinned ? qsTr("unpin") : qsTr("pin"); onTriggered: { const to = !choices.about.pinned; choices.chosen = id => bar.pin(id, to) } }
-            Choice { icon.name: "copy"; text: qsTr("duplicate"); enabled: choices.about.readable; onTriggered: choices.chosen = bar.duplicate }
+            Choice { icon.name: "pin"; text: choices.about.pinned ? qsTr("unpin") : qsTr("pin"); enabled: !choices.about.fresh; onTriggered: { const to = !choices.about.pinned; choices.chosen = id => bar.pin(id, to) } }
+            Choice { icon.name: "copy"; text: qsTr("duplicate"); enabled: choices.about.readable && !choices.about.fresh; onTriggered: choices.chosen = bar.duplicate }
             Choice { icon.name: "trash"; text: qsTr("move to trash"); onTriggered: choices.chosen = bar.trash }
         }
     }

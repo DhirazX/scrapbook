@@ -124,7 +124,7 @@ Item {
             canvas.editable: library.editable
             canvas.palette: Theme.boardColors
             canvas.accent: Theme.accent
-            canvas.fontFamily: Theme.family
+            canvas.fontFamily: Theme.drawingFamily
         }
 
         // Shapes are drawn by the graphics card; Qt's software fallback would show nothing.
@@ -134,7 +134,7 @@ Item {
             text: qsTr("Drawings can't be shown without graphics acceleration.\nThey are still saved.")
             horizontalAlignment: Text.AlignHCenter
             color: Theme.faint
-            font.pixelSize: 16
+            font.pixelSize: Theme.px(16)
         }
 
         PointHandler { id: pen } // only watches; hides the hint as soon as a stroke begins
@@ -143,7 +143,7 @@ Item {
             visible: library.document.empty && library.editable && !pen.active && !surface.editingText
             text: qsTr("draw something")
             color: Theme.rule
-            font.pixelSize: 26
+            font.pixelSize: Theme.px(26)
         }
 
         BoardTools {
@@ -240,7 +240,7 @@ Item {
             InkText {
                 width: parent.width
                 wrapMode: Text.Wrap
-                font.pixelSize: 17
+                font.pixelSize: Theme.px(17)
                 text: library.state === BoardLibrary.SaveFailed
                     ? qsTr("Not saved: %1 Your page is still here.").arg(library.message)
                     : library.message

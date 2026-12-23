@@ -41,7 +41,7 @@ Popup {
                 color: Theme.ink
                 selectionColor: Theme.selection
                 selectedTextColor: Theme.ink
-                font { family: Theme.family; pixelSize: 24 }
+                font { family: Theme.family; pixelSize: Theme.px(24) }
                 background: null
                 Keys.onDownPressed: list.incrementCurrentIndex()
                 Keys.onUpPressed: list.decrementCurrentIndex()
@@ -59,7 +59,7 @@ Popup {
             leftPadding: 10
             text: qsTr("lately")
             color: Theme.faint
-            font.pixelSize: 15
+            font.pixelSize: Theme.px(15)
         }
 
         ListView {
@@ -132,7 +132,7 @@ Popup {
                         anchors { right: parent.right; rightMargin: 12; baseline: heading.baseline }
                         text: row.when
                         color: row.quiet
-                        font.pixelSize: 15
+                        font.pixelSize: Theme.px(15)
                     }
                     InkText {
                         id: heading
@@ -140,7 +140,7 @@ Popup {
                         y: row.snippet !== "" ? 7 : (parent.height - height) / 2
                         text: row.title
                         elide: Text.ElideRight
-                        font.pixelSize: 19
+                        font.pixelSize: Theme.px(19)
                     }
                     InkText {
                         anchors { left: heading.left; right: parent.right; rightMargin: 12; top: heading.bottom }
@@ -150,7 +150,7 @@ Popup {
                         elide: Text.ElideRight
                         maximumLineCount: 1
                         color: row.quiet
-                        font.pixelSize: 16
+                        font.pixelSize: Theme.px(16)
                     }
                 }
             }
@@ -163,7 +163,7 @@ Popup {
             bottomPadding: 6
             text: qsTr("Nothing found")
             color: Theme.faint
-            font.pixelSize: 18
+            font.pixelSize: Theme.px(18)
         }
     }
 }

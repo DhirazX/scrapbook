@@ -10,7 +10,8 @@ namespace scrapbook {
 
 // The library's pages as the sidebar shows them: pinned ones first, under their own heading.
 // It is on screen while writing, so each save changes only the rows that differ; a list that
-// started over would lose its scroll position.
+// started over would lose its scroll position. A page just begun is listed at once, although
+// it gets a file only when there is something on it.
 class PageList : public QAbstractListModel
 {
     Q_OBJECT
@@ -21,7 +22,8 @@ class PageList : public QAbstractListModel
 
 public:
     enum Role { IdRole = Qt::UserRole, NameRole, GroupRole /* "pinned", or as in BoardLibrary */,
-                AboutRole /* when it was changed, and how the notes begin */, ReadableRole, PinnedRole };
+                AboutRole /* when it was changed, and how the notes begin */, ReadableRole, PinnedRole,
+                FreshRole /* the open page, not in a file yet */ };
 
     explicit PageList(QObject *parent = nullptr) : QAbstractListModel(parent) {}
 
@@ -35,7 +37,7 @@ public:
 
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(m_rows.size()); }
     QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override; // boardId, name, group, about, readable, pinned
+    QHash<int, QByteArray> roleNames() const override; // boardId, name, group, about, readable, pinned, fresh
 
 signals:
     void libraryChanged();
@@ -45,11 +47,12 @@ signals:
 private:
     struct Row {
         QString id, name, group, about;
-        bool readable = true, pinned = false;
+        bool readable = true, pinned = false, fresh = false;
         bool operator==(const Row &) const = default;
     };
     int rowCountForQml() const { return rowCount(); }
     QList<Row> wanted() const;
+    void onOpenPageChanged();
     void onDataChanged(const QModelIndex &first, const QModelIndex &last, const QList<int> &roles);
 
     QPointer<BoardLibrary> m_library;

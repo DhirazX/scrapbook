@@ -69,7 +69,7 @@ Item {
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
             color: Theme.ink
-            font { family: Theme.writingFamily; pixelSize: Theme.writingSize }
+            font { family: Theme.family; pixelSize: Theme.writingSize }
             selectByMouse: true
             persistentSelection: true
             selectionColor: Theme.selection
@@ -110,7 +110,7 @@ Item {
                 y: (editor.length === 0 ? Theme.lineHeight : editor.contentHeight) - Theme.lineHeight / 5 - baselineOffset
                 text: area.placeholder
                 color: Theme.faint
-                font { family: Theme.writingFamily; pixelSize: Theme.writingSize }
+                font { family: Theme.family; pixelSize: Theme.writingSize }
             }
         }
     }

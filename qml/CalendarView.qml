@@ -148,13 +148,13 @@ FocusScope {
                 InkText {
                     id: monthName
                     text: Qt.locale().standaloneMonthName(view.month)
-                    font.pixelSize: view.small ? 25 : 36
+                    font.pixelSize: Theme.px(view.small ? 25 : 36)
                 }
                 InkText {
                     anchors.baseline: monthName.baseline
                     text: view.year
                     color: Theme.faint
-                    font.pixelSize: view.small ? 18 : 24
+                    font.pixelSize: Theme.px(view.small ? 18 : 24)
                 }
             }
             Row {
@@ -198,7 +198,7 @@ FocusScope {
                     verticalAlignment: Text.AlignVCenter
                     text: Qt.locale().standaloneDayName((view.firstWeekday + index) % 7, Locale.ShortFormat).toLowerCase()
                     color: Theme.faint
-                    font.pixelSize: view.small ? 14 : 17
+                    font.pixelSize: Theme.px(view.small ? 14 : 17)
                 }
             }
         }
@@ -319,7 +319,7 @@ FocusScope {
                         InkText {
                             anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: -view.cellHeight * 0.06 }
                             text: cell.number
-                            font.pixelSize: Math.max(14, Math.min(26, view.cellHeight * 0.4))
+                            font.pixelSize: Theme.px(Math.max(14, Math.min(26, view.cellHeight * 0.4)))
                             color: cell.open && view.hovered === cell.dayKey ? Theme.accent : cell.open ? Theme.ink : Theme.faint
                             opacity: cell.open ? 1 : 0.45
                         }
@@ -355,7 +355,7 @@ FocusScope {
                 leftPadding: 2
                 topPadding: view.small ? 3 : 6
                 text: to
-                font.pixelSize: view.small ? 13 : 16
+                font.pixelSize: Theme.px(view.small ? 13 : 16)
                 Accessible.name: qsTr("Go to %1").arg(to)
                 onClicked: view.goToMonth(to, view.month)
             }
@@ -384,7 +384,7 @@ FocusScope {
                         text: Qt.locale().standaloneMonthName(monthButton.index, Locale.ShortFormat).slice(0, 3).toLowerCase()
                         color: monthButton.hovered || monthButton.visualFocus ? Theme.accent : monthButton.current ? Theme.ink : Theme.faint
                         opacity: monthButton.enabled ? 1 : 0.4
-                        font.pixelSize: view.small ? 13 : 16
+                        font.pixelSize: Theme.px(view.small ? 13 : 16)
                         font.underline: monthButton.visualFocus
                     }
                     // One, two or three specks: a little, some, a lot.
@@ -424,7 +424,7 @@ FocusScope {
                 y: view.small ? 4 : 10
                 text: view.longDate(preview.about)
                 color: preview.written ? Theme.accent : Theme.faint
-                font.pixelSize: view.small ? 14 : 17
+                font.pixelSize: Theme.px(view.small ? 14 : 17)
             }
             InkText {
                 anchors { left: parent.left; right: parent.right; top: previewDay.bottom; topMargin: view.small ? 0 : 2 }
@@ -432,7 +432,7 @@ FocusScope {
                 text: preview.text !== "" ? preview.text : preview.written ? qsTr("No words to show.")
                     : preview.about > view.today ? qsTr("Not here yet.") : qsTr("Nothing written.")
                 color: preview.text !== "" ? Theme.ink : Theme.faint
-                font.pixelSize: view.small ? 15 : 18
+                font.pixelSize: Theme.px(view.small ? 15 : 18)
                 wrapMode: Text.Wrap
                 maximumLineCount: view.small ? 1 : 2
                 elide: Text.ElideRight

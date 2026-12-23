@@ -21,7 +21,7 @@ Popup {
         required property var rows // [keys, what they do]
         property real keyWidth: 104
         spacing: 5
-        InkText { text: group.title; font.pixelSize: 22; color: Theme.accent; bottomPadding: 6 }
+        InkText { text: group.title; font.pixelSize: Theme.px(22); color: Theme.accent; bottomPadding: 6 }
         Repeater {
             model: group.rows
             Row {
@@ -29,8 +29,8 @@ Popup {
                 required property var modelData
                 Accessible.role: Accessible.StaticText
                 Accessible.name: modelData[0] + ": " + modelData[1]
-                InkText { width: group.keyWidth; text: line.modelData[0]; font.pixelSize: 16; color: Theme.ink }
-                InkText { width: group.width - group.keyWidth; text: line.modelData[1]; font.pixelSize: 16; color: Theme.faint; wrapMode: Text.Wrap }
+                InkText { width: group.keyWidth; text: line.modelData[0]; font.pixelSize: Theme.px(16); color: Theme.ink }
+                InkText { width: group.width - group.keyWidth; text: line.modelData[1]; font.pixelSize: Theme.px(16); color: Theme.faint; wrapMode: Text.Wrap }
             }
         }
     }

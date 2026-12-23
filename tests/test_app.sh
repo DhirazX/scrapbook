@@ -139,7 +139,7 @@ wait
     before=$(find "$work/font" -type f -printf '%P %T@ ' -exec cksum {} \; | sort)
     open=$(printf 'F12,%.0s' $(seq 8))
     for start in --journal ""; do
-        again font "Ctrl+Comma,${open}click:248:402,F12,F12,click:316:402,${open}Escape,$open" $start
+        again font "Ctrl+Comma,${open}click:663:322,F12,F12,click:813:322,${open}Escape,$open" $start
         expect font_chosen "$(grep writingFont "$work/font/settings.ini")" "writingFont=NerdFont"
         expect font_is_not_an_edit "$(find "$work/font/journal" "$work/font/boards" "$work/font/.backups" -type f -printf '%P\n' 2>/dev/null | wc -l) $(
             find "$work/font" -type f ! -newermt 2020-01-02 | wc -l)" "2 2"
@@ -150,7 +150,7 @@ wait
 (   # The caret stays, and undo takes back words, not the font.
     mkdir -p "$work/fontundo/journal/$day"; printf 'hello' > "$work/fontundo/journal/$day/entry.md"
     open=$(printf 'F12,%.0s' $(seq 8))
-    again fontundo "Left,Left,x,Ctrl+Comma,${open}click:248:402,F12,F12,Escape,${open}y,Ctrl+Z,Ctrl+Z,z" --journal
+    again fontundo "Left,Left,x,Ctrl+Comma,${open}click:663:322,F12,F12,Escape,${open}y,Ctrl+Z,Ctrl+Z,z" --journal
     expect font_keeps_caret_and_undo "$(grep writingFont "$work/fontundo/settings.ini") $(cat "$work/fontundo/journal/$day/entry.md")" "writingFont=Serif helzlo" ) &
 (   # The bar and the header do not draw on the board under them.
     again bar "click:870:745,drag:400:30:900:30" --board
@@ -232,6 +232,14 @@ sidebar=open
     again closed "$f,click:28:28,$f,click:100:220,$f"
     expect sidebar_stays_open "$(setting closed sidebarOpen) $(setting closed lastBoard)" "true board2" ) &
 wait
+(   # A new page is listed at once, above the others, but leaves no file if nothing is put on it.
+    three begun; before=$(state begun)
+    again begun "$f,Ctrl+N,$f,click:100:220,$f"
+    expect new_page_is_listed "$(setting begun lastBoard) $(boards begun) $(state begun)" "board3 3 $before" ) &
+(   # The settings are a page: no key gets past them, and the same keys or Escape lead back.
+    three options
+    again options "$f,a,Ctrl+Comma,$f,x,Alt+Left,Ctrl+Comma,F12,b,Ctrl+Comma,$f,y,Escape,F12,c,Ctrl+Comma,F12,click:100:220,$f,d"
+    expect settings_page "$(sed -n 's/^  "notes": ".*\\n\(.*\)",$/\1/p' "$work/options/boards/board3.json") $(sed -n 's/^  "notes": ".*\\n\(.*\)",$/\1/p' "$work/options/boards/board2.json")" "abc d" ) &
 (   # What was just written is saved with its own page.
     three switch
     again switch "$f,a,click:100:220,b,click:100:254,c,Ctrl+P,Return,d"

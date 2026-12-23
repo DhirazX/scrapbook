@@ -3,10 +3,10 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Shapes
 
-// Opens just above its parent, in the bottom-left corner.
+// A page of its own, beside the sidebar.
 // Appearance changes apply at once. Folder changes are only requested, because the
 // owner has to save the open entry before entries are copied.
-Popup {
+FocusScope {
     id: panel
 
     // An empty url means "use the default folder".
@@ -14,7 +14,7 @@ Popup {
     signal boardsFolderPicked(url folder)
     signal shortcutsWanted()
 
-    // The outcome of the last folder change, set by the owner; cleared on closing.
+    // The outcome of the last folder change, set by the owner; cleared when shown again.
     property string folderMessage
     property bool folderMessageIsError: false
 
@@ -35,7 +35,7 @@ Popup {
     function pickFolder(current: string, done: var) {
         if (dialog)
             dialog.destroy()
-        dialog = Qt.createQmlObject("import QtQuick.Dialogs\nFolderDialog {}", contentItem, "FolderPicker")
+        dialog = Qt.createQmlObject("import QtQuick.Dialogs\nFolderDialog {}", panel, "FolderPicker")
         dialog.currentFolder = toUrl(current)
         dialog.accepted.connect(() => done(dialog.selectedFolder))
         dialog.open()
@@ -48,19 +48,14 @@ Popup {
             Qt.openUrlExternally(toUrl(path))
     }
 
-    x: 0
-    y: -height - 8
-    margins: 12
-    width: 372
-    height: Math.min(implicitHeight, (Overlay.overlay ? Overlay.overlay.height : 560) - 24)
-    padding: 18
-    horizontalPadding: 8 // the rest is inside, so scrolling does not clip focus rings
-    transformOrigin: Popup.BottomLeft
-    enter: PopIn {}
-    focus: true
-    onClosed: { folderMessage = ""; folderMessageIsError = false }
+    function show() {
+        folderMessage = ""
+        folderMessageIsError = false
+        scroller.contentY = 0
+        forceActiveFocus()
+    }
 
-    background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 10 }
+    Rectangle { anchors.fill: parent; color: Theme.paper }
 
     component FocusRing: Rectangle {
         anchors { fill: parent; margins: -3 }
@@ -74,7 +69,7 @@ Popup {
         id: tip
         visible: parent.hovered && text !== ""
         delay: 600
-        contentItem: InkText { text: tip.text; textFormat: Text.PlainText; font.pixelSize: 15; wrapMode: Text.WrapAnywhere }
+        contentItem: InkText { text: tip.text; textFormat: Text.PlainText; font.pixelSize: Theme.px(16); wrapMode: Text.WrapAnywhere }
         background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 6 }
     }
 
@@ -93,22 +88,41 @@ Popup {
         FocusRing {}
     }
 
+    component Word: Choice {
+        id: word
+        tip: ""
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        contentItem: InkText {
+            text: word.name
+            font.pixelSize: Theme.px(20)
+            color: word.active ? Theme.accent : word.hovered ? Theme.ink : Theme.faint
+        }
+    }
+
+    component Heading: InkText {
+        topPadding: 30
+        bottomPadding: 8
+        font.pixelSize: Theme.px(26)
+    }
+
+    component Line: Rectangle { width: parent.width; height: 1; color: Theme.rule }
+
     component Setting: Item {
         property string label
         default property alias choices: choiceRow.data
         width: parent.width
-        height: 38
+        height: 62
         InkText {
             anchors.verticalCenter: parent.verticalCenter
             text: parent.label
             color: Theme.faint
-            font.pixelSize: 17
+            font.pixelSize: Theme.px(19)
         }
         Row {
             id: choiceRow
-            x: 88
+            x: 130
             height: parent.height
-            spacing: 14
+            spacing: 24
         }
     }
 
@@ -119,20 +133,21 @@ Popup {
         property bool isDefault: true
         signal picked(url folder)
         width: parent.width
-        height: 54
+        height: 76
         InkText {
             text: folder.label
             color: Theme.faint
-            font.pixelSize: 17
-            y: 4
+            font.pixelSize: Theme.px(18)
+            y: 12
         }
         Row {
             anchors.right: parent.right
             anchors.rightMargin: -6
+            y: 6
             TextButton {
                 visible: !folder.isDefault
                 text: qsTr("reset")
-                font.pixelSize: 16
+                font.pixelSize: Theme.px(18)
                 padding: 5
                 Accessible.name: qsTr("Use the default %1 folder").arg(folder.label)
                 onClicked: folder.picked("")
@@ -140,7 +155,7 @@ Popup {
             }
             TextButton {
                 text: qsTr("change")
-                font.pixelSize: 16
+                font.pixelSize: Theme.px(18)
                 padding: 5
                 highlighted: true
                 Accessible.name: qsTr("Change the %1 folder").arg(folder.label)
@@ -150,7 +165,7 @@ Popup {
         }
         AbstractButton {
             id: pathButton
-            y: 28
+            y: 40
             width: Math.min(implicitWidth, parent.width)
             focusPolicy: Qt.TabFocus
             Accessible.name: qsTr("Open %1").arg(folder.path)
@@ -159,7 +174,7 @@ Popup {
                 text: panel.shortPath(folder.path)
                 textFormat: Text.PlainText
                 elide: Text.ElideMiddle
-                font.pixelSize: 17
+                font.pixelSize: Theme.px(18)
                 font.underline: pathButton.hovered
             }
             Tip { text: folder.path }
@@ -168,18 +183,17 @@ Popup {
         }
     }
 
-    contentItem: Flickable {
+    Flickable {
         id: scroller
-        implicitHeight: column.implicitHeight
-        contentHeight: column.implicitHeight
+        anchors.fill: parent
+        contentHeight: column.implicitHeight + 48
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
         clip: interactive
         ScrollBar.vertical: ScrollBar { policy: scroller.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
         // Tabbing must not leave the focused control out of sight.
-        readonly property Item focused: panel.visible && panel.contentItem.Window.window
-            ? panel.contentItem.Window.window.activeFocusItem : null
+        readonly property Item focused: panel.visible && panel.Window.window ? panel.Window.window.activeFocusItem : null
         onFocusedChanged: {
             let item = focused
             while (item && item !== column)
@@ -196,9 +210,8 @@ Popup {
 
         Column {
             id: column
-            x: 10
-            width: scroller.width - 20
-            spacing: 4
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(600, scroller.width - 64)
 
             // Space already works; Return should too.
             function press(event) {
@@ -208,28 +221,23 @@ Popup {
             Keys.onReturnPressed: event => press(event)
             Keys.onEnterPressed: event => press(event)
 
+            Heading { text: qsTr("look") }
+            Line {}
             Setting {
                 label: qsTr("colours")
                 Repeater {
                     model: [qsTr("light"), qsTr("dark"), qsTr("system")]
-                    Choice {
-                        id: word
+                    Word {
                         required property int index
                         required property string modelData
                         name: modelData
-                        tip: ""
                         active: Settings.colorMode === index
-                        anchors.verticalCenter: parent.verticalCenter
                         onClicked: Settings.colorMode = index
-                        contentItem: InkText {
-                            text: word.name
-                            font.pixelSize: 18
-                            color: word.active ? Theme.accent : word.hovered ? Theme.ink : Theme.faint
-                        }
                     }
                 }
             }
 
+            Line {}
             Setting {
                 label: qsTr("paper")
                 Repeater {
@@ -283,10 +291,12 @@ Popup {
                 }
             }
 
+            Line {}
             Setting {
                 label: qsTr("font")
+                height: 124
                 Repeater {
-                    model: [qsTr("handwriting"), qsTr("serif"), qsTr("nerd font")]
+                    model: [qsTr("handwriting"), qsTr("serif"), qsTr("nerd")]
                     Choice {
                         id: face
                         required property int index
@@ -294,26 +304,38 @@ Popup {
                         name: modelData
                         tip: ""
                         active: Settings.writingFont === index
-                        height: 30
+                        width: 126; height: 96
                         anchors.verticalCenter: parent.verticalCenter
                         onClicked: Settings.writingFont = index
-                        // Each in its own font, on a shared baseline.
+                        background: Rectangle {
+                            radius: 10
+                            color: Theme.card
+                            border.width: face.active ? 2 : 1
+                            border.color: face.active ? Theme.accent : face.hovered ? Theme.faint : Theme.rule
+                        }
+                        // Each in its own font, on shared baselines.
                         contentItem: Item {
-                            implicitWidth: sample.implicitWidth
                             InkText {
-                                id: sample
-                                y: 21 - baselineOffset
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 50 - baselineOffset
+                                text: "Aa"
+                                font { family: Fonts.preview(face.index); pixelSize: [38, 38, 34][face.index] }
+                            }
+                            InkText {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 80 - baselineOffset
                                 text: face.name
-                                font { family: Fonts.preview(face.index); pixelSize: [18, 19, 16][face.index] }
+                                font { family: Fonts.preview(face.index); pixelSize: [17, 17, 15][face.index] }
                                 color: face.active ? Theme.accent : face.hovered ? Theme.ink : Theme.faint
                             }
                         }
                     }
                 }
             }
+            Line {}
 
             Setting {
-                label: qsTr("text")
+                label: qsTr("text size")
                 Repeater {
                     model: [qsTr("small"), qsTr("medium"), qsTr("large")]
                     Choice {
@@ -339,6 +361,7 @@ Popup {
                 }
             }
 
+            Line {}
             Setting {
                 label: qsTr("accent")
                 Repeater {
@@ -378,40 +401,32 @@ Popup {
                 }
             }
 
+            Line {}
             Setting {
                 label: qsTr("opens on")
                 Repeater {
                     model: [qsTr("last page"), qsTr("journal"), qsTr("new page")]
-                    Choice {
-                        id: word
+                    Word {
                         required property int index
                         required property string modelData
                         name: modelData
-                        tip: ""
                         active: Settings.startOn === index
-                        anchors.verticalCenter: parent.verticalCenter
                         onClicked: Settings.startOn = index
-                        contentItem: InkText {
-                            text: word.name
-                            font.pixelSize: 18
-                            color: word.active ? Theme.accent : word.hovered ? Theme.ink : Theme.faint
-                        }
                     }
                 }
             }
 
-            Item {
-                width: parent.width
-                height: 17
-                Rectangle { y: 8; width: parent.width; height: 1; color: Theme.rule }
-            }
+            Line {}
 
+            Heading { text: qsTr("folders") }
+            Line {}
             Folder {
                 label: qsTr("journal")
                 path: Settings.journalFolder
                 isDefault: Settings.journalFolderIsDefault
                 onPicked: url => panel.journalFolderPicked(url)
             }
+            Line {}
             Folder {
                 label: qsTr("pages")
                 path: Settings.boardsFolder
@@ -419,12 +434,14 @@ Popup {
                 onPicked: url => panel.boardsFolderPicked(url)
             }
 
+            Line {}
             InkText {
                 width: parent.width
-                topPadding: 4
+                topPadding: 12
+                bottomPadding: 20
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                font.pixelSize: 15
+                font.pixelSize: Theme.px(16)
                 color: panel.folderMessage === "" ? Theme.faint : panel.folderMessageIsError ? Theme.accentOf(Settings.Rust) : Theme.ink
                 text: panel.folderMessage !== "" ? panel.folderMessage
                     : qsTr("Changing a folder copies what's in it and leaves the old one alone.")
@@ -434,7 +451,7 @@ Popup {
             TextButton {
                 x: -6
                 text: qsTr("keyboard shortcuts")
-                font.pixelSize: 16
+                font.pixelSize: Theme.px(18)
                 tip: qsTr("F1")
                 onClicked: panel.shortcutsWanted()
                 FocusRing { anchors.margins: 1 }

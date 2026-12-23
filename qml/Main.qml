@@ -14,8 +14,9 @@ ApplicationWindow {
     required property bool devBuild
     required property string launchCommand // "board" (a new page), "journal" or ""
 
-    enum Section { Pages, Journal, Calendar }
+    enum Section { Pages, Journal, Calendar, Options }
     property int section: Main.Pages
+    property int cameFrom: Main.Pages // where the settings lead back to
     property bool closeAnyway: false
     readonly property PageView page: pageLoader.item as PageView
 
@@ -75,7 +76,7 @@ ApplicationWindow {
     // Asked for on the command line, by this launch or a later one.
     function run(command: string) {
         // Or a popup would stay on top, with the keys going to the page behind it.
-        for (const panel of [search, settings, shortcuts, unsaved]) {
+        for (const panel of [search, shortcuts, unsaved]) {
             if (panel.item)
                 panel.item.close()
         }
@@ -135,6 +136,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+D"; enabled: window.section === Main.Journal; onActivated: window.go(Main.Calendar) }
     Shortcut { sequence: "Ctrl+T"; enabled: window.section !== Main.Journal; onActivated: window.run("journal") }
     Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar && !sidebar.activeFocus; onActivated: window.go(Main.Journal) }
+    Shortcut { sequence: "Escape"; enabled: window.section === Main.Options && !window.covered && !sidebar.activeFocus; onActivated: window.closeSettings() }
     Shortcut { sequences: [StandardKey.New]; onActivated: window.run("board") }
     Shortcut { sequence: "Ctrl+B"; onActivated: if (window.sidebarOpen) window.closeSidebar(); else window.openSidebar(false) }
     Shortcut { sequence: "Ctrl+P"; onActivated: window.openSidebar(true) }
@@ -152,6 +154,8 @@ ApplicationWindow {
         readonly property real from: brand.x + brand.width + 8
         readonly property real to: sections.x - 8
         function place(size: real): real { return Math.max(from, Math.min((width - size) / 2, to - size)) }
+
+        Rectangle { anchors.fill: parent; color: Theme.sidebar }
 
         // Using anything else up here puts a floating sidebar away.
         PointHandler { onActiveChanged: if (active && !sidebarButton.contains(sidebarButton.mapFromItem(nav, point.position))) window.uncover() }
@@ -177,7 +181,7 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: nav.roomy
                     text: qsTr("scrapbook")
-                    font.pixelSize: 24
+                    font.pixelSize: Theme.px(24)
                     color: brand.visualFocus ? Theme.accent : Theme.ink
                 }
             }
@@ -202,7 +206,7 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 text: dayNav.day.title
                 width: Math.max(0, Math.min(implicitWidth, nav.to - nav.from - 2 * (earlier.width + dayNav.spacing)))
-                font.pixelSize: 21
+                font.pixelSize: Theme.px(21)
                 highlighted: true
                 tip: qsTr("Calendar (Ctrl+D)")
                 onClicked: window.go(Main.Calendar)
@@ -246,7 +250,7 @@ ApplicationWindow {
                     visible: !nameField.visible
                     enabled: window.page !== null && window.page.library.editable
                     text: pageNav.library ? pageNav.library.name : ""
-                    font.pixelSize: 21
+                    font.pixelSize: Theme.px(21)
                     highlighted: true
                     tip: qsTr("Rename (F2)")
                     onClicked: nameField.begin()
@@ -259,7 +263,7 @@ ApplicationWindow {
                     padding: 5
                     leftPadding: 8
                     verticalAlignment: Text.AlignVCenter
-                    font { family: Theme.family; pixelSize: 21 }
+                    font { family: Theme.family; pixelSize: Theme.px(21) }
                     color: Theme.ink
                     selectionColor: Theme.selection
                     selectedTextColor: Theme.ink
@@ -311,8 +315,23 @@ ApplicationWindow {
             x: nav.place(width)
             visible: window.section === Main.Calendar
             text: qsTr("calendar")
-            font.pixelSize: 21
+            font.pixelSize: Theme.px(21)
             color: Theme.accent
+        }
+
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            x: nav.place(width)
+            visible: window.section === Main.Options
+            spacing: 2
+            IconButton {
+                id: back
+                anchors.verticalCenter: parent.verticalCenter
+                icon.name: "left"; iconSize: 20
+                text: qsTr("Back (Esc)")
+                onClicked: window.closeSettings()
+            }
+            InkText { anchors.verticalCenter: parent.verticalCenter; rightPadding: back.width; text: qsTr("settings"); font.pixelSize: Theme.px(21); color: Theme.accent }
         }
 
         Row {
@@ -320,20 +339,14 @@ ApplicationWindow {
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             spacing: 4
             TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("pages"); tip: qsTr("Ctrl+1"); highlighted: window.section === Main.Pages; onClicked: window.go(Main.Pages) }
-            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+2"); highlighted: window.section !== Main.Pages; onClicked: window.go(Main.Journal) }
+            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+2"); highlighted: window.section === Main.Journal || window.section === Main.Calendar; onClicked: window.go(Main.Journal) }
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: window.section !== Main.Pages
+                visible: window.section === Main.Journal || window.section === Main.Calendar
                 icon.name: "calendar"; iconSize: 22
                 highlighted: window.section === Main.Calendar
                 text: qsTr("Calendar (Ctrl+D)")
                 onClicked: window.go(Main.Calendar)
-            }
-            IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                icon.name: "search"; iconSize: 22
-                text: qsTr("Search (Ctrl+F)")
-                onClicked: window.openSearch()
             }
         }
 
@@ -386,6 +399,35 @@ ApplicationWindow {
                 onPicked: day => { window.go(Main.Journal); journal.controller.open(day); journal.focusEditor() }
             }
         }
+        Loader {
+            id: settingsLoader
+            anchors.fill: parent
+            active: false
+            enabled: window.section === Main.Options
+            visible: window.section === Main.Options
+            onVisibleChanged: if (visible) { active = true; item.show(); settingsIn.restart() }
+            FadeIn { id: settingsIn; target: settingsLoader }
+            sourceComponent: SettingsView {
+                folderExists: path => Settings.folderExists(path)
+
+                function change(what, folder) {
+                    if (!journal.flush() || (window.page && !window.page.flush())) {
+                        folderMessageIsError = true
+                        folderMessage = qsTr("Something could not be saved first, so nothing was changed.")
+                        return
+                    }
+                    const before = what === "journal" ? Settings.journalFolder : Settings.boardsFolder
+                    const problem = what === "journal" ? Settings.changeJournalFolder(folder) : Settings.changeBoardsFolder(folder)
+                    folderMessageIsError = problem !== ""
+                    folderMessage = problem !== "" ? problem
+                        : Settings.usedExistingFiles() ? qsTr("That folder already had files, so you now see those. Nothing was copied; anything newer is still in %1").arg(before)
+                        : qsTr("Done. The old folder was left as it was.")
+                }
+                onJournalFolderPicked: folder => change("journal", folder)
+                onBoardsFolderPicked: folder => change("boards", folder)
+                onShortcutsWanted: shortcuts.show()
+            }
+        }
     }
 
     Rectangle {
@@ -415,6 +457,7 @@ ApplicationWindow {
                 openPage: window.section === Main.Pages && window.page ? window.page.library.boardId : ""
                 openDay: window.section === Main.Journal ? journal.controller.day : ""
                 inCalendar: window.section === Main.Calendar
+                inSettings: window.section === Main.Options
                 today: journal.controller.today
                 marked: journal.controller.daysWithEntries
                 onPagePicked: id => { window.go(Main.Pages); window.page.openPage(id) }
@@ -430,12 +473,18 @@ ApplicationWindow {
         }
     }
 
-    // Where the settings open, whether or not the sidebar is there.
-    Item { id: corner; x: 12; anchors { bottom: parent.bottom; bottomMargin: window.floating || !window.sidebarOpen ? 6 : 46 } }
-
     function openSettings() {
         uncover()
-        settings.show()
+        if (section === Main.Options) {
+            closeSettings()
+            return
+        }
+        cameFrom = section
+        go(Main.Options)
+    }
+    function closeSettings() {
+        go(cameFrom)
+        focusPage()
     }
     // After the window changed size and took the sidebar away while it had the keyboard.
     function recoverFocus() {
@@ -451,8 +500,10 @@ ApplicationWindow {
             page.refocus()
         else if (section === Main.Journal)
             journal.focusEditor()
-        else
+        else if (section === Main.Calendar)
             calendarLoader.item.show()
+        else
+            settingsLoader.item.forceActiveFocus()
     }
 
     function openSearch() {
@@ -468,39 +519,6 @@ ApplicationWindow {
     component Panel: Loader {
         active: false
         function show() { active = true; item.open() }
-    }
-
-    Panel {
-        id: settings
-        sourceComponent: SettingsPanel {
-            parent: corner
-            folderExists: path => Settings.folderExists(path)
-
-            function change(what, folder) {
-                if (!journal.flush() || (window.page && !window.page.flush())) {
-                    folderMessageIsError = true
-                    folderMessage = qsTr("Something could not be saved first, so nothing was changed.")
-                    return
-                }
-                const before = what === "journal" ? Settings.journalFolder : Settings.boardsFolder
-                const problem = what === "journal" ? Settings.changeJournalFolder(folder) : Settings.changeBoardsFolder(folder)
-                folderMessageIsError = problem !== ""
-                folderMessage = problem !== "" ? problem
-                    : Settings.usedExistingFiles() ? qsTr("That folder already had files, so you now see those. Nothing was copied; anything newer is still in %1").arg(before)
-                    : qsTr("Done. The old folder was left as it was.")
-            }
-            onJournalFolderPicked: folder => change("journal", folder)
-            onBoardsFolderPicked: folder => change("boards", folder)
-            property bool shortcutsNext: false // opened once this has let go of the keyboard
-            onShortcutsWanted: { shortcutsNext = true; close() }
-            onClosed: {
-                window.focusPage()
-                if (shortcutsNext) {
-                    shortcutsNext = false
-                    shortcuts.show()
-                }
-            }
-        }
     }
 
     Panel {
@@ -536,7 +554,7 @@ ApplicationWindow {
                 spacing: 14
                 InkText {
                     text: qsTr("Something here could not be saved.\nClosing now loses the unsaved changes.")
-                    font.pixelSize: 20
+                    font.pixelSize: Theme.px(20)
                 }
                 Row {
                     spacing: 20

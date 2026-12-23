@@ -14,7 +14,7 @@ Item {
         focus: true
         palette: Theme.boardColors
         accent: Theme.accent
-        fontFamily: Theme.family
+        fontFamily: Theme.drawingFamily
 
         onTextEditRequested: (id, boardPos, text, fontSize, color) => editor.begin(id, boardPos, text, fontSize)
         onFinishTextRequested: editor.commit()
@@ -67,7 +67,7 @@ Item {
             y: place.y
             transformOrigin: Item.TopLeft
             scale: board.zoom * fontSize / baseSize
-            font { family: Theme.family; pixelSize: baseSize }
+            font { family: Theme.drawingFamily; pixelSize: baseSize }
             color: Theme.boardColors[board.color]
             textFormat: TextEdit.PlainText
             wrapMode: TextEdit.NoWrap

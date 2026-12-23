@@ -27,7 +27,7 @@ Loader {
         x: hint.beside ? hint.button.width + 6 : (hint.button.width - width) / 2
         y: hint.beside ? (hint.button.height - height) / 2
             : hint.button.mapToItem(null, 0, 0).y < 60 ? hint.button.height + 4 : -height - 4 // below in the header
-        contentItem: InkText { text: hint.text; font.pixelSize: 15 }
+        contentItem: InkText { text: hint.text; font.pixelSize: Theme.px(15) }
         background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 7 }
     }
 }

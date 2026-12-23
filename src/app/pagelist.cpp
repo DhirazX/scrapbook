@@ -17,6 +17,8 @@ void PageList::setLibrary(BoardLibrary *library)
     if (library) {
         connect(library, &QAbstractItemModel::modelReset, this, &PageList::update);
         connect(library, &QAbstractItemModel::dataChanged, this, &PageList::onDataChanged);
+        connect(library, &BoardLibrary::boardChanged, this, &PageList::onOpenPageChanged);
+        connect(library, &BoardLibrary::stateChanged, this, &PageList::onOpenPageChanged);
         connect(library, &QObject::destroyed, this, &PageList::update);
     }
     update();
@@ -36,6 +38,14 @@ int PageList::rowOf(const QString &id) const
 {
     const auto it = std::ranges::find(m_rows, id, &Row::id);
     return it == m_rows.end() ? -1 : int(it - m_rows.begin());
+}
+
+void PageList::onOpenPageChanged()
+{
+    // This also comes with every key typed in a title, so pages with a file are left alone.
+    const int row = m_library ? rowOf(m_library->boardId()) : -1;
+    if (row < 0 || m_rows[row].fresh || std::ranges::any_of(m_rows, &Row::fresh))
+        update();
 }
 
 void PageList::onDataChanged(const QModelIndex &first, const QModelIndex &last, const QList<int> &roles)
@@ -65,12 +75,19 @@ QList<PageList::Row> PageList::wanted() const
     for (int i = 0; i < count; ++i) {
         const QModelIndex at = m_library->index(i);
         Row row{at.data(BoardLibrary::IdRole).toString(), at.data(BoardLibrary::NameRole).toString(),
-                {}, at.data(BoardLibrary::WhenRole).toString(), at.data(BoardLibrary::ReadableRole).toBool(), false};
+                {}, at.data(BoardLibrary::WhenRole).toString(), at.data(BoardLibrary::ReadableRole).toBool()};
         if (const QString beginning = at.data(BoardLibrary::BeginningRole).toString(); !beginning.isEmpty())
             row.about += QStringLiteral("  ·  ") + (beginning.size() > 60 ? beginning.left(59).trimmed() + u'…' : beginning);
         row.pinned = pins.contains(row.id);
         row.group = row.pinned ? tr("pinned") : at.data(BoardLibrary::GroupRole).toString();
         (row.pinned ? pinned : others).append(std::move(row));
+    }
+    const QString open = m_library->boardId();
+    const auto isOpen = [&](const Row &row) { return row.id == open; };
+    if (!open.isEmpty() && m_library->editable() && std::ranges::none_of(pinned, isOpen) && std::ranges::none_of(others, isOpen)) {
+        Row row{open, m_library->name(), BoardLibrary::tr("today"), tr("kept once there is something on it")};
+        row.fresh = true;
+        others.prepend(std::move(row));
     }
     // In the order they were pinned, so that writing on one does not shuffle them.
     std::ranges::stable_sort(pinned, {}, [this](const Row &row) { return m_pinned.indexOf(row.id); });
@@ -161,6 +178,8 @@ QVariant PageList::data(const QModelIndex &index, int role) const
         return row.readable;
     case PinnedRole:
         return row.pinned;
+    case FreshRole:
+        return row.fresh;
     default:
         return {};
     }
@@ -169,7 +188,7 @@ QVariant PageList::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> PageList::roleNames() const
 {
     return {{IdRole, "boardId"}, {NameRole, "name"}, {GroupRole, "group"},
-            {AboutRole, "about"}, {ReadableRole, "readable"}, {PinnedRole, "pinned"}};
+            {AboutRole, "about"}, {ReadableRole, "readable"}, {PinnedRole, "pinned"}, {FreshRole, "fresh"}};
 }
 
 }
