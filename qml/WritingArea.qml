@@ -15,6 +15,9 @@ Item {
     property Component head: null // above the text, and scrolls with it
     property real headHeight: 0
     readonly property bool headGone: headHeight > 0 && page.contentY > headHeight * 0.75
+    property BoardLibrary library: null // whose pages the text can link to, if any
+    signal linkWanted(string text)
+    signal pageWanted(string id)
     signal typed() // the user pressed a key that writes
 
     function scrollToTop() { page.contentY = 0 }
@@ -49,7 +52,7 @@ Item {
         id: page
         anchors { fill: parent; topMargin: 12 }
         contentWidth: width
-        contentHeight: Math.max(height, editor.y + editor.implicitHeight + height / 3)
+        contentHeight: Math.max(height, editor.y + editor.implicitHeight + height / 3, pageLinks.item ? editor.y + pageLinks.item.bottomEdge : 0)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ScrollBar.vertical: ScrollBar {}
@@ -125,6 +128,25 @@ Item {
                 text: area.placeholder
                 color: Theme.faint
                 font { family: Theme.family; pixelSize: Theme.writingSize }
+            }
+        }
+
+        // Made once the page is on screen, to keep startup fast.
+        property bool drawn: false
+        Connections { target: area.library && !page.drawn ? area.Window.window : null; function onFrameSwapped() { page.drawn = true } }
+        Loader {
+            id: pageLinks
+            active: area.library !== null && page.drawn
+            x: editor.x
+            y: editor.y
+            width: editor.width
+            height: editor.height
+            sourceComponent: NoteLinks {
+                editor: area.editor
+                library: area.library
+                scroller: page
+                onLinkWanted: text => area.linkWanted(text)
+                onPageWanted: id => area.pageWanted(id)
             }
         }
     }

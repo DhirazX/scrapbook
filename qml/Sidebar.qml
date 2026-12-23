@@ -49,9 +49,6 @@ FocusScope {
     }
     onEnabledChanged: if (!enabled) { renaming = ""; closePopups() }
 
-    // Off until notes understand links: dropped there, a page would only leave dead text.
-    readonly property bool linking: false
-
     property string renaming: "" // the id of the page whose name is being changed
     property bool byKeys: false // where the keyboard goes after renaming
     onRenamingChanged: if (library) library.holdList = renaming !== ""
@@ -292,7 +289,7 @@ FocusScope {
         DragHandler {
             id: lift
             target: null
-            enabled: bar.linking && !row.editing && row.readable
+            enabled: !row.editing && row.readable
             onActiveChanged: if (active) row.grabToImage(picture => row.lifted(picture))
         }
         function lifted(picture) {

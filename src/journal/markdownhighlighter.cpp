@@ -1,6 +1,9 @@
 #include "journal/markdownhighlighter.h"
 
+#include "journal/linktext.h"
+
 #include <QRegularExpression>
+#include <QTextBlock>
 #include <QTextDocument>
 
 #include <array>
@@ -26,6 +29,16 @@ void MarkdownHighlighter::setBaseSize(int pixels)
     m_baseSize = pixels;
     if (document())
         rehighlight();
+}
+
+void MarkdownHighlighter::rehighlightLinks()
+{
+    if (!document())
+        return;
+    for (QTextBlock block = document()->begin(); block.isValid(); block = block.next()) {
+        if (block.text().contains(QLatin1String("[[")))
+            rehighlightBlock(block);
+    }
 }
 
 // Adds to the formatting already on a range, so bold inside a heading keeps its size.
@@ -146,6 +159,26 @@ void MarkdownHighlighter::highlightInline(const QString &source, qsizetype from)
     codeStyle.setProperty(QTextFormat::FontPixelSize, scaled(18));
     codeStyle.setForeground(m_accent);
     apply(code, codeStyle, true);
+
+    if (m_linkExists) {
+        for (const LinkSpan &span : linksInLine(text)) {
+            if (span.outerStart() < from)
+                continue;
+            const bool exists = m_linkExists(span.text);
+            QColor colour = m_accent;
+            if (!exists)
+                colour.setAlphaF(0.6f);
+            QTextCharFormat page;
+            page.setForeground(colour);
+            page.setFontUnderline(exists);
+            merge(span.start, span.length, page);
+            merge(span.outerStart(), 2, dim);
+            merge(span.start + span.length, 2, dim);
+            // Signs in a page's name are part of the name.
+            const qsizetype length = span.outerEnd() - span.outerStart();
+            text.replace(span.outerStart(), length, QString(length, u'\u00b7'));
+        }
+    }
 
     QTextCharFormat linkStyle;
     linkStyle.setForeground(m_accent);

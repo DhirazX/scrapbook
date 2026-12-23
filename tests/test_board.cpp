@@ -1,6 +1,8 @@
 #include "board/boarddocument.h"
 #include "board/boardstore.h"
+#include "board/pagelinks.h"
 #include "board/pagesearch.h"
+#include "journal/linktext.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -433,6 +435,115 @@ private slots:
         }
         QVERIFY(kept);
     }
+    void linksAreKeptWithTheNotes()
+    {
+        BoardStore s = store();
+        const PageLinks links{{"A \"b\" \\ ने", "id-1"}, {"C", "id-2"}, {"gone", "id-3"}};
+        const Board board{"b", "n", {make(Element::Rect)}, "[[C]] and [[A \"b\" \\ ने]] and [[by hand]] [[C]]", links};
+        const auto saved = s.save(board, {});
+        QCOMPARE(saved.status, WriteResult::Saved);
+        QVERIFY(onDisk("b").startsWith("{\n  \"version\": 3,\n"));
+        QCOMPARE(onDisk("b").count("\n  \"links\": {"), 1);
+        const auto loaded = s.load("b");
+        QCOMPARE(loaded.status, ReadResult::Ok);
+        QCOMPARE(loaded.board.links, (PageLinks{{"A \"b\" \\ ने", "id-1"}, {"C", "id-2"}})); // only what is used
+        QCOMPARE(loaded.board.elements, board.elements);
+        QCOMPARE(s.save(loaded.board, saved.fingerprint).status, WriteResult::Unchanged);
+        for (int round = 0; round < 2; ++round) { // the second time from memory
+            const auto page = s.list().first();
+            QVERIFY(page.readable);
+            QCOMPARE(page.links, (QList<std::pair<QString, QString>>{{"C", "id-2"}, {"A \"b\" \\ ने", "id-1"}, {"by hand", ""}}));
+            QCOMPARE(page.beginning, "C and A \"b\" \\ ने and by hand C");
+        }
+        // Laid out by another program.
+        write("other", "{\"links\":{\"C\":\"id-2\"},\"version\":3,\"name\":\"o\",\"notes\":\"[[C]]\",\"elements\":[]}");
+        QCOMPARE(s.load("other").board.links, (PageLinks{{"C", "id-2"}}));
+        QCOMPARE(s.load("other").status, ReadResult::Ok);
+        for (const auto &page : s.list())
+            QVERIFY(page.links.contains({"C", "id-2"}));
+    }
+    void pagesWithoutLinksAreWrittenAsBefore()
+    {
+        BoardStore s = store();
+        s.save({"plain", "n", {}, "x [[by hand]]", {{"unused", "id"}}}, {});
+        QCOMPARE(onDisk("plain"), "{\n  \"version\": 2,\n  \"name\": \"n\",\n  \"notes\": \"x [[by hand]]\",\n  \"elements\": []\n}\n");
+        s.save({"drawn", "n", {make(Element::Rect)}, {}, {{"unused", "id"}}}, {});
+        QVERIFY(onDisk("drawn").startsWith("{\n  \"version\": 1,\n  \"name\": \"n\",\n  \"elements\": ["));
+    }
+    void whereLinksByNameLead()
+    {
+        const auto page = [](const char *id, const char *name, bool readable = true) {
+            return BoardStore::Info{id, name, QDateTime(QDate(2026, 12, 1), QTime(8, 0)), readable, {}, {}};
+        };
+        const PageNames names({page("20261201-090000-aaaa", "Plan"), page("20261209-090000-bbbb", "Plan"),
+                               page("20261203-090000-cccc", "PLAN"), page("20261204-090000-dddd", "Only"),
+                               page("damaged", "damaged", false), page("20261205-090000-eeee", "a [b]")});
+        QCOMPARE(names.find("Plan", ""), "20261209-090000-bbbb"); // the one made last
+        QCOMPARE(names.find("Plan", "20261209-090000-bbbb"), "20261201-090000-aaaa"); // not to itself
+        QCOMPARE(names.find("PLAN", ""), "20261203-090000-cccc");
+        QCOMPARE(names.find("plan", ""), "20261209-090000-bbbb");
+        QCOMPARE(names.find("Only", "20261204-090000-dddd"), "20261204-090000-dddd");
+        QCOMPARE(names.find("a (b)", ""), "20261205-090000-eeee");
+        QCOMPARE(names.find("damaged", ""), "");
+        QCOMPARE(names.find("none", ""), "");
+        QVERIFY(names.has("damaged"));
+        QCOMPARE(names.label("damaged"), "");
+        const QString day = QLocale().toString(QDate(2026, 12, 9), QDate::currentDate().year() == 2026 ? "d MMM" : "d MMM yyyy");
+        QStringList used{"Plan"};
+        const auto free = [&](const QString &text) { return !used.contains(text); };
+        const QString dated = "Plan (" + day + ")";
+        QCOMPARE(names.labelFor("20261209-090000-bbbb", free), dated);
+        used.append(dated);
+        QCOMPARE(names.labelFor("20261209-090000-bbbb", free), dated + " 2");
+        for (const QString &text : {QString("Plan"), dated, dated + " 2"})
+            QVERIFY(names.isLabelOf(text, "20261209-090000-bbbb"));
+        for (const QString &text : {QString("Plans"), dated + "x", dated + " ", QString("Plan (old)")})
+            QVERIFY(!names.isLabelOf(text, "20261209-090000-bbbb"));
+    }
+    void namesInLinksAreRefreshed_data()
+    {
+        QTest::addColumn<QString>("notes");
+        QTest::addColumn<QString>("shown"); // {A} stands for the day page a was made
+        const auto row = [](const char *name, const char *notes, const char *shown) {
+            QTest::newRow(name) << QString::fromUtf8(notes) << QString::fromUtf8(shown);
+        };
+        // Page a was "old a" and is now "New"; b was "old b" and is now "New" too; c and d
+        // have swapped their names; e is gone.
+        row("one", "x [[old a]] y [[old a]]", "x [[New]] y [[New]]");
+        row("two of one name", "[[old a]] [[old b]]", "[[New]] [[New ({B})]]");
+        row("kept where it fits", "[[old a]] [[b now]]", "[[New]] [[b now]]");
+        row("swapped", "[[C]] [[D]]", "[[D]] [[C]]");
+        row("gone", "[[old e]]", "[[old e]]");
+        row("by hand", "[[old z]]", "[[old z]]");
+        row("title", "# about [[old a]]\n[[old a]]", "# about [[old a]]\n[[New]]");
+        row("code", "`[[old a]]` [[old a]]", "`[[old a]]` [[New]]");
+        row("spaces", "[[ old  a ]]", "[[New]]");
+    }
+    void namesInLinksAreRefreshed()
+    {
+        QFETCH(QString, notes);
+        QFETCH(QString, shown);
+        const QDateTime when(QDate(2026, 12, 1), QTime(8, 0));
+        const PageNames names({{"20261201-090000-aaaa", "New", when, true, {}, {}}, {"20261202-090000-bbbb", "New", when, true, {}, {}},
+                               {"c", "D", when, true, {}, {}}, {"d", "C", when, true, {}, {}}});
+        const PageLinks links{{"old a", "20261201-090000-aaaa"}, {"old b", "20261202-090000-bbbb"}, {"C", "c"}, {"D", "d"}, {"old e", "e"}};
+        shown.replace("{B}", QLocale().toString(QDate(2026, 12, 2), QDate::currentDate().year() == 2026 ? "d MMM" : "d MMM yyyy"));
+        const auto now = refreshedLinks(notes, links, names, "self");
+        QCOMPARE(now.notes, shown);
+        // Each link still leads where it did, and a second look changes nothing.
+        const auto before = linksIn(notes), after = linksIn(now.notes);
+        QCOMPARE(after.size(), before.size());
+        for (int i = 0; i < before.size(); ++i) {
+            QCOMPARE(now.links.value(after[i].text), links.value(before[i].text));
+            QCOMPARE(now.placeOf(before[i].outerStart()), after[i].outerStart());
+            QCOMPARE(now.placeOf(before[i].outerEnd()), after[i].outerEnd());
+        }
+        QCOMPARE(now.placeOf(notes.size()), shown.size());
+        const auto again = refreshedLinks(now.notes, now.links, names, "self");
+        QCOMPARE(again.notes, now.notes);
+        QCOMPARE(again.links, now.links);
+        QVERIFY(again.changes.isEmpty());
+    }
     void beginnings_data()
     {
         QTest::addColumn<QString>("notes");
@@ -499,7 +610,11 @@ private slots:
         QTest::newRow("garbage") << QByteArray("\xff\x00\x01", 3);
         QTest::newRow("cut off") << boardWith(good).chopped(5);
         QTest::newRow("array") << QByteArray("[]");
-        QTest::newRow("newer") << QByteArray("{\"version\":3,\"name\":\"n\",\"notes\":\"\",\"elements\":[]}");
+        QTest::newRow("newer") << QByteArray("{\"version\":4,\"name\":\"n\",\"notes\":\"\",\"links\":{},\"elements\":[]}");
+        QTest::newRow("links missing") << QByteArray("{\"version\":3,\"name\":\"n\",\"notes\":\"\",\"elements\":[]}");
+        QTest::newRow("links damaged") << QByteArray("{\"version\":3,\"name\":\"n\",\"notes\":\"\",\"links\":{\"a\":1},\"elements\":[]}");
+        QTest::newRow("links not an object") << QByteArray("{\n  \"version\": 3,\n  \"name\": \"n\",\n  \"notes\": \"x\",\n  \"links\": [],\n  \"elements\": []\n}\n");
+        QTest::newRow("links in an old file") << QByteArray("{\"version\":2,\"name\":\"n\",\"notes\":\"x\",\"links\":{},\"elements\":[]}");
         QTest::newRow("notes missing") << QByteArray("{\"version\":2,\"name\":\"n\",\"elements\":[]}");
         QTest::newRow("notes damaged") << QByteArray("{\"version\":2,\"name\":\"n\",\"notes\":5,\"elements\":[]}");
         QTest::newRow("notes in an old file") << QByteArray("{\"version\":1,\"name\":\"n\",\"notes\":\"x\",\"elements\":[]}");

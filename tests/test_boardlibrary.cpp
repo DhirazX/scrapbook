@@ -1,11 +1,16 @@
 #include "app/pagelist.h"
 #include "board/boardlibrary.h"
 #include "board/pagetitle.h"
+#include "journal/linktext.h"
 
 #include <QAbstractItemModelTester>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -258,6 +263,503 @@ private slots:
         typeInto(item.get(), "!"); // while real edits still count
         QVERIFY(m_library->flush());
         QCOMPARE(body(onDisk("p").board.notes), "a\nb!");
+        m_library->notes()->setItem(nullptr);
+    }
+    // A page with only notes, as another program or an earlier day would leave it.
+    void put(const QString &id, const QString &name, const QString &notes, const PageLinks &links = {})
+    {
+        BoardStore other(folderIn(*m_dir));
+        const auto old = other.load(id);
+        QCOMPARE(other.save({id, name, {}, "# " + name + "\n" + notes, links}, old.fingerprint).status, WriteResult::Saved);
+        m_library->refresh();
+    }
+    QStringList linkedFrom() const
+    {
+        QStringList names;
+        for (const QVariant &page : m_library->linkedFrom())
+            names.append(page.toMap()["name"].toString());
+        names.sort();
+        return names;
+    }
+    QStringList targets(const QString &query) const
+    {
+        QStringList names;
+        for (const QVariant &page : m_library->linkTargets(query))
+            names.append((page.toMap()["id"].toString().isEmpty() ? "+" : "") + page.toMap()["name"].toString());
+        return names;
+    }
+    static void press(QQuickItem *item, int key, const QString &text = {}, Qt::KeyboardModifiers mods = {})
+    {
+        QKeyEvent event(QEvent::KeyPress, key, mods, text);
+        QCoreApplication::sendEvent(item, &event);
+    }
+    static void keys(QQuickItem *item, const QString &text)
+    {
+        for (const QChar c : text)
+            press(item, 0, c);
+    }
+    static QString textOf(QQuickItem *item) { return item->property("text").toString(); }
+
+    void linksArePickedWhileTyping()
+    {
+        const auto item = notesEditor();
+        MarkdownEditor *notes = m_library->notes();
+        put("20261201-090000-aaaa", "Trip plan", "x");
+        put("20261202-090000-bbbb", "Budget", "y");
+        const QString here = m_library->boardId();
+        keys(item.get(), "see [");
+        QVERIFY(!notes->linking());
+        keys(item.get(), "[");
+        QVERIFY(notes->linking());
+        QCOMPARE(m_library->linkTargets("").size(), 2);
+        keys(item.get(), "tr");
+        QCOMPARE(notes->linkQuery(), "tr");
+        QCOMPARE(targets("tr"), (QStringList{"Trip plan", "+tr"}));
+        QVERIFY(m_library->linkTo("20261201-090000-aaaa"));
+        QVERIFY(!notes->linking());
+        QCOMPARE(body(item.get()), "see [[Trip plan]]");
+        QCOMPARE(notes->caret(), notes->text().size());
+        QVERIFY(notes->linkAt(notes->caret())["exists"].toBool());
+        QMetaObject::invokeMethod(item.get(), "undo"); // one step
+        QCOMPARE(body(item.get()), "see [[tr");
+        QVERIFY(!notes->linking());
+        QMetaObject::invokeMethod(item.get(), "redo");
+        QCOMPARE(body(item.get()), "see [[Trip plan]]");
+        QVERIFY(!notes->linking());
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(here).board.links, (PageLinks{{"Trip plan", "20261201-090000-aaaa"}}));
+        QVERIFY(m_library->openBoard("20261201-090000-aaaa"));
+        QCOMPARE(linkedFrom(), QStringList{onDisk(here).board.name});
+        m_library->notes()->setItem(nullptr);
+    }
+    void typingALinkOut()
+    {
+        const auto item = notesEditor();
+        MarkdownEditor *notes = m_library->notes();
+        QSignalSpy closed(notes, &MarkdownEditor::linkClosed);
+        put("20261201-090000-aaaa", "Trip", "x");
+        keys(item.get(), "[[Trip]");
+        QCOMPARE(notes->linkQuery(), "Trip");
+        keys(item.get(), "]");
+        QVERIFY(!notes->linking());
+        QCOMPARE(closed.size(), 1);
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(m_library->boardId()).board.links.value("Trip"), "20261201-090000-aaaa"); // as good as picked
+        // What is no link does not begin one.
+        for (const QString text : {"[[ -f x", "[[[", "`[[", "[[a["}) {
+            notes->load("# t\n");
+            keys(item.get(), text);
+            QVERIFY2(!notes->linking(), qPrintable(text));
+        }
+        notes->load("# t\n```\n");
+        keys(item.get(), "[[");
+        QVERIFY(!notes->linking());
+        notes->load("# t\n", true); // nothing can be written here
+        keys(item.get(), "[[");
+        QVERIFY(!notes->linking());
+        m_library->notes()->setItem(nullptr);
+    }
+    void keysWhileLinking()
+    {
+        const auto item = notesEditor();
+        MarkdownEditor *notes = m_library->notes();
+        QSignalSpy moved(notes, &MarkdownEditor::linkMoved), chosen(notes, &MarkdownEditor::linkChosen);
+        keys(item.get(), "a[[b");
+        press(item.get(), Qt::Key_Return, "\r"); // nothing to pick: an ordinary key
+        QCOMPARE(chosen.size(), 0);
+        QCOMPARE(body(item.get()), "a[[b\n");
+        QVERIFY(!notes->linking());
+        keys(item.get(), "[[b");
+        notes->setProperty("linkChoices", true);
+        press(item.get(), Qt::Key_Down);
+        press(item.get(), Qt::Key_Up);
+        press(item.get(), Qt::Key_Tab, "\t");
+        press(item.get(), Qt::Key_Return, "\r");
+        QCOMPARE(moved.size(), 2);
+        QCOMPARE(chosen.size(), 2);
+        QCOMPARE(body(item.get()), "a[[b\n[[b");
+        press(item.get(), Qt::Key_Escape);
+        QVERIFY(!notes->linking());
+        QCOMPARE(body(item.get()), "a[[b\n[[b");
+        keys(item.get(), "c"); // stays closed
+        QVERIFY(!notes->linking());
+        press(item.get(), Qt::Key_Return, "\r"); // and Return is Return again
+        QCOMPARE(chosen.size(), 2);
+        QCOMPARE(body(item.get()), "a[[b\n[[bc\n");
+        // Moving away or taking the brackets back ends it.
+        keys(item.get(), "[[x");
+        QVERIFY(notes->linking());
+        item->setProperty("cursorPosition", 0);
+        QVERIFY(!notes->linking());
+        item->setProperty("cursorPosition", notes->text().size());
+        keys(item.get(), " [[");
+        QVERIFY(notes->linking());
+        press(item.get(), Qt::Key_Backspace);
+        QVERIFY(!notes->linking());
+        m_library->notes()->setItem(nullptr);
+    }
+    void targetsAreOrderedByUse()
+    {
+        put("a", "Alpha", "x");
+        put("b", "Alphabet", "x");
+        put("c", "Gamma [1]", "x");
+        QVERIFY(m_library->openBoard("a"));
+        QVERIFY(m_library->openBoard("c"));
+        QVERIFY(m_library->openBoard("b"));
+        QVERIFY(m_library->newBoard());
+        QCOMPARE(targets(""), (QStringList{"Alphabet", "Gamma [1]", "Alpha"}));
+        QCOMPARE(targets("alpha"), (QStringList{"Alpha", "Alphabet"})); // the exact one first, and no other "alpha"
+        QCOMPARE(targets("a [1"), (QStringList{"Gamma [1]", "+a [1"}));
+        QCOMPARE(targets("new one"), QStringList{"+new one"});
+        QCOMPARE(targets("**"), QStringList()); // no name at all
+        QVERIFY(m_library->openBoard("a"));
+        QCOMPARE(targets("alpha"), (QStringList{"Alphabet", "+alpha"})); // not to itself
+    }
+    void aLinkMakesAPage()
+    {
+        const auto item = notesEditor();
+        const QString here = m_library->boardId();
+        keys(item.get(), "see [[Next steps");
+        QVERIFY(m_library->linkToNew("Next steps"));
+        QCOMPARE(m_library->boardId(), here); // still here
+        QCOMPARE(body(item.get()), "see [[Next steps]]");
+        QVERIFY(m_library->flush());
+        const QString made = onDisk(here).board.links.value("Next steps");
+        QCOMPARE(onDisk(made).board.notes, "# Next steps\n");
+        QCOMPARE(onDisk(made).board.name, "Next steps");
+        // The same by following a link that leads nowhere.
+        typeInto(item.get(), " [[Later]]");
+        QVERIFY(!m_library->notes()->linkAt(m_library->notes()->caret())["exists"].toBool());
+        QVERIFY(m_library->followLink("Later"));
+        const QString later = m_library->boardId();
+        QVERIFY(later != here);
+        QCOMPARE(m_library->name(), "Later");
+        QCOMPARE(linkedFrom(), QStringList{onDisk(here).board.name});
+        QCOMPARE(onDisk(here).board.links.value("Later"), later);
+        QCOMPARE(m_library->rename(later, "Much later"), QString());
+        QVERIFY(m_library->openBoard(here));
+        QCOMPARE(body(item.get()), "see [[Next steps]] [[Much later]]");
+        m_library->notes()->setItem(nullptr);
+    }
+    void linksSurviveRenames()
+    {
+        const auto item = notesEditor();
+        put("20261201-090000-aaaa", "Wednesday evening", "x");
+        put("from", "From", "before [[Wednesday evening]] after", {{"Wednesday evening", "20261201-090000-aaaa"}});
+        const QByteArray before = onDisk("from").fingerprint;
+        QVERIFY(m_library->openBoard("20261201-090000-aaaa"));
+        QCOMPARE(linkedFrom(), QStringList{"From"});
+        QMetaObject::invokeMethod(item.get(), "insert", 2, QStringLiteral("My ")); // by its title
+        QVERIFY(m_library->flush());
+        QCOMPARE(linkedFrom(), QStringList{"From"});
+        put("20261209-090000-bbbb", "Wednesday evening", "a week later"); // another takes the name
+        QCOMPARE(onDisk("from").fingerprint, before); // renaming writes no other file
+        QVERIFY(m_library->openBoard("from"));
+        QCOMPARE(body(item.get()), "before [[My Wednesday evening]] after");
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QCOMPARE(m_library->placeOf(7), 7);
+        const QString inFile = onDisk("from").board.notes;
+        const int after = int(inFile.indexOf("after"));
+        QCOMPARE(m_library->notes()->text().sliced(m_library->placeOf(after)), "after");
+        QTest::qWait(700);
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk("from").fingerprint, before); // looking is not an edit
+        typeInto(item.get(), "!");
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk("from").board.notes, "# From\nbefore [[My Wednesday evening]] after!");
+        QCOMPARE(onDisk("from").board.links, (PageLinks{{"My Wednesday evening", "20261201-090000-aaaa"}}));
+        QCOMPARE(m_library->placeOf(after), after); // the file has the new names now
+        QVERIFY(m_library->followLink("My Wednesday evening"));
+        QCOMPARE(m_library->boardId(), "20261201-090000-aaaa");
+        m_library->notes()->setItem(nullptr);
+    }
+    void twoPagesOfOneName()
+    {
+        const auto item = notesEditor();
+        put("20261201-090000-aaaa", "Plan", "x");
+        put("20261209-090000-bbbb", "Plan", "x");
+        QVERIFY(m_library->newBoard());
+        const QString here = m_library->boardId();
+        keys(item.get(), "[[");
+        QVERIFY(m_library->linkTo("20261201-090000-aaaa"));
+        QCOMPARE(body(item.get()), "[[Plan]]");
+        keys(item.get(), " [[");
+        QVERIFY(m_library->linkTo("20261209-090000-bbbb"));
+        const QString second = linksIn(m_library->notes()->text()).last().text;
+        QVERIFY(second.startsWith("Plan ("));
+        keys(item.get(), " [[");
+        QVERIFY(m_library->linkTo("20261209-090000-bbbb")); // the same again
+        QCOMPARE(linksIn(m_library->notes()->text()).last().text, second);
+        QVERIFY(m_library->newBoard());
+        QVERIFY(m_library->openBoard(here));
+        QCOMPARE(linksIn(m_library->notes()->text()).size(), 3); // unchanged
+        QCOMPARE(linksIn(m_library->notes()->text())[1].text, second);
+        QVERIFY(m_library->followLink(second));
+        QCOMPARE(m_library->boardId(), "20261209-090000-bbbb");
+        QVERIFY(m_library->openBoard(here));
+        QVERIFY(m_library->followLink("Plan"));
+        QCOMPARE(m_library->boardId(), "20261201-090000-aaaa");
+        // A link that undo could bring back keeps its text to itself as well.
+        QVERIFY(m_library->newBoard());
+        keys(item.get(), "[[");
+        QVERIFY(m_library->linkTo("20261201-090000-aaaa"));
+        QMetaObject::invokeMethod(item.get(), "undo");
+        QMetaObject::invokeMethod(item.get(), "undo");
+        typeInto(item.get(), "x");
+        keys(item.get(), " [[");
+        QVERIFY(m_library->linkTo("20261209-090000-bbbb"));
+        QCOMPARE(linksIn(m_library->notes()->text()).last().text, second);
+        // One written by hand means the page made last; picking the other must not change that.
+        QVERIFY(m_library->newBoard());
+        typeInto(item.get(), "[[Plan]] ");
+        keys(item.get(), "[[");
+        QVERIFY(m_library->linkTo("20261201-090000-aaaa"));
+        QVERIFY(linksIn(m_library->notes()->text()).last().text.startsWith("Plan ("));
+        QVERIFY(m_library->followLink("Plan"));
+        QCOMPARE(m_library->boardId(), "20261209-090000-bbbb");
+        m_library->notes()->setItem(nullptr);
+    }
+    void aDeletedTargetIsJustMissing()
+    {
+        const auto item = notesEditor();
+        put("20261201-090000-aaaa", "Plan", "x");
+        put("20261209-090000-bbbb", "Plan", "x");
+        put("from", "From", "[[Plan]]", {{"Plan", "20261201-090000-aaaa"}});
+        QVERIFY(m_library->openBoard("from"));
+        const QByteArray before = onDisk("from").fingerprint;
+        const int at = int(m_library->notes()->text().indexOf("Plan"));
+        QVERIFY(m_library->notes()->linkAt(at)["exists"].toBool());
+        QCOMPARE(m_library->trash("20261201-090000-aaaa"), QString());
+        QVERIFY(!m_library->notes()->linkAt(at)["exists"].toBool()); // not the other one of that name
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QVERIFY(m_library->flush());
+        QVERIFY(m_library->openBoard("20261209-090000-bbbb"));
+        QCOMPARE(linkedFrom(), QStringList());
+        QVERIFY(m_library->openBoard("from"));
+        QCOMPARE(body(item.get()), "[[Plan]]");
+        QCOMPARE(onDisk("from").fingerprint, before);
+        // Following it makes a new page.
+        QVERIFY(m_library->followLink("Plan"));
+        QVERIFY(m_library->boardId() != "20261209-090000-bbbb");
+        QCOMPARE(onDisk("from").board.links.value("Plan"), m_library->boardId());
+        m_library->notes()->setItem(nullptr);
+    }
+    void lookingAtLinksWritesNothing()
+    {
+        const auto item = notesEditor();
+        put("a", "A", "[[B]] [[nowhere]]");
+        put("b", "B", "[[A]]", {{"A", "a"}});
+        put("c", "C now", "[[C]]", {{"C", "c"}});
+        write("damaged", "{");
+        put("d", "D", "[[damaged]]", {{"damaged", "damaged"}});
+        QHash<QString, QByteArray> before;
+        const auto all = [&] {
+            QHash<QString, QByteArray> files;
+            const QDir dir(m_dir->filePath("boards"));
+            for (const QString &name : dir.entryList(QDir::Files))
+                files[name] = readFile(dir.filePath(name)).data;
+            return files;
+        };
+        before = all();
+        for (const QString id : {"a", "b", "c", "d", "damaged", "a"}) {
+            QVERIFY(m_library->openBoard(id));
+            m_library->linkTargets("a");
+            m_library->refresh();
+        }
+        QCOMPARE(linkedFrom(), QStringList{"B"});
+        QVERIFY(m_library->followLink("B"));
+        QCOMPARE(linkedFrom(), QStringList{"A"}); // by name
+        QVERIFY(m_library->openBoard("d"));
+        QCOMPARE(body(item.get()), "[[damaged]]"); // not renamed after a file that cannot be read
+        QTest::qWait(700);
+        QVERIFY(m_library->flush());
+        QCOMPARE(all(), before);
+        QCOMPARE(backups(), 0);
+        m_library->notes()->setItem(nullptr);
+    }
+    void backlinksFollowOtherPrograms()
+    {
+        put("a", "A", "x");
+        put("b", "B", "x");
+        QVERIFY(m_library->openBoard("a"));
+        QSignalSpy changed(m_library.get(), &BoardLibrary::linkedFromChanged);
+        QCOMPARE(linkedFrom(), QStringList());
+        put("b", "B", "now [[A]] and more");
+        QCOMPARE(linkedFrom(), QStringList{"B"});
+        QCOMPARE(changed.size(), 1);
+        put("b", "B two", "now [[A]] and [[a]]");
+        QCOMPARE(linkedFrom(), QStringList{"B two"});
+        put("b", "B two", "not any more, really");
+        QCOMPARE(linkedFrom(), QStringList());
+        QCOMPARE(changed.size(), 3);
+        // The open page itself, changed on disk along with its links.
+        put("a", "A", "to [[old name]] ", {{"old name", "b"}});
+        QCOMPARE(m_library->notes()->text(), "# A\nto [[B two]] ");
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+    }
+    void droppedPages()
+    {
+        const auto item = notesEditor();
+        MarkdownEditor *notes = m_library->notes();
+        put("20261201-090000-aaaa", "Trip", "x");
+        const QString title = "# " + m_library->name() + "\n";
+        typeInto(item.get(), "one two");
+        QVERIFY(m_library->insertLink("20261201-090000-aaaa", int(title.size()) + 4));
+        QCOMPARE(body(item.get()), "one [[Trip]] two");
+        QMetaObject::invokeMethod(item.get(), "undo"); // one step, apart from the typing before
+        QCOMPARE(body(item.get()), "one two");
+        QVERIFY(m_library->insertLink("20261201-090000-aaaa", int(title.size()) + 7));
+        QCOMPARE(body(item.get()), "one two [[Trip]]");
+        QVERIFY(m_library->insertLink("20261201-090000-aaaa", int(title.size()) + 13)); // onto that link
+        QCOMPARE(body(item.get()), "one two [[Trip]] [[Trip]]");
+        const QString name = m_library->name();
+        QVERIFY(m_library->insertLink("20261201-090000-aaaa", 3)); // onto the title, which stays
+        QCOMPARE(m_library->name(), name);
+        QCOMPARE(body(item.get()), "[[Trip]] one two [[Trip]] [[Trip]]");
+        QCOMPARE(notes->caret(), title.size() + 9);
+        QVERIFY(!m_library->insertLink("nothing", 5));
+        QVERIFY(!m_library->insertLink("../x", 5));
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(m_library->boardId()).board.links, (PageLinks{{"Trip", "20261201-090000-aaaa"}}));
+        notes->load("# Only a title");
+        QVERIFY(m_library->insertLink("20261201-090000-aaaa", 14));
+        QCOMPARE(notes->text(), "# Only a title\n[[Trip]]");
+        m_library->notes()->setItem(nullptr);
+    }
+    void awkwardNamesAsLinks()
+    {
+        const auto item = notesEditor();
+        const QStringList names{"a [[b]] c", "x ]] y", "p | q", "[1] *two* _three_", "say \"hi\" \\", "बुधबार 🙂"};
+        for (int i = 0; i < names.size(); ++i)
+            write(QString("p%1").arg(i), QJsonDocument(QJsonObject{{"version", 2}, {"name", names[i]}, {"notes", "x"}, {"elements", QJsonArray()}}).toJson());
+        m_library->refresh();
+        const QString here = m_library->boardId();
+        for (int i = 0; i < names.size(); ++i) {
+            keys(item.get(), " [[");
+            QVERIFY(m_library->linkTo(QString("p%1").arg(i)));
+        }
+        const QString text = m_library->notes()->text();
+        const auto links = linksIn(text);
+        QCOMPARE(links.size(), names.size());
+        QVERIFY(m_library->flush());
+        for (int i = 0; i < names.size(); ++i) {
+            QVERIFY(m_library->openBoard(here));
+            QCOMPARE(m_library->notes()->text(), text);
+            QVERIFY(m_library->followLink(links[i].text));
+            QCOMPARE(m_library->boardId(), QString("p%1").arg(i));
+        }
+        m_library->notes()->setItem(nullptr);
+    }
+    void editingALinkAndBack()
+    {
+        const auto item = notesEditor();
+        put("20261201-090000-aaaa", "Trip", "x");
+        put("20261202-090000-bbbb", "Trips", "x");
+        put("20261209-090000-cccc", "Trip", "x");
+        put("from", "From", "[[Trip]]", {{"Trip", "20261201-090000-aaaa"}});
+        QVERIFY(m_library->openBoard("from"));
+        const QByteArray before = onDisk("from").fingerprint;
+        QMetaObject::invokeMethod(item.get(), "insert", 13, QStringLiteral("s"));
+        QCOMPARE(body(item.get()), "[[Trips]]");
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk("from").board.links, PageLinks()); // another link, by name
+        QMetaObject::invokeMethod(item.get(), "undo");
+        QCOMPARE(body(item.get()), "[[Trip]]");
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk("from").fingerprint, before); // it still knows which one it was
+        // Picked and undone again before anything was saved: no edit at all.
+        keys(item.get(), " ");
+        QMetaObject::invokeMethod(item.get(), "undo");
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        m_library->notes()->setItem(nullptr);
+    }
+    void linksStayPutWhenSavingFails()
+    {
+        const auto item = notesEditor();
+        put("a", "A", "x");
+        put("b", "B", "[[A]] [[None]]");
+        QVERIFY(m_library->openBoard("b"));
+        typeInto(item.get(), " mine");
+        change("b", "Theirs");
+        const QString mine = m_library->notes()->text();
+        QVERIFY(!m_library->followLink("A"));
+        QCOMPARE(m_library->boardId(), "b");
+        QCOMPARE(m_library->state(), BoardLibrary::Conflict);
+        QCOMPARE(m_library->notes()->text(), mine);
+        const int pages = m_library->rowCount();
+        QVERIFY(!m_library->followLink("None")); // nor is a page made
+        QCOMPARE(m_library->rowCount(), pages);
+        m_library->keepMine();
+        // A page that cannot be made is said to be so, and nothing is lost.
+        const QString boards = m_dir->filePath("boards");
+        QVERIFY(QFile::setPermissions(boards, QFile::ReadOwner | QFile::ExeOwner));
+        const bool followed = m_library->followLink("None");
+        QVERIFY(QFile::setPermissions(boards, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QVERIFY(!followed);
+        QCOMPARE(m_library->boardId(), "b");
+        QVERIFY(m_library->linkProblem().contains("None"));
+        QCOMPARE(m_library->notes()->text(), mine);
+        QVERIFY(m_library->followLink("None"));
+        QCOMPARE(m_library->linkProblem(), QString());
+        m_library->notes()->setItem(nullptr);
+    }
+    void copiesKeepTheirLinks()
+    {
+        const auto item = notesEditor();
+        put("20261201-090000-aaaa", "Now this", "x");
+        put("20261209-090000-bbbb", "Was that", "another page that has the old name");
+        put("from", "From", "[[Was that]] and [[by hand]]", {{"Was that", "20261201-090000-aaaa"}});
+        const QByteArray before = onDisk("from").fingerprint;
+        QCOMPARE(m_library->duplicate("from"), QString());
+        const QString copy = m_library->boardId();
+        QVERIFY(copy != "from");
+        QCOMPARE(item->property("text").toString(), "# From copy\n[[Now this]] and [[by hand]]");
+        QCOMPARE(onDisk(copy).board.links, (PageLinks{{"Was that", "20261201-090000-aaaa"}})); // as in the file
+        QCOMPARE(onDisk("from").fingerprint, before);
+        QVERIFY(m_library->followLink("Now this"));
+        QCOMPARE(m_library->boardId(), "20261201-090000-aaaa");
+        QCOMPARE(linkedFrom(), (QStringList{"From", "From copy"}));
+        m_library->notes()->setItem(nullptr);
+    }
+    void linksInATitle()
+    {
+        const auto item = notesEditor();
+        put("a", "A", "x");
+        PageList list;
+        list.setLibrary(m_library.get());
+        keys(item.get(), "words");
+        QMetaObject::invokeMethod(item.get(), "remove", 2, 2 + int(m_library->name().size()));
+        item->setProperty("cursorPosition", 2);
+        keys(item.get(), "on [[");
+        QVERIFY(m_library->linkTo("a"));
+        QCOMPARE(m_library->notes()->text(), "# on [[A]]\nwords");
+        QCOMPARE(m_library->name(), "on A"); // the page's name has no brackets
+        QVERIFY(m_library->flush());
+        const QString id = m_library->boardId();
+        QCOMPARE(list.index(list.rowOf(id)).data(PageList::NameRole).toString(), "on A");
+        QCOMPARE(m_library->rename("a", "B"), QString());
+        QVERIFY(m_library->openBoard("a"));
+        QCOMPARE(linkedFrom(), QStringList{"on A"});
+        QVERIFY(m_library->openBoard(id));
+        QCOMPARE(m_library->name(), "on A"); // it is not renamed along with the other
+        QVERIFY(m_library->followLink("A"));
+        QCOMPARE(m_library->boardId(), "a");
+        m_library->notes()->setItem(nullptr);
+    }
+    void linksInAVeryLongPage()
+    {
+        const auto item = notesEditor();
+        put("a", "A", "x");
+        QString text;
+        for (int i = 0; i < 1000; ++i)
+            text += QString("Some words about [[A]] and other things, line %1\n").arg(i);
+        put("long", "Long", text, {{"A", "a"}});
+        QVERIFY(m_library->openBoard("long"));
+        QElapsedTimer clock;
+        clock.start();
+        for (int i = 0; i < 100; ++i)
+            keys(item.get(), "x");
+        qInfo("a key in a page with 1,000 links: %.2f ms", double(clock.nsecsElapsed()) / 1e8);
         m_library->notes()->setItem(nullptr);
     }
     void notesOutliveTheirEditor()

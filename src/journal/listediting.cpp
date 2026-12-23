@@ -10,26 +10,18 @@
 #include <optional>
 
 namespace scrapbook {
-namespace {
 
-// Follows ``` lines from block to block.
-class FenceTracker
+bool FenceTracker::feed(const QString &text)
 {
-public:
-    // True if this line belongs to a code block, including its ``` lines.
-    bool feed(const QString &text)
-    {
-        static const QRegularExpression open(QStringLiteral(R"(^\s*```[^`]*$)"));
-        static const QRegularExpression close(QStringLiteral(R"(^\s*```+\s*$)"));
-        const bool was = m_inside;
-        if ((was ? close : open).matchView(text).hasMatch())
-            m_inside = !was;
-        return was || m_inside;
-    }
+    static const QRegularExpression open(QStringLiteral(R"(^\s*```[^`]*$)"));
+    static const QRegularExpression close(QStringLiteral(R"(^\s*```+\s*$)"));
+    const bool was = m_inside;
+    if ((was ? close : open).matchView(text).hasMatch())
+        m_inside = !was;
+    return was || m_inside;
+}
 
-private:
-    bool m_inside = false;
-};
+namespace {
 
 bool insideFence(const QTextBlock &block)
 {

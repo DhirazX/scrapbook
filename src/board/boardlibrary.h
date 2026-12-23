@@ -1,6 +1,7 @@
 #pragma once
 #include "board/boarddocument.h"
 #include "board/boardstore.h"
+#include "board/pagelinks.h"
 #include "journal/markdowneditor.h"
 
 #include <QAbstractListModel>
@@ -8,6 +9,9 @@
 #include <QQmlEngine>
 #include <QThreadPool>
 #include <QTimer>
+#include <QVariantList>
+
+#include <optional>
 
 namespace scrapbook {
 
@@ -30,6 +34,9 @@ class BoardLibrary : public QAbstractListModel
     // While true the rows stay as they are, so that a rename is not interrupted.
     Q_PROPERTY(bool holdList READ holdList WRITE setHoldList NOTIFY holdListChanged)
     Q_PROPERTY(int count READ rowCountForQml NOTIFY listChanged)
+    // Pages whose notes link to this one, as {id, name}, last changed first.
+    Q_PROPERTY(QVariantList linkedFrom READ linkedFrom NOTIFY linkedFromChanged)
+    Q_PROPERTY(QString linkProblem READ linkProblem NOTIFY linkProblemChanged) // why a page could not be made
 
 public:
     enum State { Saved, Unsaved, SaveFailed, Conflict, Unreadable }; // as in JournalController
@@ -58,7 +65,7 @@ public:
     // nothing, if that fails.
     Q_INVOKABLE bool openBoard(const QString &id);
     // Where a place in the notes on disk is in the notes on screen.
-    Q_INVOKABLE int placeOf(int positionInFile) const { return positionInFile + int(m_added); }
+    Q_INVOKABLE int placeOf(int positionInFile) const { return int(m_shown.placeOf(positionInFile) + m_added); }
     Q_INVOKABLE bool step(int direction); // -1 older, 1 newer
     // A blank page named by when it is ("Wednesday evening", then "Wednesday evening 2", ...). No file is
     // written, and it is not in this list, until it has content.
@@ -77,6 +84,20 @@ public:
     Q_INVOKABLE void refresh(); // also relists
     bool setFolder(const DataFolder &folder);
 
+    // Links to other pages; in librarylinks.cpp. None of the ones that only look write anything.
+    QVariantList linkedFrom() const;
+    QString linkProblem() const { return m_linkProblem; }
+    Q_INVOKABLE void forgetLinkProblem() { setLinkProblem({}); }
+    // What a link being typed could lead to, as {id, name, when}, last used first. Ends with
+    // {id: "", name} to make a page, unless there is one called exactly that.
+    Q_INVOKABLE QVariantList linkTargets(const QString &query) const;
+    // These two finish the link being typed; the second makes a page for it, staying here.
+    Q_INVOKABLE bool linkTo(const QString &id);
+    Q_INVOKABLE bool linkToNew(const QString &name);
+    Q_INVOKABLE bool insertLink(const QString &id, int position); // for a page dropped there
+    // Saves, then opens the page; one that does not exist is made. False: still here.
+    Q_INVOKABLE bool followLink(const QString &text);
+
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override; // boardId, name, when, group, beginning, readable, current
@@ -86,6 +107,8 @@ signals:
     void stateChanged();
     void listChanged();
     void holdListChanged();
+    void linkedFromChanged();
+    void linkProblemChanged();
 
 private:
     int rowCountForQml() const { return rowCount(); }
@@ -115,6 +138,16 @@ private:
 
     QString neighbour(int direction) const;
 
+    void setUpLinks();
+    const PageNames &names() const;
+    QString resolve(const QString &text) const; // the page a link here leads to, or ""
+    QString textFor(const QString &id) const;   // how to write a new link to a page
+    QString makePage(const QString &name);      // its id, or "" and a linkProblem
+    void listHasChanged(const QList<BoardStore::Info> &before);
+    QVariantList findLinkedFrom() const;
+    void updateLinkedFrom();
+    void setLinkProblem(const QString &problem);
+
     BoardDocument m_document;
     MarkdownEditor m_notes;
     BoardStore m_store;
@@ -128,6 +161,13 @@ private:
     State m_state = Saved;
     QString m_message;
     QList<BoardStore::Info> m_list;
+
+    PageLinks m_links;        // of the open page, also ones deleted since, for undo
+    RefreshedLinks m_shown;   // how its links were renamed since they were read
+    QStringList m_visited;    // pages opened, latest first
+    mutable std::optional<PageNames> m_names; // of m_list, made when first needed
+    mutable std::optional<QVariantList> m_linkedFrom; // from when it is first asked for, after startup
+    QString m_linkProblem;
 
     bool m_holdList = false;
     bool m_loading = false;

@@ -309,10 +309,10 @@ wait
     three lift
     again lift "$f,$pull,$f,Ctrl+P,Escape,F12,w"
     expect dragging_is_not_clicking "$(setting lift lastBoard) $(notes lift)" "board3 w" ) &
-(   # Nor in a narrow window. Until notes understand links, pulling a page does nothing at all.
+(   # Nor in a narrow window, where the sidebar makes way for it.
     three liftover
     again liftover "size:800:800,$f,Ctrl+B,$f,$pull,$f,v"
-    expect dragging_does_nothing_yet "$(setting liftover lastBoard) $(notes liftover)" "board3 " ) &
+    expect dragging_uncovers_the_page "$(setting liftover lastBoard) $(notes liftover)" "board3 v" ) &
 (   # The journal first: keys stay there although the pages are being listed behind it.
     three diary; printf '[General]\nstartOn=StartJournal\n' > "$work/diary/settings.ini"; before=$(state diary)
     again diary "h,i,$f,j"
@@ -328,4 +328,63 @@ wait
     expect second_launch_closes_menu "$(boards past) $(notes past)" "4 x" ) &
 wait
 sidebar=
+# Links between pages. garden is there already; "here" is the page being written.
+garden() {
+    mkdir -p "$work/$1/boards"
+    printf '{\n  "version": 2,\n  "name": "garden",\n  "notes": "# garden\\nbeans%s",\n  "elements": []\n}\n' "$2" \
+        > "$work/$1/boards/20261201-080000-aaaa.json"
+}
+gardens() { sed -n 's/^  "notes": "# garden\\n\(.*\)",$/\1/p' "$work/$1/boards/20261201-080000-aaaa.json"; }
+here() { find "$work/$1/boards" -name '*.json' ! -name '20261201*' -exec cat {} + | sed -n 's/^  "notes": "# [^\\]*day [^\\]*\\n\(.*\)",$/\1/p'; }
+wait12=F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12
+(   # Picked with Return while typing, which goes on behind it.
+    garden link
+    again link "a,[,[,g,a,Return,b" --board
+    expect link_is_picked "$(here link) $(grep -h '"links"' "$work"/link/boards/*.json)" 'a[[garden]]b   "links": {"garden":"20261201-080000-aaaa"},' ) &
+(   # The arrows choose; the last choice makes a page, without leaving this one.
+    garden make
+    again make "[,[,g,Down,Tab,b" --board
+    expect link_makes_a_page "$(boards make) $(here make) $(grep -c '"notes": "# g\\n"' "$work"/make/boards/*.json | grep -c ':1')" '3 [[g]]b 1' ) &
+(   # Escape leaves the text alone, and Return is Return again.
+    garden leave
+    again leave "[,[,g,Escape,Return,b" --board
+    expect link_list_closes "$(here leave) $(boards leave)" '[[g\nb 2' ) &
+(   # The list goes away with the keyboard, and never catches keys meant for something else.
+    garden away
+    again away "[,[,g,Ctrl+F,F12,F12,Escape,F12,Return,b" --board
+    expect link_list_goes_away "$(here away) $(boards away)" '[[g\nb 2' ) &
+wait
+(   # A click on a link opens it, once the page is saved.
+    garden click
+    again click "[,[,g,a,Return,F12,click:90:131,$wait12,z" --board
+    expect link_opens "$(here click) $(gardens click)" '[[garden]] beansz' ) &
+(   # With the caret in it already, a click only moves the caret.
+    garden inside
+    again inside "[,[,g,a,Return,Left,Left,Left,click:90:131,$wait12,x" --board
+    expect link_can_be_edited "$(here inside | tr -d x) $(here inside | grep -c 'g[a-z]*x[a-z]*n') $(gardens inside)" '[[garden]] 1 beans' ) &
+(   # So does Ctrl+Return in it, and one that leads nowhere makes the page.
+    garden follow
+    again follow "[,[,g,a,Return,Ctrl+Return,$wait12,z" --board
+    expect link_opens_by_key "$(here follow) $(gardens follow)" '[[garden]] beansz' ) &
+(   garden nowhere
+    again nowhere "[,[,n,e,w,Escape,],],Ctrl+Return,$wait12,z" --board
+    expect missing_page_is_made "$(boards nowhere) $(here nowhere) $(grep -ch '"notes": "# new\\nz"' "$work"/nowhere/boards/*.json | sort -r | head -1)" '3 [[new]] 1' ) &
+wait
+(   # The page linked to says so, and leads back.
+    garden back
+    again back "[,[,g,a,Return,Ctrl+Return,$wait12,click:180:738,$wait12,z" --board
+    expect linked_from "$(here back) $(gardens back)" '[[garden]]z beans' ) &
+(   # A page dropped on the notes becomes a link.
+    garden drop
+    again drop "a,F12,page:300:300:20261201-080000-aaaa,F12,b" --board
+    expect dropped_page "$(here drop)" 'a [[garden]]b' ) &
+(   # Just looking changes no file.
+    garden look ' [[garden]] [[none]]'
+    before=$(cat "$work"/look/boards/*.json)
+    again look "F12,[,F12,Ctrl+Z,$wait12,Ctrl+N,F12,Alt+Left,F12"
+    expect looking_changes_nothing "$(cat "$work"/look/boards/*.json)" "$before" ) &
+(   # The journal has no links.
+    again nolinks "[,[,Return,b" --journal
+    expect journal_has_no_links "$(cat "$work/nolinks/journal/$day/entry.md" | tr '\n' '/')" '[[/b' ) &
+wait
 [ ! -e "$work/failed" ]

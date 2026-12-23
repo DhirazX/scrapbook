@@ -4,7 +4,11 @@
 #include <QPointer>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QVariantMap>
 
+#include <functional>
+
+class QKeyEvent;
 class QTextDocument;
 
 namespace scrapbook {
@@ -20,6 +24,12 @@ class MarkdownEditor : public QObject
     // Changing either clears undo history, since it restyles the whole text.
     Q_PROPERTY(int lineHeight READ lineHeight WRITE setLineHeight NOTIFY metricsChanged)
     Q_PROPERTY(int textSize READ textSize WRITE setTextSize NOTIFY metricsChanged)
+    // A [[link]] being typed: from "[[" until it is closed, picked or left.
+    Q_PROPERTY(bool linking READ linking NOTIFY linkingChanged)
+    Q_PROPERTY(QString linkQuery READ linkQuery NOTIFY linkingChanged)
+    Q_PROPERTY(int linkStart READ linkStart NOTIFY linkingChanged) // after the brackets
+    // Whether there is something to pick; only then do the arrows, Enter and Tab go there.
+    Q_PROPERTY(bool linkChoices MEMBER m_linkChoices NOTIFY linkChoicesChanged)
 
 public:
     explicit MarkdownEditor(QObject *parent = nullptr);
@@ -39,13 +49,31 @@ public:
     void load(const QString &text, bool readOnly = false);
     // Changes the first line as an edit that can be undone; the caret stays with its text.
     void replaceStart(qsizetype length, const QString &with);
+    // Any other change of ours: one undo step, with the caret after it.
+    void replace(qsizetype from, qsizetype to, const QString &with);
     int caret() const;
     void setCaret(int position);
+
+    // Turns on links between pages. `exists` tells whether a link leads anywhere.
+    void setLinks(std::function<bool(const QString &)> exists);
+    void restyleLinks(); // after that may have changed
+    bool linking() const { return m_linkStart >= 0; }
+    QString linkQuery() const { return m_linkQuery; }
+    int linkStart() const { return m_linkStart; }
+    Q_INVOKABLE void endLinking();
+    // The link around a position as {text, start, end, exists}, brackets included; empty if none.
+    Q_INVOKABLE QVariantMap linkAt(int position) const;
 
 signals:
     void edited(); // by the user; the text really differs
     void itemChanged();
     void metricsChanged();
+    void linkingChanged();
+    void linkChoicesChanged();
+    void linkMoved(int step);                 // up or down among the choices
+    void linkChosen();                        // take the current one
+    void linkClosed(const QString &text);     // by typing "]]"
+    void linkFollowed(const QString &text);   // Ctrl+Enter in a link
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -54,12 +82,19 @@ private:
     QTextDocument *document() const;
     void applyLineHeight();
     void readBack();
+    void startLinking();
+    Q_SLOT void followLinking();
+    bool handleLinkKey(const QKeyEvent &key);
 
     MarkdownHighlighter m_highlighter;
     QPointer<QQuickItem> m_item;
     QString m_text;
     bool m_readOnly = false;
     bool m_loading = false;
+    std::function<bool(const QString &)> m_linkExists;
+    int m_linkStart = -1;
+    QString m_linkQuery;
+    bool m_linkChoices = false;
     int m_lineHeight = 38;
     int m_textSize = 22;
 };

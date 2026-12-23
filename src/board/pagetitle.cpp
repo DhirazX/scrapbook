@@ -22,7 +22,8 @@ QString titleOf(const QString &notes)
     if (!notes.startsWith(u'#'))
         return {};
     const auto match = title.matchView(notes);
-    return match.hasMatch() ? match.captured(1).remove(signs).simplified().left(200).trimmed() : QString();
+    return match.hasMatch() ? match.captured(1).remove(signs)
+        .remove(QLatin1String("[[")).remove(QLatin1String("]]")).simplified().left(200).trimmed() : QString();
 }
 
 QString withTitle(const QString &notes, const QString &name)
@@ -39,7 +40,7 @@ QString withTitle(const QString &notes, const QString &name)
 Titled titled(const QString &name, const QString &notes)
 {
     const QString title = titleOf(notes);
-    if (!title.isEmpty() && (title == name || (isAutomatic(name) && !isAutomatic(title))))
+    if (!title.isEmpty() && (title == name || title == titleOf(QStringLiteral("# ") + name) || (isAutomatic(name) && !isAutomatic(title))))
         return {title, notes, 0}; // already so, or the heading says more than a date does
     if (titleOf(QStringLiteral("# ") + name.simplified()).isEmpty())
         return {title.isEmpty() ? name : title, notes, 0};
