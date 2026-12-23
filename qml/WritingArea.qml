@@ -9,6 +9,7 @@ Item {
     readonly property alias editor: editor
     property MarkdownEditor markdown: null // styled to match the theme
     property string placeholder
+    property bool titled: false // the first line is a title, so the placeholder belongs below it
     property real sideMargin: 48
     signal typed() // the user pressed a key that writes
 
@@ -101,8 +102,14 @@ Item {
             }
 
             InkText {
-                visible: editor.length === 0
-                y: Theme.lineHeight - height
+                // Length first: reading a long text on every key would be slow.
+                visible: area.titled ? editor.length > 0 && editor.length < 260 && /^[^\n]*\n$/.test(editor.text) : editor.length === 0
+                y: {
+                    if (!area.titled || !visible)
+                        return Theme.lineHeight - height
+                    const caret = editor.positionToRectangle(editor.length)
+                    return caret.y + caret.height - height
+                }
                 text: area.placeholder
                 color: Theme.faint
                 font.pixelSize: Theme.textSize

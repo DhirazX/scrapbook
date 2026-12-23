@@ -57,9 +57,11 @@ public:
     // Each of these saves the current board first and returns false, changing
     // nothing, if that fails.
     Q_INVOKABLE bool openBoard(const QString &id);
+    // Where a place in the notes on disk is in the notes on screen.
+    Q_INVOKABLE int placeOf(int positionInFile) const { return positionInFile + int(m_added); }
     Q_INVOKABLE bool step(int direction); // -1 older, 1 newer
-    // A blank page named by date ("Page Dec 23", then "Page Dec 23 (2)", ...). No file is
-    // written, and it is not listed, until it has content. Reuses the current one if blank.
+    // A blank page named by when it is ("Wednesday evening", then "Wednesday evening 2", ...). No file is
+    // written, and it is not listed, until it has content.
     Q_INVOKABLE bool newBoard();
     // The given board if it exists, else the newest, else a blank one.
     Q_INVOKABLE bool openLast(const QString &preferredId);
@@ -86,7 +88,15 @@ private:
     int rowCountForQml() const { return rowCount(); }
     Board current() const; // what is on screen, ready to be saved
     bool isNew() const { return m_fingerprint.isEmpty() && m_document.isEmpty() && !m_document.hasDraft()
-                                      && m_notes.text().trimmed().isEmpty(); }
+                                      && notesAreBlank(); }
+    // Nothing, or only the title a new page starts with.
+    bool notesAreBlank() const
+    {
+        const QString text = m_notes.text().trimmed();
+        return text.isEmpty() || text == m_untouched.trimmed();
+    }
+    void setTitle(const QString &name);
+    void onNotesEdited();
     bool isDirty() const;
     void show(const BoardStore::Loaded &loaded);
     void showNew();
@@ -108,7 +118,9 @@ private:
     QHash<QString, BoardDocument::History> m_histories; // of boards opened earlier
     QString m_savedName;
     QByteArray m_fingerprint; // empty until the board has a file
-    bool m_named = false;     // the user chose the name of a new board
+    QString m_openedAs;       // the name when there is no title line
+    QString m_untouched;      // the notes a new page starts with
+    qsizetype m_added = 0;    // title put above the notes since they were read
     State m_state = Saved;
     QString m_message;
     QList<BoardStore::Info> m_list;

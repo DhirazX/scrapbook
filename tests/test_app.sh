@@ -42,7 +42,7 @@ again() {
         echo "FAIL $data: warnings above"; touch "$work/failed"
     fi
 }
-notes() { cat "$work/$1"/boards/*.json 2>/dev/null | sed -n 's/^  "notes": "\(.*\)",$/\1/p'; }
+notes() { cat "$work/$1"/boards/*.json 2>/dev/null | sed -n 's/^  "notes": "\(.*\)",$/\1/p' | sed 's/^# [^\\]*\\n//'; }
 boards() { find "$work/$1/boards" -name '*.json' 2>/dev/null | wc -l; }
 elements() { cat "$work/$1"/boards/*.json 2>/dev/null | grep -o '"seed"\|"type": *"[a-z]*"' | grep -c type; }
 expect() { # name, got, wanted
@@ -102,14 +102,14 @@ wait
     expect writing_can_be_hidden "$(elements hide) $(notes hide)" "1 ac" ) &
 (   # A page is renamed by clicking its name; the keys go back to the notes after.
     again title "a,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,click:615:30,x,y,Return,F12,b" --board
-    expect page_renamed "$(grep -h '"name"' "$work"/title/boards/*.json) $(notes title)" '  "name": "xy", ab' ) &
+    expect page_renamed "$(grep -h '"name"\|"notes"' "$work"/title/boards/*.json | tr -d '\n')" '  "name": "xy",  "notes": "# xy\nab",' ) &
 wait
 (   # Going elsewhere while renaming renames the page it was begun on.
     again moved "a,F2,x,y,Ctrl+N,F12,b" --board
-    expect rename_stays_with_its_page "$(grep -l '"name": "xy"' "$work"/moved/boards/*.json | xargs grep -h '"notes"')" '  "notes": "a",' ) &
+    expect rename_stays_with_its_page "$(grep -l '"name": "xy"' "$work"/moved/boards/*.json | xargs grep -h '"notes"')" '  "notes": "# xy\na",' ) &
 (   # Escape keeps the old name.
     again kept "a,F2,x,y,Escape,b" --board
-    expect rename_can_be_cancelled "$(grep -c '"name": "Page ' "$work"/kept/boards/*.json) $(notes kept)" "1 ab" ) &
+    expect rename_can_be_cancelled "$(grep -c '"name": "[A-Z][a-z]*day [a-z]*",' "$work"/kept/boards/*.json) $(notes kept)" "1 ab" ) &
 (   # Searching from a page stays there, and the keys go back to the notes after.
     again stay "a,Ctrl+F,F12,F12,z,z,F12,F12,F12,Escape,F12,b" --board
     expect search_stays "$(notes stay) $(ls "$work/stay/journal" 2>/dev/null | wc -l)" "ab 0" ) &

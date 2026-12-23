@@ -40,6 +40,7 @@ add_library(scrapbook_core STATIC
     src/board/boarddocument.cpp src/board/boarddocument.h
     src/board/boardstore.cpp src/board/boardstore.h
     src/board/shapes.cpp src/board/shapes.h
+    src/board/pagetitle.cpp src/board/pagetitle.h
     src/board/pagesearch.cpp src/board/pagesearch.h
 )
 target_include_directories(scrapbook_core PUBLIC src)

@@ -45,7 +45,7 @@ Item {
         if (position < 0 || library.boardId !== id)
             return
         Settings.notesHidden = false
-        notes.select(position, length)
+        notes.select(library.placeOf(position), length)
     }
     function step(direction: int) { canvas.finish(); library.step(direction); focusNotes() }
     function openLast() { library.openLast(Settings.lastBoard) }
@@ -102,6 +102,7 @@ Item {
         markdown: library.notes
         placeholder: qsTr("Think out loud…")
         sideMargin: 32
+        titled: true
         onTyped: view.edited()
         Component.onCompleted: library.notes.item = editor
     }

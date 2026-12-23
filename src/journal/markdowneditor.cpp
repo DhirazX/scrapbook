@@ -87,6 +87,18 @@ void MarkdownEditor::load(const QString &text, bool readOnly)
     m_loading = false;
 }
 
+void MarkdownEditor::replaceStart(qsizetype length, const QString &with)
+{
+    if (QTextDocument *doc = document()) {
+        QTextCursor cursor(doc);
+        cursor.setPosition(int(length), QTextCursor::KeepAnchor);
+        cursor.insertText(with); // new lines take the look of the one they come from
+        return;
+    }
+    m_text.replace(0, length, with);
+    emit edited();
+}
+
 int MarkdownEditor::caret() const { return m_item ? m_item->property("cursorPosition").toInt() : 0; }
 
 void MarkdownEditor::setCaret(int position)

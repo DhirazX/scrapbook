@@ -1,6 +1,7 @@
 #include "board/boardlibrary.h"
 
 #include "app/qmltypes.h"
+#include "board/pagetitle.h"
 
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -42,7 +43,7 @@ BoardLibrary::BoardLibrary(DataFolder folder, QObject *parent)
     connect(&m_watcher, &QFutureWatcherBase::finished, this, &BoardLibrary::finishBackgroundSave);
     connect(&m_document, &BoardDocument::changed, this, &BoardLibrary::onEdited);
     connect(&m_document, &BoardDocument::draftChanged, this, &BoardLibrary::onEdited);
-    connect(&m_notes, &MarkdownEditor::edited, this, &BoardLibrary::onEdited);
+    connect(&m_notes, &MarkdownEditor::edited, this, &BoardLibrary::onNotesEdited);
     connect(&m_notes, &MarkdownEditor::itemChanged, this, [this] {
         // An editor may hold line breaks and the like differently. That is not an edit.
         if (m_state == Saved && !m_saving)
@@ -83,9 +84,18 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
     const bool sameBoard = m_board.id == loaded.board.id;
     const int caret = m_notes.caret();
     m_board = loaded.board;
-    m_savedName = m_board.name;
+    // Pages without a title get one when shown. That is not an edit: the file only
+    // changes once something else does.
+    m_added = 0;
+    if (loaded.status != ReadResult::Error) {
+        const Titled agreed = titled(m_board.name, m_board.notes);
+        m_board.name = agreed.name;
+        m_board.notes = agreed.notes;
+        m_added = agreed.added;
+    }
+    m_savedName = m_openedAs = m_board.name;
+    m_untouched.clear();
     m_fingerprint = loaded.fingerprint;
-    m_named = true;
     m_loading = true;
     m_document.load(m_board.elements);
     if (const auto it = m_histories.constFind(m_board.id); it != m_histories.cend())
@@ -115,15 +125,20 @@ void BoardLibrary::showNew()
     if (blank.error = missingFolder(m_store.folder()); !blank.error.isEmpty())
         blank.status = ReadResult::Error;
     show(blank);
-    m_named = false;
+    m_untouched = m_notes.text();
 }
 
 QString BoardLibrary::freshName() const
 {
-    const QString day = tr("Page %1").arg(QLocale().toString(QDate::currentDate(), QStringLiteral("MMM d")));
+    const QString day = automaticName(QDateTime::currentDateTime());
+    // Counted within the week; the list tells older ones apart by their dates.
+    const QDateTime recent = QDateTime::currentDateTime().addDays(-6);
+    const auto taken = [&](const QString &wanted) {
+        return std::ranges::any_of(m_list, [&](const BoardStore::Info &i) { return i.name == wanted && i.modified > recent; });
+    };
     QString name = day;
-    for (int i = 2; std::ranges::find(m_list, name, &BoardStore::Info::name) != m_list.end(); ++i)
-        name = QStringLiteral("%1 (%2)").arg(day).arg(i);
+    for (int i = 2; taken(name); ++i)
+        name = QStringLiteral("%1 %2").arg(day).arg(i);
     return name;
 }
 
@@ -206,8 +221,6 @@ bool BoardLibrary::newBoard()
 {
     if (!flush())
         return false;
-    if (isNew() && m_named && m_state == Saved)
-        return true; // blank already, and the user has given it a name
     relist();
     showNew();
     return true;
@@ -243,6 +256,8 @@ QString BoardLibrary::rename(const QString &id, const QString &name)
         }
         if (loaded.status == ReadResult::Error)
             return loaded.error;
+        if (!titleOf(loaded.board.notes).isEmpty() && titleOf(loaded.board.notes) == loaded.board.name)
+            loaded.board.notes = withTitle(loaded.board.notes, clean);
         loaded.board.name = clean;
         const WriteResult result = m_store.save(loaded.board, loaded.fingerprint);
         relist();
@@ -253,14 +268,44 @@ QString BoardLibrary::rename(const QString &id, const QString &name)
     if (m_state == Unreadable || !flush())
         return m_message;
     const QString before = m_board.name;
-    m_board.name = clean;
-    m_named = true;
+    setTitle(clean);
     if (!flush()) {
-        m_board.name = before; // it is still called this on disk
-        return m_message;
+        const QString problem = m_message;
+        setTitle(before); // it is still called this on disk
+        return problem;
     }
-    emit boardChanged();
     return {};
+}
+
+void BoardLibrary::setTitle(const QString &name)
+{
+    m_openedAs = name; // what it goes back to if the title line is emptied
+    const QString notes = m_notes.text(), next = withTitle(notes, name);
+    if (next != notes) {
+        const bool had = !titleOf(notes).isEmpty();
+        const qsizetype end = notes.indexOf(u'\n');
+        const QString line = next.left(next.indexOf(u'\n') < 0 ? next.size() : next.indexOf(u'\n'));
+        m_notes.replaceStart(!had ? 0 : end < 0 ? notes.size() : end, had ? line : line + u'\n');
+    }
+    onNotesEdited();
+}
+
+void BoardLibrary::onNotesEdited()
+{
+    // The first line and the name are one thing.
+    if (!m_loading && m_state != Unreadable) {
+        const QString title = titleOf(m_notes.text());
+        const QString name = title.isEmpty() ? m_openedAs : title;
+        if (name != m_board.name) {
+            m_board.name = name;
+            emit boardChanged();
+            for (int i = 0; i < m_list.size(); ++i) {
+                if (m_list[i].id == m_board.id)
+                    emit dataChanged(index(i), index(i), {NameRole});
+            }
+        }
+    }
+    onEdited();
 }
 
 QString BoardLibrary::trash(const QString &id)
@@ -331,6 +376,8 @@ void BoardLibrary::applyResult(const WriteResult &result, const Board &saved)
         m_fingerprint = result.fingerprint;
         m_board.elements = saved.elements;
         m_board.notes = saved.notes;
+        if (result.status == WriteResult::Saved)
+            m_added = 0; // the file has the title now
         m_savedName = saved.name;
         setState(isDirty() ? Unsaved : Saved);
         relist();
@@ -428,7 +475,7 @@ void BoardLibrary::refresh()
     if (file.status == ReadResult::Error || (file.status == ReadResult::Ok && file.fingerprint == m_fingerprint))
         return;
     if (file.status == ReadResult::Missing) {
-        if (m_document.isEmpty() && !m_document.hasDraft() && m_notes.text().trimmed().isEmpty())
+        if (m_document.isEmpty() && !m_document.hasDraft() && notesAreBlank())
             showNew();
         else // what is on screen may be the only copy left
             setState(Conflict, tr("The file for this page is gone. What you made is still here."));
@@ -481,7 +528,7 @@ QVariant BoardLibrary::data(const QModelIndex &index, int role) const
         return board.id;
     case Qt::DisplayRole:
     case NameRole:
-        return board.name;
+        return board.id == m_board.id && m_state != Unreadable ? m_board.name : board.name;
     case WhenRole: { // beside the group, so the time is enough for the first two
         const QDate day = board.modified.date();
         const QDate today = QDate::currentDate();

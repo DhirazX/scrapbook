@@ -41,7 +41,7 @@ public:
         QString name;       // falls back to the file name for one that cannot be read
         QDateTime modified;
         bool readable = true;
-        QString beginning; // of the notes: the first line with words, without Markdown signs
+        QString beginning; // of the notes below the title: the first line with words, without signs
         // When it was made, as "yyyyMMdd-HHmmss..."; sorts by time.
         QString made() const;
     };

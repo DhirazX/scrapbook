@@ -1,6 +1,7 @@
 #include "board/pagesearch.h"
 
 #include "board/boardstore.h"
+#include "board/pagetitle.h"
 
 #include <QFileInfo>
 #include <QHash>
@@ -64,17 +65,20 @@ QList<PageHit> searchPages(const QString &folder, const QString &query, int limi
             }))
             continue;
         PageHit hit{page.id, page.name, page.modified, {}};
-        const auto show = [&](const QString &text) {
+        // The name is shown anyway, so look below the title.
+        const qsizetype body = titleOf(found.notes) == page.name ? std::max<qsizetype>(0, found.notes.indexOf(u'\n')) : 0;
+        const auto show = [&](const QString &text, qsizetype from) {
             for (const QString &word : words) {
-                if (const qsizetype at = text.indexOf(word, 0, Qt::CaseInsensitive); at >= 0) {
+                if (const qsizetype at = text.indexOf(word, from, Qt::CaseInsensitive); at >= 0) {
                     hit.match = snippetAround(text, at, word.size());
                     return true;
                 }
             }
             return false;
         };
-        if (!show(found.notes)) {
-            if (!show(found.drawn))
+        const bool onlyTitle = body == 0 && titleOf(found.notes) == page.name && !page.name.isEmpty();
+        if (onlyTitle || !show(found.notes, body)) {
+            if (!show(found.drawn, 0))
                 hit.match.snippet = page.beginning;
             hit.match.position = -1;
         }

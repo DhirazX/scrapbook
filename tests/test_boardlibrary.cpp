@@ -1,4 +1,5 @@
 #include "board/boardlibrary.h"
+#include "board/pagetitle.h"
 
 #include <QAbstractItemModelTester>
 #include <QDir>
@@ -96,6 +97,12 @@ private slots:
         m_library->notes()->setItem(item.get());
         return item;
     }
+    // The notes without their title line.
+    static QString body(const QString &notes)
+    {
+        return notes.startsWith("# ") ? notes.section(u'\n', 1) : notes;
+    }
+    static QString body(QQuickItem *item) { return body(item->property("text").toString()); }
     static void typeInto(QQuickItem *item, const QString &text)
     {
         QMetaObject::invokeMethod(item, "insert", item->property("length").toInt(), text);
@@ -107,21 +114,124 @@ private slots:
         typeInto(item.get(), "first page");
         QCOMPARE(m_library->state(), BoardLibrary::Unsaved);
         QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::Saved, 3000);
-        QCOMPARE(onDisk(a).board.notes, "first page");
+        QCOMPARE(body(onDisk(a).board.notes), "first page");
         typeInto(item.get(), "!");
         QVERIFY(m_library->newBoard()); // saves first
-        QCOMPARE(onDisk(a).board.notes, "first page!");
-        QCOMPARE(item->property("text").toString(), QString());
+        QCOMPARE(body(onDisk(a).board.notes), "first page!");
+        QCOMPARE(body(item.get()), QString());
         const QString b = m_library->boardId();
         typeInto(item.get(), "second");
         draw();
         QVERIFY(m_library->openBoard(a));
-        QCOMPARE(item->property("text").toString(), "first page!");
-        QCOMPARE(onDisk(b).board.notes, "second");
+        QCOMPARE(body(item.get()), "first page!");
+        QCOMPARE(body(onDisk(b).board.notes), "second");
         QCOMPARE(onDisk(b).board.elements.size(), 1);
         QVERIFY(m_library->rename(b, "B").isEmpty()); // a page that is not open
-        QCOMPARE(onDisk(b).board.notes, "second");
+        QCOMPARE(body(onDisk(b).board.notes), "second");
         m_library->notes()->setItem(nullptr);
+    }
+    void theTitleIsTheName()
+    {
+        const auto item = notesEditor();
+        const QString name = m_library->name();
+        QCOMPARE(item->property("text").toString(), "# " + name + "\n");
+        QCOMPARE(item->property("cursorPosition").toInt(), name.size() + 3); // below it
+        QVERIFY(m_library->flush());
+        QCOMPARE(m_library->rowCount(), 0); // a title alone is still a blank page
+        typeInto(item.get(), "thought");
+        QMetaObject::invokeMethod(item.get(), "insert", 2, QStringLiteral("My "));
+        QCOMPARE(m_library->name(), "My " + name);
+        QVERIFY(m_library->flush());
+        const QString id = m_library->boardId();
+        QCOMPARE(onDisk(id).board.name, "My " + name);
+        QCOMPARE(names(), QStringList{"My " + name});
+        // The other way round, with the caret staying in its word.
+        const int fromEnd = item->property("length").toInt() - item->property("cursorPosition").toInt();
+        QCOMPARE(m_library->rename(id, "Trip"), QString());
+        QCOMPARE(item->property("text").toString(), "# Trip\nthought");
+        QCOMPARE(item->property("length").toInt() - item->property("cursorPosition").toInt(), fromEnd);
+        QCOMPARE(onDisk(id).board.notes, "# Trip\nthought");
+        QMetaObject::invokeMethod(item.get(), "undo");
+        QCOMPARE(m_library->name(), "My " + name);
+        // Emptied, the page keeps a name, and gets its title back when next opened.
+        QMetaObject::invokeMethod(item.get(), "remove", 0, item->property("length").toInt() - 7);
+        QCOMPARE(m_library->name(), "Trip");
+        QCOMPARE(item->property("text").toString(), "thought");
+        QVERIFY(m_library->newBoard());
+        QVERIFY(m_library->openBoard(id));
+        QCOMPARE(item->property("text").toString(), "# Trip\nthought");
+        // Renamed from the list while another page is open.
+        QVERIFY(m_library->newBoard());
+        typeInto(item.get(), "x");
+        QCOMPARE(m_library->rename(id, "Journey"), QString());
+        QVERIFY(m_library->openBoard(id));
+        QCOMPARE(m_library->name(), "Journey");
+        QCOMPARE(item->property("text").toString(), "# Journey\nthought");
+        m_library->notes()->setItem(nullptr);
+    }
+    void aNewPageGivenATitleIsKept()
+    {
+        const auto item = notesEditor();
+        QCOMPARE(m_library->rename(m_library->boardId(), "Named"), QString());
+        QVERIFY(m_library->newBoard());
+        QCOMPARE(names(), QStringList{"Named"});
+        m_library->notes()->setItem(nullptr);
+    }
+    void olderPagesGetTheirTitle_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("notes");
+        QTest::addColumn<QString>("shownName");
+        QTest::addColumn<QString>("shownNotes");
+        QTest::newRow("no notes") << "Trip" << "" << "Trip" << "# Trip\n";
+        QTest::newRow("notes") << "Trip" << "pack" << "Trip" << "# Trip\npack";
+        QTest::newRow("date, own heading") << "23 December 2" << "# App idea\nx" << "App idea" << "# App idea\nx";
+        QTest::newRow("name, own heading") << "Trip" << "# Packing\nx" << "Trip" << "# Trip\n# Packing\nx";
+        QTest::newRow("renamed elsewhere") << "Trip" << "# Monday night 2\nx" << "Trip" << "# Trip\nx";
+        QTest::newRow("smaller heading") << "Trip" << "## Part\nx" << "Trip" << "# Trip\n## Part\nx";
+        QTest::newRow("no name") << "" << "x" << "" << "x";
+        QTest::newRow("only signs") << "**" << "x" << "**" << "x";
+        QTest::newRow("signs") << "a **b**" << "x" << "a b" << "# a **b**\nx";
+    }
+    void olderPagesGetTheirTitle()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, notes);
+        const auto item = notesEditor();
+        BoardStore store(folderIn(*m_dir));
+        Element e;
+        e.id = "e";
+        e.type = Element::Rect;
+        e.size = {5, 5};
+        QCOMPARE(store.save({"old", name, {e}, notes}, {}).status, WriteResult::Saved);
+        const QByteArray before = onDisk("old").fingerprint;
+        QVERIFY(m_library->openLast("old"));
+        QTEST(m_library->name(), "shownName");
+        QTEST(item->property("text").toString(), "shownNotes");
+        if (!notes.isEmpty() && !notes.startsWith("# Monday")) // places found by search still fit
+            QCOMPARE(item->property("text").toString().sliced(m_library->placeOf(0)), notes);
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk("old").fingerprint, before); // only looking
+        draw();
+        QVERIFY(m_library->flush());
+        QTEST(onDisk("old").board.name, "shownName");
+        QTEST(onDisk("old").board.notes, "shownNotes");
+        QCOMPARE(m_library->placeOf(3), 3);
+        m_library->notes()->setItem(nullptr);
+    }
+    void automaticNames()
+    {
+        const auto at = [](int day, int hour) { return automaticName(QDateTime(QDate(2026, 12, day), QTime(hour, 5))); };
+        const QString wednesday = QLocale().dayName(3), thursday = QLocale().dayName(4);
+        QCOMPARE(at(23, 9), wednesday + " morning");
+        QCOMPARE(at(23, 12), wednesday + " afternoon");
+        QCOMPARE(at(23, 18), wednesday + " evening");
+        QCOMPARE(at(23, 23), wednesday + " night");
+        QCOMPARE(at(24, 2), wednesday + " night"); // not yet Thursday to whoever is up
+        QCOMPARE(at(24, 5), thursday + " morning");
+        QVERIFY(isAutomatic(wednesday + " night 12"));
+        QVERIFY(!isAutomatic(wednesday + " nights"));
+        QVERIFY(!isAutomatic("30 days"));
     }
     void openingAPageIsNotAnEdit()
     {
@@ -144,7 +254,7 @@ private slots:
         QCOMPARE(onDisk("p").fingerprint, before);
         typeInto(item.get(), "!"); // while real edits still count
         QVERIFY(m_library->flush());
-        QCOMPARE(onDisk("p").board.notes, "a\nb!");
+        QCOMPARE(body(onDisk("p").board.notes), "a\nb!");
         m_library->notes()->setItem(nullptr);
     }
     void notesOutliveTheirEditor()
@@ -154,7 +264,7 @@ private slots:
         item.reset(); // as when the window goes first
         const QString id = m_library->boardId();
         m_library.reset();
-        QCOMPARE(onDisk(id).board.notes, "kept");
+        QCOMPARE(body(onDisk(id).board.notes), "kept");
     }
     void changedElsewhereWhileWriting()
     {
@@ -166,9 +276,9 @@ private slots:
         typeInto(item.get(), " more");
         QVERIFY(!m_library->flush());
         QCOMPARE(m_library->state(), BoardLibrary::Conflict);
-        QCOMPARE(item->property("text").toString(), "mine more");
+        QCOMPARE(body(item.get()), "mine more");
         m_library->useDisk();
-        QCOMPARE(item->property("text").toString(), "mine");
+        QCOMPARE(body(item.get()), "mine");
         bool kept = false; // what was replaced is among the backups
         const QDir dir(m_dir->filePath(".backups/boards"));
         for (const QString &name : dir.entryList(QDir::Files)) {
@@ -187,9 +297,9 @@ private slots:
         QVERIFY(QFile::remove(path(m_library->boardId())));
         m_library->refresh();
         QCOMPARE(m_library->state(), BoardLibrary::Conflict);
-        QCOMPARE(item->property("text").toString(), "only copy");
+        QCOMPARE(body(item.get()), "only copy");
         m_library->keepMine();
-        QCOMPARE(onDisk(m_library->boardId()).board.notes, "only copy");
+        QCOMPARE(body(onDisk(m_library->boardId()).board.notes), "only copy");
         m_library->notes()->setItem(nullptr);
     }
     void damagedPagesCannotBeWrittenOn()
@@ -295,13 +405,9 @@ private slots:
     }
     void blankBoardsLeaveNothingBehind()
     {
-        QCOMPARE(m_library->name(), "Page " + QLocale().toString(QDate::currentDate(), "MMM d"));
+        QCOMPARE(m_library->name(), automaticName(QDateTime::currentDateTime()));
         QVERIFY(m_library->newBoard());
         QVERIFY(m_library->openLast("nope"));
-        QCOMPARE(m_library->rename(m_library->boardId(), "Named"), QString());
-        QCOMPARE(m_library->name(), "Named");
-        QVERIFY(m_library->newBoard()); // blank already
-        QCOMPARE(m_library->name(), "Named");
         QCOMPARE(m_library->rowCount(), 0);
         draw();
         doc()->undo();
@@ -311,13 +417,13 @@ private slots:
     }
     void namesByDate()
     {
-        const QString day = "Page " + QLocale().toString(QDate::currentDate(), "MMM d");
+        const QString day = automaticName(QDateTime::currentDateTime());
         made();
         QCOMPARE(m_library->name(), day);
         made();
-        QCOMPARE(m_library->name(), day + " (2)");
+        QCOMPARE(m_library->name(), day + " 2");
         made();
-        QCOMPARE(m_library->name(), day + " (3)");
+        QCOMPARE(m_library->name(), day + " 3");
         QCOMPARE(m_library->rowCount(), 3);
     }
     void savesInTheBackground()

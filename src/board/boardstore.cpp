@@ -1,5 +1,7 @@
 #include "board/boardstore.h"
 
+#include "board/pagetitle.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -163,8 +165,10 @@ bool peek(QFile &file, QString *name, QString *notes)
     return file.size() >= kTail.size() && file.seek(file.size() - kTail.size()) && file.read(kTail.size()) == kTail;
 }
 
-QString beginningOf(const QString &notes)
+QString beginningOf(const QString &name, QString notes)
 {
+    if (titleOf(notes) == name && !name.isEmpty()) // shown already
+        notes.remove(0, notes.contains(u'\n') ? notes.indexOf(u'\n') : notes.size());
     static const QRegularExpression signs(QStringLiteral("^(\\s|#+\\s|>|[-*+]\\s|\\d+[.)]\\s|\\[[ xX]\\]\\s)+|\\*\\*|__|~~|`"));
     for (const QStringView line : QStringView(notes).split(u'\n')) {
         const QString plain = line.left(400).toString().remove(signs).simplified();
@@ -267,7 +271,7 @@ QList<BoardStore::Info> BoardStore::list() const
             known.name = loaded.board.name; // the id when unreadable
             notes = loaded.board.notes;
         }
-        known.beginning = beginningOf(notes);
+        known.beginning = beginningOf(known.name, notes);
         found.append({id, known.name, known.modified, known.readable, known.beginning});
         const QMutexLocker lock(&knownLock);
         knownBoards.insert(path, known);

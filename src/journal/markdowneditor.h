@@ -37,6 +37,8 @@ public:
     QString text() const { return m_text; }
     // Replaces the text without announcing an edit; forgets undo. The caret goes to the end.
     void load(const QString &text, bool readOnly = false);
+    // Changes the first line as an edit that can be undone; the caret stays with its text.
+    void replaceStart(qsizetype length, const QString &with);
     int caret() const;
     void setCaret(int position);
 
