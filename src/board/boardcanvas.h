@@ -29,6 +29,7 @@ class BoardCanvas : public QQuickItem
     Q_PROPERTY(QList<QColor> palette READ palette WRITE setPalette NOTIFY paletteChanged OVERRIDE)
     Q_PROPERTY(QColor accent READ accent WRITE setAccent NOTIFY paletteChanged)
     Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY paletteChanged)
+    Q_PROPERTY(QString pictureFolder MEMBER m_pictureFolder NOTIFY pictureFolderChanged) // of a PictureStore
     Q_PROPERTY(qreal zoom READ zoom NOTIFY viewChanged)
     Q_PROPERTY(int selectionCount READ selectionCount NOTIFY selectionChanged)
 
@@ -83,6 +84,7 @@ signals:
     void toolChanged();
     void styleChanged();
     void paletteChanged();
+    void pictureFolderChanged();
     void viewChanged();
     void selectionChanged();
     // `id` is empty for new text. pos is in board units; fontSize too.
@@ -156,6 +158,7 @@ private:
     QList<QColor> m_palette;
     QColor m_accent;
     QString m_fontFamily;
+    QString m_pictureFolder;
     qreal m_zoom = 1;
     QSet<QString> m_selection;
 

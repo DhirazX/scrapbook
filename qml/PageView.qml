@@ -126,6 +126,7 @@ Item {
             id: surface
             anchors.fill: parent
             canvas.document: library.document
+            canvas.pictureFolder: library.pictureFolder
             canvas.editable: library.editable
             canvas.palette: Theme.boardColors
             canvas.accent: Theme.accent

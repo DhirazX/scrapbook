@@ -1,5 +1,7 @@
 #include "board/element.h"
 
+#include "board/picturestore.h"
+
 #include <QJsonArray>
 #include <QRandomGenerator>
 
@@ -15,8 +17,9 @@ constexpr double kMinFont = 4;
 constexpr double kMaxFont = 4000;
 constexpr double kTiny = 1e-9;
 
-const std::array<QString, 4> kTypes{QStringLiteral("stroke"), QStringLiteral("rect"),
-                                    QStringLiteral("arrow"), QStringLiteral("text")};
+const std::array<QString, 5> kTypes{QStringLiteral("stroke"), QStringLiteral("rect"),
+                                    QStringLiteral("arrow"), QStringLiteral("text"),
+                                    QStringLiteral("picture")};
 const std::array<QString, Element::ColorCount> kColors{
     QStringLiteral("ink"), QStringLiteral("red"), QStringLiteral("orange"),
     QStringLiteral("green"), QStringLiteral("blue"), QStringLiteral("purple")};
@@ -101,7 +104,7 @@ namespace detail {
 
 bool usable(const Element &e)
 {
-    if (e.type < Element::Stroke || e.type > Element::Text || e.color < 0 || e.color >= Element::ColorCount
+    if (e.type < Element::Stroke || e.type > Element::Picture || e.color < 0 || e.color >= Element::ColorCount
         || e.thickness < 0 || e.thickness > 2
         || !sane(e.pos) || !sane(e.size.width()) || !sane(e.size.height()))
         return false;
@@ -115,6 +118,8 @@ bool usable(const Element &e)
     case Element::Text:
         return e.size.width() >= 0 && e.size.height() >= 0
             && std::isfinite(e.fontSize) && e.fontSize >= 1 && e.fontSize <= kMaxFont;
+    case Element::Picture:
+        return e.size.width() > 0 && e.size.height() > 0 && PictureStore::validName(e.picture);
     }
     return false;
 }
@@ -141,6 +146,8 @@ Element rounded(Element e)
         e.text.clear();
         e.fontSize = Element().fontSize;
     }
+    if (e.type != Element::Picture)
+        e.picture.clear();
     return e;
 }
 
@@ -173,7 +180,7 @@ bool Element::hit(QPointF point, double tolerance) const
 
 bool Element::hitBySegment(QPointF a, QPointF b, double tolerance) const
 {
-    const double reach = tolerance + (type == Text ? 0 : strokeWidth() / 2);
+    const double reach = tolerance + (type == Text || type == Picture ? 0 : strokeWidth() / 2);
     const QRectF box = bounds();
     // Cheap rejection first: the eraser asks this of every element.
     if (std::max(a.x(), b.x()) < box.left() - reach || std::min(a.x(), b.x()) > box.right() + reach
@@ -199,6 +206,7 @@ bool Element::hitBySegment(QPointF a, QPointF b, double tolerance) const
             return true;
         return distanceToOutline(a, b, box) <= reach;
     case Text:
+    case Picture:
         return inside(a, box) || inside(b, box) || distanceToOutline(a, b, box) <= reach;
     }
     return false;
@@ -228,7 +236,8 @@ Element Element::mapped(const QRectF &from, const QRectF &to) const
         e.size = {size.width() * sx, size.height() * sy};
         break;
     case Rect:
-    case Text: {
+    case Text:
+    case Picture: {
         const QRectF box = QRectF(e.pos, QSizeF(size.width() * sx, size.height() * sy)).normalized();
         e.pos = box.topLeft();
         e.size = box.size();
@@ -274,6 +283,8 @@ QJsonObject Element::toJson() const
         json[QLatin1String("text")] = e.text;
         json[QLatin1String("fontSize")] = e.fontSize;
     }
+    if (e.type == Picture)
+        json[QLatin1String("picture")] = e.picture;
     return json;
 }
 
@@ -317,6 +328,11 @@ std::optional<Element> Element::fromJson(const QJsonObject &json)
     if (e.type == Text ? !text.isString() : !text.isUndefined())
         return std::nullopt;
     e.text = text.toString();
+
+    const QJsonValue picture = json[QLatin1String("picture")];
+    if (e.type == Picture ? !picture.isString() : !picture.isUndefined())
+        return std::nullopt;
+    e.picture = picture.toString();
 
     if (e.type == Stroke) {
         const QJsonValue points = json[QLatin1String("points")];

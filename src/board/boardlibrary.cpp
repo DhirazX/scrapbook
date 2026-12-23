@@ -563,6 +563,7 @@ bool BoardLibrary::setFolder(const DataFolder &folder)
     const QString id = m_board.id;
     const bool wasNew = isNew();
     m_store = BoardStore(folder);
+    emit pictureFolderChanged();
     relist();
     showNew();
     return wasNew ? true : openLast(id);

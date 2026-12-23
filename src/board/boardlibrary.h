@@ -33,6 +33,7 @@ class BoardLibrary : public QAbstractListModel
     Q_PROPERTY(bool editable READ editable NOTIFY stateChanged) // false when Unreadable
     // While true the rows stay as they are, so that a rename is not interrupted.
     Q_PROPERTY(bool holdList READ holdList WRITE setHoldList NOTIFY holdListChanged)
+    Q_PROPERTY(QString pictureFolder READ pictureFolder NOTIFY pictureFolderChanged) // of a PictureStore
     Q_PROPERTY(int count READ rowCountForQml NOTIFY listChanged)
     // Pages whose notes link to this one, as {id, name}, last changed first.
     Q_PROPERTY(QVariantList linkedFrom READ linkedFrom NOTIFY linkedFromChanged)
@@ -86,6 +87,7 @@ public:
 
     // Links to other pages; in librarylinks.cpp. None of the ones that only look write anything.
     QVariantList linkedFrom() const;
+    QString pictureFolder() const { return m_store.folder().entries + QStringLiteral("/pictures"); }
     QString linkProblem() const { return m_linkProblem; }
     Q_INVOKABLE void forgetLinkProblem() { setLinkProblem({}); }
     // What a link being typed could lead to, as {id, name, when}, last used first. Ends with
@@ -107,6 +109,7 @@ signals:
     void stateChanged();
     void listChanged();
     void holdListChanged();
+    void pictureFolderChanged();
     void linkedFromChanged();
     void linkProblemChanged();
 

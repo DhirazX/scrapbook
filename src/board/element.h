@@ -11,16 +11,16 @@ namespace scrapbook {
 
 // One thing drawn on a board. A plain value: copy, change, hand back to the document.
 struct Element {
-    enum Type { Stroke, Rect, Arrow, Text };
+    enum Type { Stroke, Rect, Arrow, Text, Picture };
     // Stored by name, shown in a light or dark variant by the theme.
     enum Color { Ink, Red, Orange, Green, Blue, Purple };
     static constexpr int ColorCount = 6;
 
     QString id;
     Type type = Stroke;
-    // Rect and Text: top left corner. Arrow: its tail. Stroke: origin of `points`.
+    // Rect, Text and Picture: top left corner. Arrow: its tail. Stroke: origin of `points`.
     QPointF pos;
-    // Rect: never negative. Arrow: from tail to tip, may be negative.
+    // Rect and Picture: never negative. Arrow: from tail to tip, may be negative.
     // Text: measured when edited, so that bounds need no fonts.
     QSizeF size;
     QList<QPointF> points; // Stroke only, relative to pos
@@ -30,6 +30,7 @@ struct Element {
     quint32 seed = 0;      // keeps the sketchy wobble the same forever
     QString text;          // Text only
     double fontSize = 28;  // Text only
+    QString picture;       // Picture only: its file name in the PictureStore
 
     // Of the ideal shape, without wobble or stroke width.
     QRectF bounds() const;
