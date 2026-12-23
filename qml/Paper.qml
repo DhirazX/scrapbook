@@ -9,7 +9,7 @@ Item {
 
     required property int style // Settings.PaperStyle
     required property real lineHeight
-    required property real contentY
+    required property real contentY // negative while there is something above the text
     property real columnX: 0
     property real columnWidth: width
 
@@ -28,8 +28,8 @@ Item {
 
         readonly property int row: Math.floor(paper.contentY / paper.lineHeight)
         readonly property int rows: Math.ceil(paper.height / paper.lineHeight) + 1
-        // The very top edge of an entry has no line above its first row.
-        readonly property bool atTop: row <= 0
+        // Where the text begins there is no line, nor anywhere above it.
+        function printed(index: int): bool { return row + index > 0 }
 
         x: paper.snap(paper.columnX) - paper.overhang
         y: paper.snap(row * paper.lineHeight - paper.contentY)
@@ -42,7 +42,7 @@ Item {
                     model: pattern.rows
                     Rectangle {
                         required property int index
-                        visible: index > 0 || !pattern.atTop
+                        visible: pattern.printed(index)
                         y: index * paper.lineHeight
                         width: pattern.width
                         height: 1
@@ -67,7 +67,7 @@ Item {
                         // Clipping does not reliably cut curves, so rows outside the view are
                         // hidden instead: the first is at or above the top edge, and only
                         // the last can fall below the bottom.
-                        visible: index > 0 && (index < pattern.rows - 1 || pattern.y + y < paper.height)
+                        visible: index > 0 && pattern.printed(index) && (index < pattern.rows - 1 || pattern.y + y < paper.height)
                         x: dots.inset
                         y: index * paper.lineHeight
                         preferredRendererType: Shape.CurveRenderer
@@ -99,7 +99,7 @@ Item {
                     model: pattern.rows
                     Rectangle {
                         required property int index
-                        visible: index > 0 || !pattern.atTop
+                        visible: pattern.printed(index)
                         y: index * paper.lineHeight
                         width: grid.span + 1
                         height: 1
@@ -111,8 +111,9 @@ Item {
                     Rectangle {
                         required property int index
                         x: index * paper.lineHeight
+                        y: Math.max(0, -pattern.row) * paper.lineHeight
                         width: 1
-                        height: pattern.rows * paper.lineHeight
+                        height: Math.max(0, pattern.rows * paper.lineHeight - y)
                         color: grid.line
                     }
                 }

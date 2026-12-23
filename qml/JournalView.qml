@@ -8,6 +8,8 @@ Item {
     function flush(): bool { return journal.flush() }
     function refresh() { journal.refresh() }
     readonly property alias controller: journal
+    readonly property alias titleGone: writing.headGone // scrolled away
+    signal calendarWanted()
     function focusEditor() { if (visible && enabled) writing.editor.forceActiveFocus() }
     function show(day: string, position: int, length: int) {
         if (journal.open(day) && position >= 0)
@@ -28,7 +30,10 @@ Item {
         id: texture
         anchors.fill: parent
         active: false
-        sourceComponent: PaperTexture { contentY: writing.contentY }
+        readonly property bool drawn: true // false: the realistic sheet
+        sourceComponent: drawn ? drawnSheet : fibreSheet
+        Component { id: drawnSheet; PaperDrawn { contentY: writing.contentY } }
+        Component { id: fibreSheet; PaperFibres { contentY: writing.contentY } }
     }
 
     JournalController {
@@ -90,6 +95,12 @@ Item {
         anchors { top: problem.active ? problem.bottom : parent.top; left: parent.left; right: parent.right; bottom: parent.bottom }
         markdown: journal.markdown
         placeholder: qsTr("Dear diary…")
+        headHeight: Math.round(Math.max(116, Math.min(250, view.height * 0.27)))
+        head: JournalTitle {
+            controller: journal
+            onStepped: direction => { journal.step(direction); view.focusEditor() }
+            onCalendarWanted: view.calendarWanted()
+        }
         Connections {
             target: writing.editor
             function onActiveFocusChanged() { if (!writing.editor.activeFocus) journal.flush() }

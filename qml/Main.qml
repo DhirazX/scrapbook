@@ -181,7 +181,7 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: nav.roomy
                     text: qsTr("scrapbook")
-                    font.pixelSize: Theme.px(24)
+                    font { family: Theme.drawingFamily; pixelSize: 24 } // part of the logo, whatever the font
                     color: brand.visualFocus ? Theme.accent : Theme.ink
                 }
             }
@@ -192,7 +192,11 @@ ApplicationWindow {
             id: dayNav
             anchors.verticalCenter: parent.verticalCenter
             x: nav.place(width)
-            visible: window.section === Main.Journal
+            // The day is at the top of the sheet; this stands in for it once that is out of sight.
+            visible: window.section === Main.Journal && opacity > 0
+            enabled: journal.titleGone
+            opacity: journal.titleGone ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
             spacing: 2
             readonly property JournalController day: journal.controller
             IconButton {
@@ -367,6 +371,7 @@ ApplicationWindow {
             enabled: window.section === Main.Journal // or typing elsewhere would reach the hidden entry
             visible: window.section === Main.Journal
             onVisibleChanged: if (visible) journalIn.restart()
+            onCalendarWanted: window.go(Main.Calendar)
             FadeIn { id: journalIn; target: journal }
         }
 

@@ -12,6 +12,9 @@ Item {
     property string placeholder
     property bool titled: false // the first line is a title, so the placeholder belongs below it
     property real sideMargin: 48
+    property Component head: null // above the text, and scrolls with it
+    property real headHeight: 0
+    readonly property bool headGone: headHeight > 0 && page.contentY > headHeight * 0.75
     signal typed() // the user pressed a key that writes
 
     function scrollToTop() { page.contentY = 0 }
@@ -21,7 +24,7 @@ Item {
         editor.forceActiveFocus()
     }
 
-    NumberAnimation { id: turning; target: editor; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutQuad }
+    NumberAnimation { id: turning; targets: [editor, top]; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutQuad }
 
     // Read through properties, so a theme change recolours the text.
     readonly property color markerColor: Theme.marker
@@ -37,7 +40,7 @@ Item {
         anchors.fill: page
         style: Settings.paperStyle
         lineHeight: Theme.lineHeight
-        contentY: page.contentY
+        contentY: page.contentY - editor.y
         columnX: editor.x
         columnWidth: editor.width
     }
@@ -46,25 +49,36 @@ Item {
         id: page
         anchors { fill: parent; topMargin: 12 }
         contentWidth: width
-        contentHeight: Math.max(height, editor.height + height / 3)
+        contentHeight: Math.max(height, editor.y + editor.implicitHeight + height / 3)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ScrollBar.vertical: ScrollBar {}
 
         function reveal(r) {
             const margin = Theme.lineHeight
-            if (r.y < contentY)
-                contentY = r.y
-            else if (r.y + r.height > contentY + height - margin)
-                contentY = r.y + r.height - height + margin
+            const top = r.y < margin / 2 ? 0 : editor.y + r.y // the first line brings the head along
+            const bottom = editor.y + r.y + r.height
+            if (top < contentY && bottom < contentY + height)
+                contentY = top
+            else if (bottom > contentY + height - margin)
+                contentY = bottom - height + margin
         }
 
         TapHandler { onTapped: editor.forceActiveFocus() }
 
+        Loader {
+            id: top
+            x: editor.x
+            width: editor.width
+            height: area.headHeight
+            sourceComponent: area.head
+        }
+
         TextEdit {
             id: editor
+            y: area.headHeight
             width: Math.max(80, Math.min(page.width - 2 * area.sideMargin, Theme.columnWidth))
-            height: Math.max(implicitHeight, page.height)
+            height: Math.max(implicitHeight, page.height - y)
             anchors.horizontalCenter: parent.horizontalCenter
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText

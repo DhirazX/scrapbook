@@ -147,6 +147,10 @@ wait
     done
     rm "$work/font/settings.ini" "$work"/font/log "$work"/font/shot.png
     expect font_changes_no_file "$(find "$work/font" -type f -printf '%P %T@ ' -exec cksum {} \; | sort)" "$before" ) &
+(   # The day above the entry: its arrow leads to the day before, itself to the calendar, a click beside it to the text.
+    y=$(date -d yesterday +%F)
+    again dayhead "a,click:926:226,F12,F12,F12,F12,b,click:800:130,c,click:440:160,F12,F12,F12,F12,x" --journal
+    expect day_leads_around "$(cat "$work/dayhead/journal/$day/entry.md") $(cat "$work/dayhead/journal/$y/entry.md")" "a bc" ) &
 (   # The caret stays, and undo takes back words, not the font.
     mkdir -p "$work/fontundo/journal/$day"; printf 'hello' > "$work/fontundo/journal/$day/entry.md"
     open=$(printf 'F12,%.0s' $(seq 8))
@@ -181,7 +185,7 @@ for y in range(h):
         near = min((abs(p - a), 0, a), (abs(p - b), 1, b), (abs(p - c), 2, c))[2]
         new[i] = (new[i] + (0, a, b, (a + b) // 2, near)[line[0]]) & 255
     row = new
-    if h - 90 <= y < h - 60: seen |= {bytes(row[x * n:x * n + 3]) for x in range(x0, x0 + 60)}
+    if h - 300 <= y < h - 60: seen |= {bytes(row[x * n:x * n + 3]) for x in range(x0, x0 + 100)}
 print("textured" if len(seen) > 8 else "flat" if len(seen) <= 2 else len(seen))
 PY
     }

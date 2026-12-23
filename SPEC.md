@@ -83,7 +83,11 @@ How we get there:
 - Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three fonts (handwriting, serif, nerd) for the whole app except drawings, whose texts are saved with their size; three text sizes; a few accent colours.
 - Folders: where the journal is kept, and where pages are kept, chosen separately.
 
-**Paper:** the journal, and only the journal, lies on textured paper: fine grain, soft fibres and slightly darker edges, with the ruled, dotted or grid lines printed on top. There is no setting for it. A small see-through tile, made by `assets/paper/make_paper.py`, is mixed once with the theme's paper colour, so it suits light and dark alike and costs one plain layer per frame. The grain moves with the writing and is drawn one image pixel to one screen pixel, so it stays sharp at any scaling. It is loaded the first time the journal is shown, never when the app opens on a page. The window asks for 8 bits per colour, because Qt may otherwise pick 16-bit colour, which spoils quiet tones.
+**Paper:** the journal, and only the journal, lies on paper that looks drawn by hand: loose threads, curled fibres, flecks and dots in the ink colour, very faint, with the ruled, dotted or grid lines on top. There is no setting for it. `src/app/paperimage.cpp` draws it once as one seamless tile, in the theme's colours and at the screen's own resolution, the first time the journal is shown and never when the app opens on a page. It moves with the writing. The first version, a realistic grain made by `assets/paper/make_paper.py`, is kept: set `drawn` to false in `qml/JournalView.qml`. The window asks for 8 bits per colour, because Qt may otherwise pick 16-bit colour, which spoils quiet tones.
+
+**The day** stands at the top of the journal's sheet, large, with a pen stroke under it, and takes about a quarter of the height; the writing starts below. It scrolls with the text. The header shows the date only once the large one is out of sight.
+
+**The logo,** the word included, is always handwritten, whatever the font.
 
 **Changing a folder never deletes anything.** If the new folder has no entries, existing ones are copied there, compared, and only then does the app switch; the old folder is left as it was. If the new folder already has entries, the app just uses them and merges nothing. If a chosen folder is missing later (an unplugged drive, say), the app says so instead of starting an empty journal there.
 

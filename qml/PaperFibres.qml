@@ -1,6 +1,7 @@
 import QtQuick
 
-// The sheet the journal is written on: Theme.paper with the grain from assets/paper.
+// Realistic paper: Theme.paper with the grain from assets/paper. The first version of the
+// journal's sheet, kept as an alternative to PaperDrawn.qml; JournalView.qml picks one.
 // Drawn in every frame, so it is one solid layer and four narrow strips, no more.
 Item {
     id: sheet
@@ -22,7 +23,7 @@ Item {
         y: Math.round((sheet.windowY - sheet.contentY % tile) * sheet.ratio) / sheet.ratio - sheet.windowY
         width: Math.ceil(sheet.width * sheet.ratio)
         height: Math.ceil((sheet.height + tile) * sheet.ratio) + 1
-        source: "image://paper/" + Theme.paper.toString().slice(1) + (Theme.dark ? "/0.085" : "/0.13")
+        source: "image://paper/fibres/" + Theme.paper.toString().slice(1) + (Theme.dark ? "/0.085" : "/0.13")
         fillMode: Image.Tile
         horizontalAlignment: Image.AlignLeft
         verticalAlignment: Image.AlignTop
