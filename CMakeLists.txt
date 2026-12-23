@@ -48,15 +48,16 @@ target_compile_definitions(scrapbook_core PRIVATE
     $<$<BOOL:${SCRAPBOOK_REAL_DATA}>:SCRAPBOOK_REAL_DATA>)
 target_link_libraries(scrapbook_core PUBLIC Qt6::Gui Qt6::Network Qt6::Quick PRIVATE scrapbook_flags)
 
-qt_add_executable(scrapbook src/main.cpp src/app/devshot.cpp src/app/devshot.h)
+qt_add_executable(scrapbook src/main.cpp src/app/devshot.cpp src/app/devshot.h src/app/paperimage.cpp src/app/paperimage.h)
 qt_add_resources(scrapbook fonts PREFIX / FILES assets/fonts/Excalifont-Regular.ttf)
+qt_add_resources(scrapbook paper PREFIX / FILES assets/paper/grain.png)
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(scrapbook
     URI Scrapbook
     QML_FILES
         qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/Hint.qml qml/PopIn.qml
         qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/PagesPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
-        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml qml/ShortcutsPanel.qml
+        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/PaperTexture.qml qml/SettingsPanel.qml qml/ShortcutsPanel.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/markdowneditor.cpp src/journal/markdowneditor.h

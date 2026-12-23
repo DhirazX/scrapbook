@@ -80,6 +80,8 @@ How we get there:
 - Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three text sizes; a few accent colours.
 - Folders: where the journal is kept, and where pages are kept, chosen separately.
 
+**Paper:** the journal, and only the journal, lies on textured paper: fine grain, soft fibres and slightly darker edges, with the ruled, dotted or grid lines printed on top. There is no setting for it. A small see-through tile, made by `assets/paper/make_paper.py`, is mixed once with the theme's paper colour, so it suits light and dark alike and costs one plain layer per frame. The grain moves with the writing and is drawn one image pixel to one screen pixel, so it stays sharp at any scaling. It is loaded the first time the journal is shown, never when the app opens on a page. The window asks for 8 bits per colour, because Qt may otherwise pick 16-bit colour, which spoils quiet tones.
+
 **Changing a folder never deletes anything.** If the new folder has no entries, existing ones are copied there, compared, and only then does the app switch; the old folder is left as it was. If the new folder already has entries, the app just uses them and merges nothing. If a chosen folder is missing later (an unplugged drive, say), the app says so instead of starting an empty journal there.
 
 ## 4. Pages
@@ -180,6 +182,7 @@ src/
   common/       # atomic saving, backups, settings
 qml/            # window, journal view, board view, theme
 assets/fonts/
+assets/paper/   # the journal's paper, and the script that makes it
 packaging/      # desktop entry, icon
 tests/
 build/          # generated, ignored by git
