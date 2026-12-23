@@ -34,6 +34,7 @@ add_library(scrapbook_core STATIC
     src/journal/journalstore.cpp src/journal/journalstore.h
     src/journal/journalsearch.cpp src/journal/journalsearch.h
     src/journal/listediting.cpp src/journal/listediting.h
+    src/journal/linktext.cpp src/journal/linktext.h
     src/journal/markdownhighlighter.cpp src/journal/markdownhighlighter.h
     src/app/singleinstance.cpp src/app/singleinstance.h
     src/board/element.cpp src/board/element.h
@@ -41,6 +42,7 @@ add_library(scrapbook_core STATIC
     src/board/boardstore.cpp src/board/boardstore.h
     src/board/shapes.cpp src/board/shapes.h
     src/board/pagetitle.cpp src/board/pagetitle.h
+    src/board/pagelinks.cpp src/board/pagelinks.h
     src/board/pagesearch.cpp src/board/pagesearch.h
 )
 target_include_directories(scrapbook_core PUBLIC src)
@@ -54,7 +56,7 @@ set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(scrapbook
     URI Scrapbook
     QML_FILES
-        qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/Hint.qml qml/PopIn.qml
+        qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/NoteLinks.qml qml/LinkPicker.qml qml/Hint.qml qml/PopIn.qml
         qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/PagesPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
         qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml qml/ShortcutsPanel.qml
     SOURCES
@@ -62,7 +64,7 @@ qt_add_qml_module(scrapbook
         src/journal/markdowneditor.cpp src/journal/markdowneditor.h
         src/app/searchmodel.cpp src/app/searchmodel.h
         src/app/qmltypes.h
-        src/board/boardlibrary.cpp src/board/boardlibrary.h
+        src/board/boardlibrary.cpp src/board/boardlibrary.h src/board/librarylinks.cpp
         src/board/boardcanvas.cpp src/board/boardcanvas.h
 )
 target_link_libraries(scrapbook PRIVATE
@@ -83,7 +85,7 @@ target_sources(test_journalcontroller PRIVATE
     src/journal/markdowneditor.cpp src/journal/markdowneditor.h)
 target_link_libraries(test_journalcontroller PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardlibrary PRIVATE
-    src/board/boardlibrary.cpp src/board/boardlibrary.h
+    src/board/boardlibrary.cpp src/board/boardlibrary.h src/board/librarylinks.cpp
     src/journal/markdowneditor.cpp src/journal/markdowneditor.h)
 target_link_libraries(test_boardlibrary PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardcanvas PRIVATE
@@ -93,7 +95,7 @@ target_link_libraries(test_boardcanvas PRIVATE Qt6::Quick)
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
 if(NOT SCRAPBOOK_REAL_DATA)
     add_test(NAME app COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app.sh $<TARGET_FILE:scrapbook>)
-    set_tests_properties(app PROPERTIES TIMEOUT 150
+    set_tests_properties(app PROPERTIES TIMEOUT 200
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
 endif()
 

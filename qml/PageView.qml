@@ -45,11 +45,13 @@ Item {
         if (position < 0 || library.boardId !== id)
             return
         Settings.notesHidden = false
-        notes.select(library.placeOf(position), length)
+        const at = library.placeOf(position)
+        notes.select(at, library.placeOf(position + length) - at)
     }
+    function followLink(text: string) { canvas.finish(); library.followLink(text); focusNotes() }
     function step(direction: int) { canvas.finish(); library.step(direction); focusNotes() }
     function openLast() { library.openLast(Settings.lastBoard) }
-    function closePopups() { if (pages.item) pages.item.close() }
+    function closePopups() { library.notes.endLinking(); if (pages.item) pages.item.close() }
     function showPages(anchor: Item) { canvas.finish(); pages.active = true; pages.item.parent = anchor; pages.item.open() }
 
     onVisibleChanged: if (visible) refocus(); else flush()
@@ -103,6 +105,9 @@ Item {
         placeholder: qsTr("Think out loud…")
         sideMargin: 32
         titled: true
+        library: view.library
+        onLinkWanted: text => view.followLink(text)
+        onPageWanted: id => view.openPage(id)
         onTyped: view.edited()
         Component.onCompleted: library.notes.item = editor
     }
@@ -231,7 +236,7 @@ Item {
         anchors { top: parent.top; topMargin: 8; horizontalCenter: parent.horizontalCenter }
         width: Math.min(parent.width - 48, 640)
         height: problemColumn.implicitHeight + 20
-        visible: library.message !== ""
+        visible: library.message !== "" || library.linkProblem !== ""
         color: Theme.selection
         radius: 8
         Column {
@@ -243,13 +248,14 @@ Item {
                 font.pixelSize: 17
                 text: library.state === BoardLibrary.SaveFailed
                     ? qsTr("Not saved: %1 Your page is still here.").arg(library.message)
-                    : library.message
+                    : library.message || library.linkProblem
             }
             Row {
                 spacing: 12
                 TextButton { highlighted: true; visible: library.state === BoardLibrary.Conflict; text: qsTr("keep what I see here"); onClicked: { surface.canvas.finish(); library.keepMine(); view.focusNotes() } }
                 TextButton { highlighted: true; visible: library.state === BoardLibrary.Conflict; text: qsTr("use the file on disk"); onClicked: { surface.canvas.finish(); library.useDisk(); view.focusNotes() } }
                 TextButton { highlighted: true; visible: library.state === BoardLibrary.SaveFailed; text: qsTr("try again"); onClicked: { view.flush(); view.focusNotes() } }
+                TextButton { highlighted: true; visible: library.message === ""; text: qsTr("okay"); onClicked: { library.forgetLinkProblem(); view.focusNotes() } }
             }
         }
     }

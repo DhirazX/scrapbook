@@ -11,6 +11,9 @@ Item {
     property string placeholder
     property bool titled: false // the first line is a title, so the placeholder belongs below it
     property real sideMargin: 48
+    property BoardLibrary library: null // whose pages the text can link to, if any
+    signal linkWanted(string text)
+    signal pageWanted(string id)
     signal typed() // the user pressed a key that writes
 
     function scrollToTop() { page.contentY = 0 }
@@ -45,7 +48,7 @@ Item {
         id: page
         anchors { fill: parent; topMargin: 12 }
         contentWidth: width
-        contentHeight: Math.max(height, editor.height + height / 3)
+        contentHeight: Math.max(height, editor.height + height / 3, pageLinks.item ? pageLinks.item.bottomEdge : 0)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ScrollBar.vertical: ScrollBar {}
@@ -113,6 +116,21 @@ Item {
                 text: area.placeholder
                 color: Theme.faint
                 font.pixelSize: Theme.textSize
+            }
+        }
+
+        Loader {
+            id: pageLinks
+            active: area.library !== null
+            x: editor.x
+            width: editor.width
+            height: editor.height
+            sourceComponent: NoteLinks {
+                editor: area.editor
+                library: area.library
+                scroller: page
+                onLinkWanted: text => area.linkWanted(text)
+                onPageWanted: id => area.pageWanted(id)
             }
         }
     }

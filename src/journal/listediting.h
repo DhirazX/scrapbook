@@ -10,4 +10,15 @@ bool handleReturn(QTextCursor &cursor);
 bool handleIndent(QTextCursor &cursor);   // Tab
 bool handleOutdent(QTextCursor &cursor);  // Shift+Tab
 
+// Follows ``` lines from line to line.
+class FenceTracker
+{
+public:
+    // True if this line belongs to a code block, including its ``` lines.
+    bool feed(const QString &text);
+
+private:
+    bool m_inside = false;
+};
+
 }

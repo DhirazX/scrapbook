@@ -1,3 +1,4 @@
+#include "journal/linktext.h"
 #include "journal/listediting.h"
 #include "journal/markdownhighlighter.h"
 
@@ -312,6 +313,92 @@ private slots:
                     QVERIFY2(found.contains(wanted), qPrintable(wanted + u" missing, has: " + found.join(u' ')));
             }
         }
+    }
+
+    void links_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("found"); // "text@start"
+        const auto row = [](const char *name, const char *text, const char *found) {
+            QTest::newRow(name) << QString::fromUtf8(text) << QString::fromUtf8(found);
+        };
+        row("none", "a [b] c", "");
+        row("two", "a [[B c]] [[D]]", "B c@4 D@12");
+        row("spaces", "[[ B   c ]]", "B c@2");
+        row("empty", "[[]] [[ ]]", "");
+        row("half", "[[a [[b]]", "b@6");
+        row("extra brackets", "[[[a]]]", "a@3");
+        row("across lines", "[[a\nb]]", "");
+        row("later line", "x\n- [[b]]", "b@6");
+        row("code", "`[[a]]` [[b]] ``[[c]]``", "b@10");
+        row("fenced", "```\n[[a]]\n```\n[[b]]", "b@16");
+        row("signs", "[[a|b *c* _d_]]", "a|b *c* _d_@2");
+        row("nepali", "[[बुधबार]]", "बुधबार@2");
+    }
+    void links()
+    {
+        QFETCH(QString, text);
+        QStringList found;
+        for (const LinkSpan &span : linksIn(text)) {
+            QCOMPARE(text.sliced(span.outerStart(), 2), "[[");
+            QCOMPARE(text.sliced(span.outerEnd() - 2, 2), "]]");
+            found.append(QStringLiteral("%1@%2").arg(span.text).arg(span.start));
+        }
+        QTEST(found.join(u' '), "found");
+    }
+    void namesAsLinks_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("plain") << "Trip to Pokhara" << "Trip to Pokhara";
+        QTest::newRow("a link") << "about [[X]]" << "about X";
+        QTest::newRow("brackets") << "a[1] ]b" << "a(1) )b";
+        QTest::newRow("many") << "[[[x]]]" << "(x)";
+        QTest::newRow("signs") << "a | *b* `c`" << "a | *b* 'c'";
+        QTest::newRow("only brackets") << "[[]]" << "page";
+        QTest::newRow("lines") << "a\n b" << "a b";
+    }
+    void namesAsLinks()
+    {
+        QFETCH(QString, name);
+        const QString text = linkText(name);
+        QTEST(text, "text");
+        const auto spans = linksIn("x [[" + text + "]] y"); // it is read back as it was written
+        QCOMPARE(spans.size(), 1);
+        QCOMPARE(spans[0].text, text);
+    }
+    void highlightedLinks()
+    {
+        QTextDocument doc(QStringLiteral("**a** [[Is *not* it]] [[gone]] *b*"));
+        MarkdownHighlighter highlighter;
+        const auto look = [&](int column) {
+            QTextCharFormat f;
+            for (const auto &range : doc.begin().layout()->formats()) {
+                if (column >= range.start && column < range.start + range.length)
+                    f = range.format;
+            }
+            return f;
+        };
+        highlighter.setDocument(&doc);
+        highlighter.setColors(Qt::blue, Qt::green);
+        highlighter.rehighlight();
+        QVERIFY(!look(9).hasProperty(QTextFormat::ForegroundBrush)); // the journal has no links
+        QStringList there{QStringLiteral("Is *not* it")};
+        highlighter.setLinks([&](const QString &text) { return there.contains(text); });
+        highlighter.rehighlightLinks();
+        QCOMPARE(look(6).foreground().color(), QColor(Qt::blue));
+        QCOMPARE(look(8).foreground().color(), QColor(Qt::green));
+        QVERIFY(look(8).fontUnderline());
+        QVERIFY(!look(12).fontItalic()); // signs in a name are only part of the name
+        QCOMPARE(look(12).foreground().color(), QColor(Qt::green));
+        QCOMPARE(look(20).foreground().color(), QColor(Qt::blue));
+        QVERIFY(look(24).foreground().color().alphaF() < 0.9);
+        QVERIFY(!look(24).fontUnderline());
+        QVERIFY(look(2).fontWeight() == QFont::Bold);
+        QVERIFY(look(32).fontItalic());
+        there.append(QStringLiteral("gone"));
+        highlighter.rehighlightLinks();
+        QVERIFY(look(24).fontUnderline());
     }
 
     void highlighterWithoutDocument()

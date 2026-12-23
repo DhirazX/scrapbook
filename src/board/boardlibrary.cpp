@@ -10,6 +10,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <utility>
 
 namespace scrapbook {
 namespace {
@@ -49,6 +50,7 @@ BoardLibrary::BoardLibrary(DataFolder folder, QObject *parent)
         if (m_state == Saved && !m_saving)
             m_board.notes = m_notes.text();
     });
+    setUpLinks();
     m_list = m_store.list();
     showNew();
 }
@@ -63,7 +65,7 @@ BoardLibrary::~BoardLibrary()
 
 Board BoardLibrary::current() const
 {
-    return {m_board.id, m_board.name, m_document.elementsWithDraft(), m_notes.text()};
+    return {m_board.id, m_board.name, m_document.elementsWithDraft(), m_notes.text(), m_links};
 }
 
 bool BoardLibrary::isDirty() const
@@ -72,7 +74,8 @@ bool BoardLibrary::isDirty() const
         return false; // a blank board is not worth a file, whatever its name
     // Unchanged elements share their data, so this is quick even for large boards.
     return m_board.name != m_savedName || m_notes.text() != m_board.notes
-        || m_document.elementsWithDraft() != m_board.elements;
+        || m_document.elementsWithDraft() != m_board.elements
+        || (m_links != m_board.links && usedLinks(m_links, m_board.notes) != usedLinks(m_board.links, m_board.notes));
 }
 
 void BoardLibrary::show(const BoardStore::Loaded &loaded)
@@ -87,11 +90,22 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
     // Pages without a title get one when shown. That is not an edit: the file only
     // changes once something else does.
     m_added = 0;
+    m_shown = {};
     if (loaded.status != ReadResult::Error) {
+        // Likewise links to pages that have been renamed get the new names.
+        m_shown = refreshedLinks(m_board.notes, m_board.links, names(), m_board.id);
+        m_board.notes = std::exchange(m_shown.notes, {});
+        m_board.links = m_shown.links;
         const Titled agreed = titled(m_board.name, m_board.notes);
         m_board.name = agreed.name;
         m_board.notes = agreed.notes;
         m_added = agreed.added;
+    }
+    m_links = m_board.links;
+    if (!sameBoard) {
+        m_visited.removeOne(m_board.id);
+        m_visited.prepend(m_board.id);
+        setLinkProblem({});
     }
     m_savedName = m_openedAs = m_board.name;
     m_untouched.clear();
@@ -114,13 +128,14 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
     if (!m_list.isEmpty())
         emit dataChanged(index(0), index(rowCount() - 1), {CurrentRole});
     emit listChanged(); // what is older and newer than this
+    findLinkedFrom();
 }
 
 void BoardLibrary::showNew()
 {
     BoardStore::Loaded blank;
     blank.status = ReadResult::Missing;
-    blank.board = {BoardStore::newId(), freshName(), {}, {}};
+    blank.board = {BoardStore::newId(), freshName(), {}, {}, {}};
     // Say at once that a chosen folder is gone, not only after something was drawn.
     if (blank.error = missingFolder(m_store.folder()); !blank.error.isEmpty())
         blank.status = ReadResult::Error;
@@ -163,6 +178,7 @@ void BoardLibrary::relist()
     QList<BoardStore::Info> next = m_store.list();
     if (m_holdList)
         return; // caught up with when released
+    const QList<BoardStore::Info> before = m_list;
     if (std::ranges::equal(next, m_list, {}, &BoardStore::Info::id, &BoardStore::Info::id)) {
         // Same rows: keep the view's scroll position and any rename in progress.
         m_list = std::move(next);
@@ -173,6 +189,7 @@ void BoardLibrary::relist()
         m_list = std::move(next);
         endResetModel();
     }
+    listHasChanged(before);
     emit listChanged();
 }
 
@@ -376,8 +393,11 @@ void BoardLibrary::applyResult(const WriteResult &result, const Board &saved)
         m_fingerprint = result.fingerprint;
         m_board.elements = saved.elements;
         m_board.notes = saved.notes;
-        if (result.status == WriteResult::Saved)
-            m_added = 0; // the file has the title now
+        m_board.links = saved.links;
+        if (result.status == WriteResult::Saved) {
+            m_added = 0; // the file has the title and the names now
+            m_shown = {};
+        }
         m_savedName = saved.name;
         setState(isDirty() ? Unsaved : Saved);
         relist();

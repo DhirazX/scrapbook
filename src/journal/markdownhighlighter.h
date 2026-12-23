@@ -2,6 +2,8 @@
 #include <QColor>
 #include <QSyntaxHighlighter>
 
+#include <functional>
+
 namespace scrapbook {
 
 // Block state used by the highlighter and by list editing to spot code blocks.
@@ -16,6 +18,9 @@ public:
     void setColors(const QColor &faint, const QColor &accent);
     // Size of ordinary text in pixels; headings and code are scaled from it.
     void setBaseSize(int pixels);
+    // Styles [[links]] too, fainter where `exists` says there is no such page.
+    void setLinks(std::function<bool(const QString &)> exists) { m_linkExists = std::move(exists); }
+    void rehighlightLinks(); // only the lines that have any
 
 protected:
     void highlightBlock(const QString &text) override;
@@ -26,6 +31,7 @@ private:
 
     int scaled(int pixels) const { return qRound(pixels * m_baseSize / 22.0); }
 
+    std::function<bool(const QString &)> m_linkExists;
     int m_baseSize = 22;
     QColor m_faint = Qt::gray;
     QColor m_accent = Qt::red;

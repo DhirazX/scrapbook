@@ -87,6 +87,7 @@ How we get there:
 - **Two halves of one thing:** notes take the left 40%, a whiteboard the right 60%. The line between them moves only while it is dragged (a double click resets it) and is remembered. A button at the top left of the drawing, or Ctrl+\\, slides the writing away and back; hidden writing gets no keys. In a window narrower than 760 px the notes go above the drawing. The notes use the same editor, paper and Markdown as the journal.
 - **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. The first line of the writing is the page's title, `# Name`, and is the same thing as its name: changing either changes the other, and clicking the name at the top renames it too. New pages open with the title there and the cursor on the line below. The arrow beside it (Ctrl+P) opens the list, grouped into today, yesterday, this week and by month, showing how each page's notes begin.
 - **Search is a popup over whatever is open** (Ctrl+F or Ctrl+K), covering page names, notes, text on drawings, and the journal. Nothing behind it changes until a result is picked. Before anything is typed it lists what was worked on lately, so Ctrl+F, Return goes back to the previous page.
+- **Links between pages:** typing `[[` in the notes lists the pages under the caret, last used first, narrowed down by typing on; Up, Down, Enter or Tab pick, Escape closes the list. The last choice makes a page with the typed name, without leaving this one. A click on a link (or Ctrl+Enter in it) opens it; with the caret already in the link a click just places the caret, and the brackets never open anything. A link to a page that does not exist is paler, and following it makes the page. A page dragged onto the notes (mime type `application/x-scrapbook-page`, holding its id) becomes a link. At the foot of the notes, "linked from" names the pages that link here. Not in the journal.
 
 The drawing side:
 
@@ -152,7 +153,15 @@ Board file:
 }
 ```
 
-List order is drawing order. A page without notes is written as version 1, without the `notes` line, exactly as before notes existed; so older files are never rewritten just by opening them, and an older app refuses a page whose notes it would drop. `version` allows later format changes. The app refuses to overwrite a file from a newer version.
+A page with links that were picked is version 3, with one more line after its notes, from the text of each link to the id of its page:
+
+```json
+  "links": {"Trip plan":"20261223-181502-k3f9"},
+```
+
+**Links go by id, not by name,** since names repeat and change. Renaming a page therefore writes no other file: a page that links to it shows the new name when opened, like a missing title without counting as an edit, and stores it with its next real one. (A link in the title line keeps its text, or the page itself would be renamed.) Two pages of one name linked from one page are told apart by date: `[[Plan]]` and `[[Plan (9 Dec)]]`. A link without an entry, typed by hand or by another program, goes by name: exact spelling first, then ignoring case, and of several the page made last. A link whose page was deleted is just missing, even if another page has its name. Opening pages, following links to pages that exist and finding out what links here write nothing. What links where is collected while the list reads the notes anyway.
+
+List order is drawing order. A page without notes is written as version 1, without the `notes` line, exactly as before notes existed; so older files are never rewritten just by opening them, and an older app refuses a page whose notes or links it would drop. `version` allows later format changes. The app refuses to overwrite a file from a newer version.
 
 **Not losing data is the one hard rule:**
 

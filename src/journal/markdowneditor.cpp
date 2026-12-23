@@ -1,9 +1,11 @@
 #include "journal/markdowneditor.h"
 
+#include "journal/linktext.h"
 #include "journal/listediting.h"
 
 #include <QKeyEvent>
 #include <QQuickTextDocument>
+#include <QTextBlock>
 #include <QTextBlockFormat>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -35,7 +37,9 @@ void MarkdownEditor::setItem(QQuickItem *item)
 {
     if (m_item == item)
         return;
+    endLinking();
     if (m_item) {
+        disconnect(m_item, nullptr, this, nullptr);
         m_item->removeEventFilter(this);
         if (auto *doc = document())
             disconnect(doc, nullptr, this, nullptr);
@@ -47,6 +51,8 @@ void MarkdownEditor::setItem(QQuickItem *item)
         item->installEventFilter(this);
         load(m_text, m_readOnly);
         connect(doc, &QTextDocument::contentsChanged, this, &MarkdownEditor::readBack);
+        if (m_linkExists)
+            connect(item, SIGNAL(cursorPositionChanged()), this, SLOT(followLinking()));
     }
     emit itemChanged();
 }
@@ -61,12 +67,18 @@ void MarkdownEditor::readBack()
     raw.replace(QChar::ParagraphSeparator, u'\n');
     if (raw == m_text)
         return; // restyling also reports a change
+    const qsizetype more = raw.size() - m_text.size();
     m_text = raw;
+    if (linking())
+        followLinking();
+    else if (m_linkExists && more == 1 && !doc->isRedoAvailable()) // typed, not brought back by undo
+        startLinking();
     emit edited();
 }
 
 void MarkdownEditor::load(const QString &text, bool readOnly)
 {
+    endLinking();
     m_readOnly = readOnly;
     m_text = text;
     QTextDocument *doc = document();
@@ -97,6 +109,131 @@ void MarkdownEditor::replaceStart(qsizetype length, const QString &with)
     }
     m_text.replace(0, length, with);
     emit edited();
+}
+
+void MarkdownEditor::replace(qsizetype from, qsizetype to, const QString &with)
+{
+    if (QTextDocument *doc = document()) {
+        QTextCursor cursor(doc);
+        cursor.beginEditBlock();
+        cursor.setPosition(int(from));
+        cursor.setPosition(int(to), QTextCursor::KeepAnchor);
+        cursor.insertText(with);
+        cursor.endEditBlock();
+        m_item->setProperty("cursorPosition", int(from + with.size()));
+        return;
+    }
+    m_text.replace(from, to - from, with);
+    emit edited();
+}
+
+void MarkdownEditor::setLinks(std::function<bool(const QString &)> exists)
+{
+    m_linkExists = std::move(exists);
+    m_highlighter.setLinks(m_linkExists);
+}
+
+void MarkdownEditor::restyleLinks()
+{
+    const bool wasLoading = std::exchange(m_loading, true); // the text stays the same
+    m_highlighter.rehighlightLinks();
+    m_loading = wasLoading;
+}
+
+void MarkdownEditor::startLinking()
+{
+    const int at = caret();
+    const QTextBlock block = document()->findBlock(at);
+    const QString before = block.text().left(at - block.position());
+    if (!before.endsWith(QLatin1String("[[")) || before.endsWith(QLatin1String("[[["))
+        || block.userState() == InsideFence || before.count(u'`') % 2 != 0)
+        return;
+    m_linkStart = at;
+    m_linkQuery.clear();
+    emit linkingChanged();
+}
+
+void MarkdownEditor::followLinking()
+{
+    if (!linking() || m_loading)
+        return;
+    const int at = caret();
+    const QTextBlock block = document()->findBlock(at);
+    const int start = m_linkStart - block.position();
+    const QString before = block.text().left(at - block.position());
+    if (start < 2 || start > before.size() || QStringView(before).sliced(start - 2, 2) != QLatin1String("[["))
+        return endLinking();
+    QString typed = before.sliced(start);
+    if (typed.endsWith(QLatin1String("]]"))) {
+        const QString text = typed.chopped(2).simplified();
+        endLinking();
+        if (!text.isEmpty() && !text.contains(u'[') && !text.contains(u']'))
+            emit linkClosed(text);
+        return;
+    }
+    if (typed.endsWith(u']'))
+        typed.chop(1); // the first of two
+    // "[[ " is how shell scripts begin a test, not a name.
+    if (typed.startsWith(u' ') || typed.contains(u'[') || typed.contains(u']') || typed.size() > 200)
+        return endLinking();
+    if (typed == m_linkQuery)
+        return;
+    m_linkQuery = typed;
+    emit linkingChanged();
+}
+
+void MarkdownEditor::endLinking()
+{
+    if (!linking())
+        return;
+    m_linkStart = -1;
+    m_linkQuery.clear();
+    emit linkingChanged();
+}
+
+QVariantMap MarkdownEditor::linkAt(int position) const
+{
+    const QTextDocument *doc = document();
+    if (!doc || !m_linkExists)
+        return {};
+    const QTextBlock block = doc->findBlock(position);
+    if (!block.isValid() || block.userState() == InsideFence)
+        return {};
+    for (const LinkSpan &span : linksInLine(block.text())) {
+        const auto start = block.position() + span.outerStart(), end = block.position() + span.outerEnd();
+        if (position >= start && position <= end)
+            return {{QStringLiteral("text"), span.text}, {QStringLiteral("start"), int(start)},
+                    {QStringLiteral("end"), int(end)}, {QStringLiteral("exists"), m_linkExists(span.text)}};
+    }
+    return {};
+}
+
+bool MarkdownEditor::handleLinkKey(const QKeyEvent &key)
+{
+    const auto mods = key.modifiers() & ~Qt::KeypadModifier;
+    const bool enter = key.key() == Qt::Key_Return || key.key() == Qt::Key_Enter;
+    if (enter && mods == Qt::ControlModifier) {
+        const QVariantMap link = linkAt(caret());
+        if (link.isEmpty())
+            return false;
+        emit linkFollowed(link[QStringLiteral("text")].toString());
+        return true;
+    }
+    if (!linking() || mods != Qt::NoModifier)
+        return false;
+    if (key.key() == Qt::Key_Escape) {
+        endLinking();
+        return true;
+    }
+    if (!m_linkChoices)
+        return false;
+    if (key.key() == Qt::Key_Up || key.key() == Qt::Key_Down)
+        emit linkMoved(key.key() == Qt::Key_Up ? -1 : 1);
+    else if (enter || key.key() == Qt::Key_Tab)
+        emit linkChosen();
+    else
+        return false;
+    return true;
 }
 
 int MarkdownEditor::caret() const { return m_item ? m_item->property("cursorPosition").toInt() : 0; }
@@ -153,6 +290,8 @@ bool MarkdownEditor::eventFilter(QObject *watched, QEvent *event)
         return QObject::eventFilter(watched, event);
 
     const auto *key = static_cast<QKeyEvent *>(event);
+    if (m_linkExists && handleLinkKey(*key))
+        return true;
     const auto mods = key->modifiers() & ~Qt::KeypadModifier;
     const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
 

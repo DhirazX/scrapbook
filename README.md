@@ -3,6 +3,7 @@
 A small, offline app for thinking on Linux, in a handwriting font.
 
 - **Pages:** notes on the left, a sketchy whiteboard on the right. Make one whenever you have something to work out.
+- **Links:** type `[[` in the notes to link to another page; click a link to go there. Renaming pages never breaks them.
 - **Journal:** one page per day, with live Markdown formatting and a calendar.
 - **Search:** Ctrl+F finds anything in either, from anywhere.
 

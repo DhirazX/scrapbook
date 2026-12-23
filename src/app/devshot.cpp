@@ -4,8 +4,10 @@
 
 #include <QCoreApplication>
 #include <QImage>
+#include <QDropEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QQuickWindow>
 #include <QTimer>
@@ -27,10 +29,25 @@ void setUpDevShot(QQuickWindow *window)
     for (const QString &name : keys) {
         QTimer::singleShot(delay, Qt::PreciseTimer, window, [window, name] {
             // "click:x:y" and "drag:x1:y1:x2:y2" use the left button, in window pixels;
+            // "drop:x:y:id" drops a page and "dragover:x:y:id" holds it there;
             // "move:x1:y1:x2:y2" only points; "size:w:h" resizes the window.
             const QStringList parts = name.split(u':');
             if (parts.size() == 3 && parts[0] == u"size") {
                 window->resize(parts[1].toInt(), parts[2].toInt());
+                return;
+            }
+            if (parts.size() >= 4 && (parts[0] == u"drop" || parts[0] == u"dragover")) { // a page, by its id
+                QMimeData page;
+                page.setData(QStringLiteral("application/x-scrapbook-page"), parts[3].toUtf8());
+                const QPoint at(parts[1].toInt(), parts[2].toInt());
+                QDragEnterEvent enter(at, Qt::CopyAction, &page, Qt::LeftButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(window, &enter);
+                QDragMoveEvent over(at, Qt::CopyAction, &page, Qt::LeftButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(window, &over);
+                if (parts[0] == u"drop") {
+                    QDropEvent drop(at, Qt::CopyAction, &page, Qt::LeftButton, Qt::NoModifier);
+                    QCoreApplication::sendEvent(window, &drop);
+                }
                 return;
             }
             if (parts.size() == 5 && parts[0] == u"move") { // no button held

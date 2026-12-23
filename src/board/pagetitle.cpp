@@ -18,7 +18,7 @@ QStringList partsOfDay()
 QString titleOf(const QString &notes)
 {
     static const QRegularExpression title(QStringLiteral("\\A#[ \\t]+([^\\n]*)"));
-    static const QRegularExpression signs(QStringLiteral("\\*\\*|__|~~|`"));
+    static const QRegularExpression signs(QStringLiteral("\\*\\*|__|~~|`|\\[\\[|\\]\\]"));
     if (!notes.startsWith(u'#'))
         return {};
     const auto match = title.matchView(notes);
@@ -39,7 +39,7 @@ QString withTitle(const QString &notes, const QString &name)
 Titled titled(const QString &name, const QString &notes)
 {
     const QString title = titleOf(notes);
-    if (!title.isEmpty() && (title == name || (isAutomatic(name) && !isAutomatic(title))))
+    if (!title.isEmpty() && (title == name || title == titleOf(QStringLiteral("# ") + name) || (isAutomatic(name) && !isAutomatic(title))))
         return {title, notes, 0}; // already so, or the heading says more than a date does
     if (titleOf(QStringLiteral("# ") + name.simplified()).isEmpty())
         return {title.isEmpty() ? name : title, notes, 0};

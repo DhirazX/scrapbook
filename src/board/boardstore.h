@@ -4,14 +4,19 @@
 #include "common/settings.h"
 
 #include <QDateTime>
+#include <QMap>
 
 namespace scrapbook {
+
+// The text of [[links]] in notes, and the id of the page each one leads to.
+using PageLinks = QMap<QString, QString>;
 
 struct Board {
     QString id; // file name without .json
     QString name;
     QList<Element> elements;
     QString notes = {}; // Markdown, written beside the drawing
+    PageLinks links = {}; // those that were picked; without an entry, a link goes by name
     bool isBlank() const { return elements.isEmpty() && notes.trimmed().isEmpty(); }
 };
 
@@ -42,6 +47,7 @@ public:
         QDateTime modified;
         bool readable = true;
         QString beginning; // of the notes below the title: the first line with words, without signs
+        QList<std::pair<QString, QString>> links; // to other pages: text, and id if known
         // When it was made, as "yyyyMMdd-HHmmss..."; sorts by time.
         QString made() const;
     };

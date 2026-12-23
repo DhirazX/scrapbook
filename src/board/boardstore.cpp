@@ -1,6 +1,8 @@
 #include "board/boardstore.h"
 
+#include "board/pagelinks.h"
 #include "board/pagetitle.h"
+#include "journal/linktext.h"
 
 #include <QDir>
 #include <QFile>
@@ -18,7 +20,8 @@
 namespace scrapbook {
 namespace {
 
-constexpr int kVersion = 2; // 1 had no notes, and is still written for pages without any
+// 1 had no notes and 2 no links; both are still written for pages without them.
+constexpr int kVersion = 3;
 const QString kSuffix = QStringLiteral(".json");
 
 // Ids become file names, and come from settings and folders, so they must not lead elsewhere.
@@ -51,14 +54,22 @@ QByteArray quoted(const QString &text)
 const QByteArray kHead = "{\n  \"version\": ";
 const QByteArray kName = "  \"name\": ";
 const QByteArray kNotes = "  \"notes\": ";
+const QByteArray kLinks = "  \"links\": ";
 const QByteArray kElements = "  \"elements\": [";
 const QByteArray kTail = "]\n}\n";
 
 QByteArray write(const Board &board)
 {
-    QByteArray out = kHead + (board.notes.isEmpty() ? "1" : "2") + ",\n" + kName + quoted(board.name) + ",\n";
+    const PageLinks links = usedLinks(board.links, board.notes);
+    QByteArray out = kHead + (!links.isEmpty() ? "3" : board.notes.isEmpty() ? "1" : "2") + ",\n" + kName + quoted(board.name) + ",\n";
     if (!board.notes.isEmpty())
         out += kNotes + quoted(board.notes) + ",\n";
+    if (!links.isEmpty()) {
+        QJsonObject json;
+        for (auto it = links.begin(); it != links.end(); ++it)
+            json.insert(it.key(), it.value());
+        out += kLinks + QJsonDocument(json).toJson(QJsonDocument::Compact) + ",\n";
+    }
     out += kElements;
     bool first = true;
     for (const Element &e : board.elements) {
@@ -88,6 +99,17 @@ qint64 sizeOfDrawing(const QByteArray &data)
     return at < 0 ? 0 : std::max<qint64>(0, data.size() - at - start.size() - kTail.size());
 }
 
+bool readLinks(const QJsonValue &json, PageLinks *links)
+{
+    const QJsonObject object = json.toObject();
+    for (auto it = object.begin(); it != object.end(); ++it) {
+        if (!it->isString())
+            return false;
+        links->insert(it.key(), it->toString());
+    }
+    return json.isObject();
+}
+
 // Returns "" or what is wrong. Strict: anything not understood would vanish on saving.
 QString parse(const QByteArray &data, Board *board)
 {
@@ -101,15 +123,18 @@ QString parse(const QByteArray &data, Board *board)
     const QJsonValue version = json[QLatin1String("version")];
     if (!version.isDouble() || version.toDouble() < 1)
         return QStringLiteral("it is not a board");
-    if (version.toDouble() != 1 && version.toDouble() != kVersion)
+    const double number = version.toDouble();
+    if (number != 1 && number != 2 && number != kVersion)
         return QStringLiteral("it was made by a newer version of scrapbook");
     if (!json[QLatin1String("name")].isString() || !json[QLatin1String("elements")].isArray())
         return QStringLiteral("it is not a board");
     const QJsonValue notes = json[QLatin1String("notes")];
-    const bool withNotes = version.toDouble() == kVersion;
+    const bool withNotes = number >= 2, withLinks = number >= 3;
     if (withNotes && !notes.isString())
         return QStringLiteral("it is not a board");
-    if (json.size() != (withNotes ? 4 : 3))
+    if (withLinks && !readLinks(json[QLatin1String("links")], &board->links))
+        return QStringLiteral("it is not a board");
+    if (json.size() != (withLinks ? 5 : withNotes ? 4 : 3))
         return QStringLiteral("it holds something this version does not know");
     board->name = json[QLatin1String("name")].toString();
     board->notes = notes.toString();
@@ -148,18 +173,26 @@ bool unquote(const QByteArray &line, const QByteArray &key, QString *text)
     return true;
 }
 
-// The name and notes, without reading the drawing of a file laid out as write() does it.
-bool peek(QFile &file, QString *name, QString *notes)
+// The name, notes and links, without reading the drawing of a file laid out as write() does it.
+bool peek(QFile &file, QString *name, QString *notes, PageLinks *links)
 {
     if (file.read(kHead.size()) != kHead)
         return false;
     const QByteArray version = file.readLine(8);
-    if (version != "1,\n" && version != "2,\n")
+    if (version != "1,\n" && version != "2,\n" && version != "3,\n")
         return false;
     if (!unquote(file.readLine(), kName, name))
         return false;
-    if (version == "2,\n" && !unquote(file.readLine(), kNotes, notes))
+    if (version != "1,\n" && !unquote(file.readLine(), kNotes, notes))
         return false;
+    if (version == "3,\n") {
+        const QByteArray line = file.readLine();
+        if (!line.startsWith(kLinks) || !line.endsWith(",\n"))
+            return false;
+        const QJsonDocument parsed = QJsonDocument::fromJson(line.sliced(kLinks.size()).chopped(2));
+        if (!parsed.isObject() || !readLinks(parsed.object(), links))
+            return false;
+    }
     if (file.read(kElements.size()) != kElements)
         return false;
     return file.size() >= kTail.size() && file.seek(file.size() - kTail.size()) && file.read(kTail.size()) == kTail;
@@ -169,7 +202,7 @@ QString beginningOf(const QString &name, QString notes)
 {
     if (titleOf(notes) == name && !name.isEmpty()) // shown already
         notes.remove(0, notes.contains(u'\n') ? notes.indexOf(u'\n') : notes.size());
-    static const QRegularExpression signs(QStringLiteral("^(\\s|#+\\s|>|[-*+]\\s|\\d+[.)]\\s|\\[[ xX]\\]\\s)+|\\*\\*|__|~~|`"));
+    static const QRegularExpression signs(QStringLiteral("^(\\s|#+\\s|>|[-*+]\\s|\\d+[.)]\\s|\\[[ xX]\\]\\s)+|\\[\\[|\\]\\]|\\*\\*|__|~~|`"));
     for (const QStringView line : QStringView(notes).split(u'\n')) {
         const QString plain = line.left(400).toString().remove(signs).simplified();
         if (std::ranges::any_of(plain, [](QChar c) { return c.isLetterOrNumber(); }))
@@ -184,6 +217,7 @@ struct Known {
     QString name;
     bool readable = true;
     QString beginning;
+    QList<std::pair<QString, QString>> links;
 };
 // What list() found out before, by path. Shared by copies of a store, on any thread.
 QMutex knownLock;
@@ -211,7 +245,7 @@ BoardStore::Loaded BoardStore::load(const QString &id) const
         result.error = file.error;
         return result;
     }
-    Board board{id, {}, {}, {}};
+    Board board{id, {}, {}, {}, {}};
     if (const QString problem = parse(file.data, &board); !problem.isEmpty()) {
         result.error = QStringLiteral("%1 cannot be opened: %2. The file is left as it is.").arg(path, problem);
         return result;
@@ -254,25 +288,31 @@ QList<BoardStore::Info> BoardStore::list() const
         if (!validId(id) || !file.fileName().endsWith(kSuffix))
             continue;
         const QString path = file.filePath();
-        Known known{file.lastModified(), file.size(), {}, true, {}};
+        Known known{file.lastModified(), file.size(), {}, true, {}, {}};
         {
             const QMutexLocker lock(&knownLock);
             const auto it = knownBoards.constFind(path);
             if (it != knownBoards.cend() && it->modified == known.modified && it->size == known.size) {
-                found.append({id, it->name, it->modified, it->readable, it->beginning});
+                found.append({id, it->name, it->modified, it->readable, it->beginning, it->links});
                 continue;
             }
         }
         QFile handle(path);
         QString notes;
-        if (!handle.open(QIODevice::ReadOnly) || !peek(handle, &known.name, &notes)) {
+        PageLinks links;
+        if (!handle.open(QIODevice::ReadOnly) || !peek(handle, &known.name, &notes, &links)) {
             const Loaded loaded = load(id);
             known.readable = loaded.status == ReadResult::Ok;
             known.name = loaded.board.name; // the id when unreadable
             notes = loaded.board.notes;
+            links = loaded.board.links;
         }
         known.beginning = beginningOf(known.name, notes);
-        found.append({id, known.name, known.modified, known.readable, known.beginning});
+        for (const LinkSpan &link : linksIn(notes)) {
+            if (const std::pair entry(link.text, links.value(link.text)); !known.links.contains(entry))
+                known.links.append(entry);
+        }
+        found.append({id, known.name, known.modified, known.readable, known.beginning, known.links});
         const QMutexLocker lock(&knownLock);
         knownBoards.insert(path, known);
     }
