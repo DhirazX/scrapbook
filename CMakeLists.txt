@@ -25,6 +25,12 @@ add_library(scrapbook_common STATIC
 )
 target_include_directories(scrapbook_common PUBLIC src)
 target_link_libraries(scrapbook_common PUBLIC Qt6::Gui Qt6::Quick PRIVATE scrapbook_flags)
+qt_add_resources(scrapbook_common fonts PREFIX / FILES
+    assets/fonts/Excalifont-Regular.ttf
+    assets/fonts/LiberationSerif-Regular.ttf assets/fonts/LiberationSerif-Bold.ttf
+    assets/fonts/LiberationSerif-Italic.ttf assets/fonts/LiberationSerif-BoldItalic.ttf
+    assets/fonts/FantasqueSansMNerdFont-Regular.ttf assets/fonts/FantasqueSansMNerdFont-Bold.ttf
+    assets/fonts/FantasqueSansMNerdFont-Italic.ttf assets/fonts/FantasqueSansMNerdFont-BoldItalic.ttf)
 
 # Logic without any QML, so it can be tested without a window.
 add_library(scrapbook_core STATIC
@@ -49,7 +55,6 @@ target_compile_definitions(scrapbook_core PRIVATE
 target_link_libraries(scrapbook_core PUBLIC Qt6::Gui Qt6::Network Qt6::Quick PRIVATE scrapbook_flags)
 
 qt_add_executable(scrapbook src/main.cpp src/app/devshot.cpp src/app/devshot.h)
-qt_add_resources(scrapbook fonts PREFIX / FILES assets/fonts/Excalifont-Regular.ttf)
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(scrapbook
     URI Scrapbook
@@ -71,7 +76,7 @@ target_link_libraries(scrapbook PRIVATE
 target_include_directories(scrapbook PRIVATE src/journal src/app src/board)
 
 enable_testing()
-foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board boardlibrary boardcanvas)
+foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board boardlibrary boardcanvas fonts)
     qt_add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
     add_test(NAME ${name} COMMAND test_${name})
@@ -89,6 +94,7 @@ target_link_libraries(test_boardlibrary PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardcanvas PRIVATE
     src/board/boardcanvas.cpp src/board/boardcanvas.h)
 target_link_libraries(test_boardcanvas PRIVATE Qt6::Quick)
+target_link_libraries(test_fonts PRIVATE scrapbook_common)
 
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
 if(NOT SCRAPBOOK_REAL_DATA)

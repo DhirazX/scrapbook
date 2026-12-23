@@ -29,6 +29,7 @@ namespace fs = std::filesystem;
 
 const QString kColorMode = QStringLiteral("colorMode");
 const QString kPaperStyle = QStringLiteral("paperStyle");
+const QString kWritingFont = QStringLiteral("writingFont");
 const QString kTextSize = QStringLiteral("textSize");
 const QString kAccent = QStringLiteral("accent");
 const QString kStartOn = QStringLiteral("startOn");
@@ -584,6 +585,7 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
 {
     m_colorMode = readEnum(m_file, kColorMode, Light);
     m_paperStyle = readEnum(m_file, kPaperStyle, Ruled);
+    m_writingFont = readEnum(m_file, kWritingFont, Handwriting);
     m_textSize = readEnum(m_file, kTextSize, Medium);
     m_accent = readEnum(m_file, kAccent, Rust);
     m_startOn = readEnum(m_file, kStartOn, LastUsed);
@@ -607,6 +609,7 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
             persist(file, kBoardsFolder, m_boardsFolder);
         persistEnum(file, kColorMode, m_colorMode);
         persistEnum(file, kPaperStyle, m_paperStyle);
+        persistEnum(file, kWritingFont, m_writingFont);
         persistEnum(file, kTextSize, m_textSize);
         persistEnum(file, kAccent, m_accent);
         persistEnum(file, kStartOn, m_startOn);
@@ -632,6 +635,15 @@ void Settings::setPaperStyle(PaperStyle style)
     m_paperStyle = style;
     persistEnum(m_file.fileName(), kPaperStyle, style);
     emit paperStyleChanged();
+}
+
+void Settings::setWritingFont(WritingFont font)
+{
+    if (m_writingFont == font || !isKnown(font))
+        return;
+    m_writingFont = font;
+    persistEnum(m_file.fileName(), kWritingFont, font);
+    emit writingFontChanged();
 }
 
 void Settings::setTextSize(TextSize size)

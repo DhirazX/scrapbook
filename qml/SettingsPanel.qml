@@ -284,6 +284,35 @@ Popup {
             }
 
             Setting {
+                label: qsTr("font")
+                Repeater {
+                    model: [qsTr("handwriting"), qsTr("serif"), qsTr("nerd font")]
+                    Choice {
+                        id: face
+                        required property int index
+                        required property string modelData
+                        name: modelData
+                        tip: ""
+                        active: Settings.writingFont === index
+                        height: 30
+                        anchors.verticalCenter: parent.verticalCenter
+                        onClicked: Settings.writingFont = index
+                        // Each in its own font, on a shared baseline.
+                        contentItem: Item {
+                            implicitWidth: sample.implicitWidth
+                            InkText {
+                                id: sample
+                                y: 21 - baselineOffset
+                                text: face.name
+                                font { family: Fonts.family(face.index); pixelSize: [18, 19, 16][face.index] }
+                                color: face.active ? Theme.accent : face.hovered ? Theme.ink : Theme.faint
+                            }
+                        }
+                    }
+                }
+            }
+
+            Setting {
                 label: qsTr("text")
                 Repeater {
                     model: [qsTr("small"), qsTr("medium"), qsTr("large")]

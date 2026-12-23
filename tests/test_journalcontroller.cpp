@@ -339,6 +339,33 @@ private slots:
         QCOMPARE(shown(), QStringLiteral("# Title\n- item\n- next"));
         QCOMPARE(m_editor->property("contentHeight").toInt(), 135);
     }
+    void changingTheFontIsNotAnEdit()
+    {
+        type("# Title");
+        press(Qt::Key_Return);
+        type("some words");
+        QVERIFY(m_journal->flush());
+        const QDateTime modified = QFileInfo(path(m_today)).lastModified();
+        m_journal->markdown()->setCaret(4);
+        QSignalSpy edited(m_journal->markdown(), &MarkdownEditor::edited);
+        // As WritingArea does it: the family and size of the text, then the headings.
+        for (const auto &[family, size] : {std::pair{"Liberation Serif", 30}, std::pair{"monospace", 20}}) {
+            QFont font(QString::fromLatin1(family));
+            font.setPixelSize(size);
+            m_editor->setProperty("font", font);
+            m_journal->markdown()->setTextSize(size);
+            QCOMPARE(m_editor->property("contentHeight").toInt(), 76); // lines stay 38 tall
+        }
+        QTest::qWait(700);
+        QCOMPARE(edited.count(), 0);
+        QCOMPARE(m_journal->state(), JournalController::Saved);
+        QCOMPARE(QFileInfo(path(m_today)).lastModified(), modified);
+        QCOMPARE(m_journal->markdown()->caret(), 4);
+        // The next undo takes back writing, not the font.
+        press(Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(shown() != QStringLiteral("# Title\nsome words"));
+        QCOMPARE(m_editor->property("font").value<QFont>().pixelSize(), 20);
+    }
     void returningToTheWindowKeepsThePlace()
     {
         type("text");

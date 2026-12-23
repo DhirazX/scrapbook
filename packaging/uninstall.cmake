@@ -7,7 +7,9 @@ foreach(file
         bin/scrapbook
         share/applications/scrapbook.desktop
         share/icons/hicolor/scalable/apps/scrapbook.svg
-        share/licenses/scrapbook/Excalifont-OFL.txt)
+        share/licenses/scrapbook/Excalifont-OFL.txt
+        share/licenses/scrapbook/LiberationSerif-OFL.txt
+        share/licenses/scrapbook/FantasqueSansMNerdFont-OFL.txt)
     if(EXISTS "${PREFIX}/${file}")
         file(REMOVE "${PREFIX}/${file}")
         message(STATUS "Removed ${PREFIX}/${file}")

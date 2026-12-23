@@ -1,6 +1,6 @@
 # scrapbook
 
-A small, offline app for thinking on Linux, in a handwriting font.
+A small, offline app for thinking on Linux, in a handwriting font (or a serif, or a Nerd Font).
 
 - **Pages:** notes on the left, a sketchy whiteboard on the right. Make one whenever you have something to work out.
 - **Journal:** one page per day, with live Markdown formatting and a calendar.
@@ -72,4 +72,6 @@ sudo dnf install libasan libubsan
 cmake --preset debug && cmake --build --preset debug && ctest --test-dir build/debug
 ```
 
-The font is [Excalifont](https://plus.excalidraw.com/excalifont), under the SIL Open Font License.
+The fonts are [Excalifont](https://plus.excalidraw.com/excalifont),
+[Liberation Serif](https://github.com/liberationfonts/liberation-fonts) and Fantasque Sans Mono from
+[Nerd Fonts](https://github.com/ryanoasis/nerd-fonts), all under the SIL Open Font License.
