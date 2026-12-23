@@ -53,10 +53,28 @@ void BoardLibrary::listHasChanged(const QList<BoardStore::Info> &before)
         m_names.reset();
         m_notes.restyleLinks();
     }
-    findLinkedFrom();
+    updateLinkedFrom();
 }
 
-void BoardLibrary::findLinkedFrom()
+QVariantList BoardLibrary::linkedFrom() const
+{
+    if (!m_linkedFrom)
+        m_linkedFrom = findLinkedFrom();
+    return *m_linkedFrom;
+}
+
+void BoardLibrary::updateLinkedFrom()
+{
+    if (!m_linkedFrom)
+        return; // nobody is looking
+    const QVariantList found = findLinkedFrom();
+    if (found == *m_linkedFrom)
+        return;
+    m_linkedFrom = found;
+    emit linkedFromChanged();
+}
+
+QVariantList BoardLibrary::findLinkedFrom() const
 {
     QVariantList found;
     QStringList shown;
@@ -73,10 +91,7 @@ void BoardLibrary::findLinkedFrom()
         shown.append(name);
         found.append(QVariantMap{{QStringLiteral("id"), page.id}, {QStringLiteral("name"), name}});
     }
-    if (found == m_linkedFrom)
-        return;
-    m_linkedFrom = found;
-    emit linkedFromChanged();
+    return found;
 }
 
 QVariantList BoardLibrary::linkTargets(const QString &query) const

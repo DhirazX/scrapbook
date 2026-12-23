@@ -18,11 +18,12 @@ QStringList partsOfDay()
 QString titleOf(const QString &notes)
 {
     static const QRegularExpression title(QStringLiteral("\\A#[ \\t]+([^\\n]*)"));
-    static const QRegularExpression signs(QStringLiteral("\\*\\*|__|~~|`|\\[\\[|\\]\\]"));
+    static const QRegularExpression signs(QStringLiteral("\\*\\*|__|~~|`"));
     if (!notes.startsWith(u'#'))
         return {};
     const auto match = title.matchView(notes);
-    return match.hasMatch() ? match.captured(1).remove(signs).simplified().left(200).trimmed() : QString();
+    return match.hasMatch() ? match.captured(1).remove(signs)
+        .remove(QLatin1String("[[")).remove(QLatin1String("]]")).simplified().left(200).trimmed() : QString();
 }
 
 QString withTitle(const QString &notes, const QString &name)

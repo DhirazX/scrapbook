@@ -117,9 +117,12 @@ Item {
             }
         }
 
+        // Made once the page is on screen, to keep startup fast.
+        property bool drawn: false
+        Connections { target: area.library && !page.drawn ? area.Window.window : null; function onFrameSwapped() { page.drawn = true } }
         Loader {
             id: pageLinks
-            active: area.library !== null
+            active: area.library !== null && page.drawn
             x: editor.x
             width: editor.width
             height: editor.height

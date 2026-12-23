@@ -9,7 +9,6 @@ namespace scrapbook {
 QList<LinkSpan> linksInLine(const QString &line)
 {
     static const QRegularExpression code(QStringLiteral(R"((`+)(.+?)\1)")); // as in the highlighter
-    static const QRegularExpression link(QStringLiteral(R"(\[\[([^\[\]\n]+)\]\])"));
     QList<LinkSpan> found;
     if (!line.contains(QLatin1String("[[")))
         return found;
@@ -20,10 +19,20 @@ QList<LinkSpan> linksInLine(const QString &line)
             text.replace(m.capturedStart(), m.capturedLength(), QString(m.capturedLength(), u'\u00b7'));
         }
     }
-    for (auto it = link.globalMatch(text); it.hasNext();) {
-        const auto m = it.next();
-        if (const QString name = m.captured(1).simplified(); !name.isEmpty())
-            found.append({m.capturedStart(1), m.capturedLength(1), name});
+    // By hand rather than by pattern: the list of pages does this for each of them at startup.
+    qsizetype at = 0;
+    while ((at = text.indexOf(QLatin1String("[["), at)) >= 0) {
+        const qsizetype start = at + 2;
+        qsizetype end = start;
+        while (end < text.size() && text[end] != u'[' && text[end] != u']')
+            ++end;
+        if (end == start || !QStringView(text).sliced(end).startsWith(QLatin1String("]]"))) {
+            at += end == start ? 1 : end - at;
+            continue;
+        }
+        if (const QString name = text.sliced(start, end - start).simplified(); !name.isEmpty())
+            found.append({start, end - start, name});
+        at = end + 2;
     }
     return found;
 }

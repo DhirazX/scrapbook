@@ -202,9 +202,10 @@ QString beginningOf(const QString &name, QString notes)
 {
     if (titleOf(notes) == name && !name.isEmpty()) // shown already
         notes.remove(0, notes.contains(u'\n') ? notes.indexOf(u'\n') : notes.size());
-    static const QRegularExpression signs(QStringLiteral("^(\\s|#+\\s|>|[-*+]\\s|\\d+[.)]\\s|\\[[ xX]\\]\\s)+|\\[\\[|\\]\\]|\\*\\*|__|~~|`"));
+    static const QRegularExpression signs(QStringLiteral("^(\\s|#+\\s|>|[-*+]\\s|\\d+[.)]\\s|\\[[ xX]\\]\\s)+|\\*\\*|__|~~|`"));
     for (const QStringView line : QStringView(notes).split(u'\n')) {
-        const QString plain = line.left(400).toString().remove(signs).simplified();
+        const QString plain = line.left(400).toString().remove(signs)
+                                  .remove(QLatin1String("[[")).remove(QLatin1String("]]")).simplified();
         if (std::ranges::any_of(plain, [](QChar c) { return c.isLetterOrNumber(); }))
             return plain.left(120);
     }

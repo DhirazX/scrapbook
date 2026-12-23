@@ -129,7 +129,7 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
     if (!m_list.isEmpty())
         emit dataChanged(index(0), index(rowCount() - 1), {CurrentRole});
     emit listChanged(); // what is older and newer than this
-    findLinkedFrom();
+    updateLinkedFrom();
 }
 
 void BoardLibrary::showNew()

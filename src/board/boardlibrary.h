@@ -85,7 +85,7 @@ public:
     bool setFolder(const DataFolder &folder);
 
     // Links to other pages; in librarylinks.cpp. None of the ones that only look write anything.
-    QVariantList linkedFrom() const { return m_linkedFrom; }
+    QVariantList linkedFrom() const;
     QString linkProblem() const { return m_linkProblem; }
     Q_INVOKABLE void forgetLinkProblem() { setLinkProblem({}); }
     // What a link being typed could lead to, as {id, name, when}, last used first. Ends with
@@ -144,7 +144,8 @@ private:
     QString textFor(const QString &id) const;   // how to write a new link to a page
     QString makePage(const QString &name);      // its id, or "" and a linkProblem
     void listHasChanged(const QList<BoardStore::Info> &before);
-    void findLinkedFrom();
+    QVariantList findLinkedFrom() const;
+    void updateLinkedFrom();
     void setLinkProblem(const QString &problem);
 
     BoardDocument m_document;
@@ -165,7 +166,7 @@ private:
     RefreshedLinks m_shown;   // how its links were renamed since they were read
     QStringList m_visited;    // pages opened, latest first
     mutable std::optional<PageNames> m_names; // of m_list, made when first needed
-    QVariantList m_linkedFrom;
+    mutable std::optional<QVariantList> m_linkedFrom; // from when it is first asked for, after startup
     QString m_linkProblem;
 
     bool m_holdList = false;
