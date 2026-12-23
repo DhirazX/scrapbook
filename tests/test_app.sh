@@ -124,6 +124,27 @@ wait
     sleep 5; kill -9 $pid; wait $pid 2> /dev/null
     expect notes_survive_a_kill "$(notes killnotes)" "hi" ) &
 wait
+(   # Choosing another font writes the settings and nothing else.
+    mkdir -p "$work/font/journal/$day" "$work/font/boards"
+    printf '# hello\nthere' > "$work/font/journal/$day/entry.md"
+    printf '{"version":2,"name":"b","notes":"# b\\nnotes","elements":[]}' > "$work/font/boards/b.json"
+    find "$work/font" -type f -exec touch -d 2020-01-01 {} +
+    before=$(find "$work/font" -type f -printf '%P %T@ ' -exec cksum {} \; | sort)
+    open=$(printf 'F12,%.0s' $(seq 8))
+    for start in --journal ""; do
+        again font "Ctrl+Comma,${open}click:250:355,F12,F12,click:318:355,${open}Escape,$open" $start
+        expect font_chosen "$(grep writingFont "$work/font/settings.ini")" "writingFont=NerdFont"
+        expect font_is_not_an_edit "$(find "$work/font/journal" "$work/font/boards" "$work/font/.backups" -type f -printf '%P\n' 2>/dev/null | wc -l) $(
+            find "$work/font" -type f ! -newermt 2020-01-02 | wc -l)" "2 2"
+        sed -i 's/^writingFont=.*/writingFont=Wingdings/' "$work/font/settings.ini" # unknown: handwriting
+    done
+    rm "$work/font/settings.ini" "$work"/font/log "$work"/font/shot.png
+    expect font_changes_no_file "$(find "$work/font" -type f -printf '%P %T@ ' -exec cksum {} \; | sort)" "$before" ) &
+(   # The caret stays, and undo takes back words, not the font.
+    mkdir -p "$work/fontundo/journal/$day"; printf 'hello' > "$work/fontundo/journal/$day/entry.md"
+    open=$(printf 'F12,%.0s' $(seq 8))
+    again fontundo "Left,Left,x,Ctrl+Comma,${open}click:250:355,F12,F12,Escape,${open}y,Ctrl+Z,Ctrl+Z,z" --journal
+    expect font_keeps_caret_and_undo "$(grep writingFont "$work/fontundo/settings.ini") $(cat "$work/fontundo/journal/$day/entry.md")" "writingFont=Serif helzlo" ) &
 (   # The bar and the header do not draw on the board under them.
     again bar "click:870:745,drag:400:30:900:30" --board
     expect bar_does_not_draw "$(boards bar)" "0" ) &

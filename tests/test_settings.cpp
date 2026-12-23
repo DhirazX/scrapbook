@@ -109,6 +109,7 @@ private slots:
     {
         QCOMPARE(m_settings->colorMode(), Settings::Light);
         QCOMPARE(m_settings->paperStyle(), Settings::Ruled);
+        QCOMPARE(m_settings->writingFont(), Settings::Handwriting);
         QCOMPARE(m_settings->textSize(), Settings::Medium);
         QCOMPARE(m_settings->accent(), Settings::Rust);
         QCOMPARE(m_settings->journal(), (DataFolder{root() + "/journal", root() + "/.backups/journal", false}));
@@ -132,31 +133,39 @@ private slots:
         m_settings->setColorMode(Settings::Dark);
         m_settings->setPaperStyle(Settings::Grid);
         m_settings->setPaperStyle(Settings::Grid);
+        QSignalSpy fontSpy(m_settings.get(), &Settings::writingFontChanged);
+        m_settings->setWritingFont(Settings::Serif);
+        m_settings->setWritingFont(Settings::Serif);
+        QCOMPARE(fontSpy.count(), 1);
         m_settings->setTextSize(Settings::Large);
         m_settings->setAccent(Settings::Plum);
         QCOMPARE(spy.count(), 1);
         open();
         QCOMPARE(m_settings->colorMode(), Settings::Dark);
         QCOMPARE(m_settings->paperStyle(), Settings::Grid);
+        QCOMPARE(m_settings->writingFont(), Settings::Serif);
         QCOMPARE(m_settings->textSize(), Settings::Large);
         QCOMPARE(m_settings->accent(), Settings::Plum);
+        m_settings->setWritingFont(Settings::WritingFont(42));
+        QCOMPARE(m_settings->writingFont(), Settings::Serif);
         m_settings->setAccent(Settings::Accent(42));
         QCOMPARE(m_settings->accent(), Settings::Plum);
     }
 
     void unknownValuesFallBack()
     {
-        put(file(), "[General]\ncolorMode=Neon\npaperStyle=99\ntextSize=Large\njournalFolder=not/absolute\n");
+        put(file(), "[General]\ncolorMode=Neon\npaperStyle=99\nwritingFont=Comic Sans\ntextSize=Large\njournalFolder=not/absolute\n");
         open();
         QCOMPARE(m_settings->colorMode(), Settings::Light);
         QCOMPARE(m_settings->paperStyle(), Settings::Ruled);
+        QCOMPARE(m_settings->writingFont(), Settings::Handwriting);
         QCOMPARE(m_settings->textSize(), Settings::Large);
         QVERIFY(m_settings->journalFolderIsDefault());
     }
 
     void damagedFileKeepsWhatIsReadable()
     {
-        const QByteArray garbage = "[General]\njournalFolder=/some/where\n\x01\x02 nonsense \xff\naccent=Moss\n";
+        const QByteArray garbage = "[General]\njournalFolder=/some/where\n\x01\x02 nonsense \xff\naccent=Moss\nwritingFont=NerdFont\n";
         put(file(), garbage);
         open();
         QCOMPARE(m_settings->journalFolder(), QStringLiteral("/some/where"));
@@ -164,6 +173,7 @@ private slots:
         open();
         QCOMPARE(m_settings->journalFolder(), QStringLiteral("/some/where"));
         QCOMPARE(m_settings->accent(), Settings::Moss);
+        QCOMPARE(m_settings->writingFont(), Settings::NerdFont);
         QCOMPARE(m_settings->paperStyle(), Settings::Dotted);
         const QStringList kept = QDir(at("config")).entryList({"*.damaged-*"}, QDir::Files);
         QCOMPARE(kept.size(), 1);

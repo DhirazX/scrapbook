@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
     if (consumed)
         qunsetenv("XDG_ACTIVATION_TOKEN");
 
-    if (const QString family = scrapbook::loadHandwritingFont(); !family.isEmpty())
+    if (const QString family = scrapbook::fontFamily(scrapbook::Settings::Handwriting); !family.isEmpty())
         QGuiApplication::setFont(QFont(family, 14));
 
     QQmlApplicationEngine engine;

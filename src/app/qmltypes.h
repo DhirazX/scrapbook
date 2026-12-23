@@ -1,5 +1,6 @@
 #pragma once
 #include "board/boarddocument.h"
+#include "common/fonts.h"
 #include "common/settings.h"
 
 #include <QCoreApplication>
@@ -25,6 +26,16 @@ public:
         QJSEngine::setObjectOwnership(sharedSettings(), QJSEngine::CppOwnership);
         return sharedSettings();
     }
+};
+
+class Fonts : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+public:
+    // Loads the font if need be, so ask only for one that is about to be shown.
+    Q_INVOKABLE QString family(scrapbook::Settings::WritingFont font) const { return fontFamily(font); }
 };
 
 struct BoardDocumentForQml {

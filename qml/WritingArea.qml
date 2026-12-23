@@ -29,7 +29,7 @@ Item {
     onMarkerColorChanged: recolour()
     onAccentColorChanged: recolour()
     Binding { target: area.markdown; property: "lineHeight"; value: Theme.lineHeight; when: area.markdown !== null }
-    Binding { target: area.markdown; property: "textSize"; value: Theme.textSize; when: area.markdown !== null }
+    Binding { target: area.markdown; property: "textSize"; value: Theme.writingSize; when: area.markdown !== null }
     Component.onCompleted: recolour()
 
     Paper {
@@ -68,7 +68,7 @@ Item {
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
             color: Theme.ink
-            font { family: Theme.family; pixelSize: Theme.textSize }
+            font { family: Theme.writingFamily; pixelSize: Theme.writingSize }
             selectByMouse: true
             persistentSelection: true
             selectionColor: Theme.selection
@@ -104,15 +104,12 @@ Item {
             InkText {
                 // Length first: reading a long text on every key would be slow.
                 visible: area.titled ? editor.length > 0 && editor.length < 260 && /^[^\n]*\n$/.test(editor.text) : editor.length === 0
-                y: {
-                    if (!area.titled || !visible)
-                        return Theme.lineHeight - height
-                    const caret = editor.positionToRectangle(editor.length)
-                    return caret.y + caret.height - height
-                }
+                // On the last line; Qt puts text four fifths down a line of fixed height.
+                // An empty text reports the height of the font instead of its line.
+                y: (editor.length === 0 ? Theme.lineHeight : editor.contentHeight) - Theme.lineHeight / 5 - baselineOffset
                 text: area.placeholder
                 color: Theme.faint
-                font.pixelSize: Theme.textSize
+                font { family: Theme.writingFamily; pixelSize: Theme.writingSize }
             }
         }
     }

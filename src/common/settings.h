@@ -21,6 +21,7 @@ class Settings : public QObject
     Q_OBJECT
     Q_PROPERTY(ColorMode colorMode READ colorMode WRITE setColorMode NOTIFY colorModeChanged)
     Q_PROPERTY(PaperStyle paperStyle READ paperStyle WRITE setPaperStyle NOTIFY paperStyleChanged)
+    Q_PROPERTY(WritingFont writingFont READ writingFont WRITE setWritingFont NOTIFY writingFontChanged)
     Q_PROPERTY(TextSize textSize READ textSize WRITE setTextSize NOTIFY textSizeChanged)
     Q_PROPERTY(Accent accent READ accent WRITE setAccent NOTIFY accentChanged)
     Q_PROPERTY(QString journalFolder READ journalFolder NOTIFY journalFolderChanged)
@@ -39,6 +40,8 @@ public:
     Q_ENUM(ColorMode)
     enum PaperStyle { Ruled, Dotted, Grid, Plain };
     Q_ENUM(PaperStyle)
+    enum WritingFont { Handwriting, Serif, NerdFont }; // entries and notes only
+    Q_ENUM(WritingFont)
     enum TextSize { Small, Medium, Large }; // default Medium
     Q_ENUM(TextSize)
     enum Accent { Rust, Moss, Ocean, Plum };
@@ -54,6 +57,8 @@ public:
     void setColorMode(ColorMode mode);
     PaperStyle paperStyle() const { return m_paperStyle; }
     void setPaperStyle(PaperStyle style);
+    WritingFont writingFont() const { return m_writingFont; }
+    void setWritingFont(WritingFont font);
     TextSize textSize() const { return m_textSize; }
     void setTextSize(TextSize size);
     Accent accent() const { return m_accent; }
@@ -89,6 +94,7 @@ public:
 signals:
     void colorModeChanged();
     void paperStyleChanged();
+    void writingFontChanged();
     void textSizeChanged();
     void accentChanged();
     void startOnChanged();
@@ -103,6 +109,7 @@ private:
     QString m_root;
     ColorMode m_colorMode = Light;
     PaperStyle m_paperStyle = Ruled;
+    WritingFont m_writingFont = Handwriting;
     TextSize m_textSize = Medium;
     Accent m_accent = Rust;
     StartOn m_startOn = LastUsed;

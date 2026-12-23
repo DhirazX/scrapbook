@@ -49,7 +49,7 @@ How we get there:
 - Launch straight into the last page. Load only that page and today's entry.
 - Create the calendar, lists and popups the first time they are opened, not at startup.
 - Compile QML ahead of time; use the lightweight Basic controls style with our own styling.
-- Bundle the font in the binary.
+- Bundle the fonts in the binary, and load only the one in use; the others wait until the settings show them.
 - Print startup timing when `SCRAPBOOK_TIMING=1` is set, and check it at the end of every phase.
 
 ## 3. Journal
@@ -71,13 +71,15 @@ How we get there:
 
 **Font:** Excalifont (open licence; include its licence file). It has no real bold or italic, so bold will be synthesised or shown by colour or weight; decide by eye in Phase 0. The font is a setting, not hard-coded.
 
+**Other fonts for the writing:** entries and notes can also be in Liberation Serif (the shapes and widths of Times New Roman) or FantasqueSansM Nerd Font, both bundled under the Open Font License. The interface and the text on drawings stay in Excalifont: boards store how large their text came out, so another font would shift them. Lines keep their height whatever the font. The Nerd Font is set slightly smaller, because its letters are larger. All four of its faces are included (10 MB): Qt does not imitate a missing bold italic. Changing the font is not an edit.
+
 **No writing ahead.** The journal stops at today: there is no way forward from today, and future days cannot be opened. An entry that already exists on a future date (a wrong clock, say) can still be read and edited, so nothing gets stranded.
 
 **Calendar:** a full page, one month at a time, with a dot on every day that has an entry. Pointing at a day previews it; clicking opens it.
 
 **Look: minimal.** One slim header, always there: a small hand-drawn logo and "scrapbook" on the left, the open page or day in the middle with arrows to its neighbours, and pages, journal and search on the right. The calendar icon only appears in the journal. The rest of the interface fades while typing. No badges or decorations. Everything adjustable lives behind one hand-drawn gear in the bottom left:
 
-- Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three text sizes; a few accent colours.
+- Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three fonts for the writing; three text sizes; a few accent colours.
 - Folders: where the journal is kept, and where pages are kept, chosen separately.
 
 **Changing a folder never deletes anything.** If the new folder has no entries, existing ones are copied there, compared, and only then does the app switch; the old folder is left as it was. If the new folder already has entries, the app just uses them and merges nothing. If a chosen folder is missing later (an unplugged drive, say), the app says so instead of starting an empty journal there.
