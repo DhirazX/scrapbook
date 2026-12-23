@@ -10,7 +10,7 @@ check() { # name, starting text, keys, expected text
     data=$work/$1
     mkdir -p "$data/journal/$day"
     printf '%s' "$2" > "$data/journal/$day/entry.md"
-    SCRAPBOOK_DATA=$data SCRAPBOOK_SHOT=$data/shot.png SCRAPBOOK_KEYS=$3 "$app" 2> "$data/log" \
+    SCRAPBOOK_DATA=$data SCRAPBOOK_SHOT=$data/shot.png SCRAPBOOK_KEYS=$3 "$app" --journal 2> "$data/log" \
         || { echo "FAIL $1: the app exited with an error"; cat "$data/log"; return 1; }
     if grep -E 'qml|QML|TypeError|ReferenceError|runtime error' "$data/log"; then
         echo "FAIL $1: warnings above"; return 1
@@ -22,8 +22,8 @@ check() { # name, starting text, keys, expected text
 
 run() { check "$@" || touch "$work/failed"; }
 run typing          "hello" "x,y"                              "helloxy" &
-run boards_ignored  "hello" "Ctrl+2,x,Ctrl+A,Backspace"        "hello" &
-run back_to_journal "hello" "Ctrl+2,x,Ctrl+1,y"                "helloy" &
+run pages_ignored   "hello" "Ctrl+1,x,Ctrl+A,Backspace"        "hello" &
+run back_to_journal "hello" "Ctrl+1,x,Ctrl+2,y"                "helloy" &
 wait
 run settings        "hello" "Ctrl+Comma,x,Backspace,Escape,y"  "helloy" &
 run search_return   "hello" "Ctrl+F,h,e,l,Return,F12,F12,F12,F12,F12,F12,F12,F12,z" "zlo" &
@@ -42,6 +42,7 @@ again() {
         echo "FAIL $data: warnings above"; touch "$work/failed"
     fi
 }
+notes() { cat "$work/$1"/boards/*.json 2>/dev/null | sed -n 's/^  "notes": "\(.*\)",$/\1/p'; }
 boards() { find "$work/$1/boards" -name '*.json' 2>/dev/null | wc -l; }
 elements() { cat "$work/$1"/boards/*.json 2>/dev/null | grep -o '"seed"\|"type": *"[a-z]*"' | grep -c type; }
 expect() { # name, got, wanted
@@ -49,36 +50,62 @@ expect() { # name, got, wanted
 }
 
 (   # A quick board: draw, close, and it is there again next time, without being asked for.
-    again quick "drag:300:300:500:420,F12,r,drag:560:300:700:420" --board
+    again quick "drag:600:300:800:420,F12,r,drag:860:300:1000:420" --board
     expect quick_board_saved "$(boards quick) $(elements quick)" "1 2"
-    again quick "p,drag:300:500:500:560"
+    again quick "drag:600:500:800:560"
     expect reopens_last_board "$(boards quick) $(elements quick)" "1 3"
-    again quick "p,drag:300:500:500:560" --board
+    again quick "drag:600:500:800:560" --board
     expect quick_means_blank "$(boards quick)" "2" ) &
 (   # Looking at a blank board leaves nothing behind.
     again blank "F12,F12" --board
     expect blank_not_saved "$(boards blank)" "0" ) &
 (   # Opening settings while typing must not send keys to the board.
-    again popup "t,click:300:300,h,i,Ctrl+Comma,F12,F12,Backspace,F12" --board
+    again popup "click:707:760,click:700:300,h,i,Ctrl+Comma,F12,F12,Backspace,F12" --board
     expect popup_keeps_text "$(grep -c '"text":"hi"' "$work"/popup/boards/*.json)" "1" ) &
 (   # Killed in the middle of typing on a board.
     mkdir -p "$work/kill"
     SCRAPBOOK_DATA=$work/kill SCRAPBOOK_SHOT=$work/kill/x.png \
-        SCRAPBOOK_KEYS="t,click:300:300,h,i,$(printf 'F12,%.0s' $(seq 120))" "$app" --board 2> /dev/null & pid=$!
+        SCRAPBOOK_KEYS="click:707:760,click:700:300,h,i,$(printf 'F12,%.0s' $(seq 120))" "$app" --board 2> /dev/null & pid=$!
     sleep 5; kill -9 $pid; wait $pid 2> /dev/null
     expect typing_survives_a_kill "$(cat "$work"/kill/boards/*.json | grep -c '"text":"hi"')" "1" ) &
 wait
 (   # A second launch reaches the window that is already open.
-    again second "$(printf 'F12,%.0s' $(seq 80))drag:300:300:500:420" &
+    again second "$(printf 'F12,%.0s' $(seq 80))drag:600:300:800:420" &
     sleep 3
     SCRAPBOOK_DATA=$work/second "$app" --board 2> /dev/null
     wait
     expect second_launch_opens_board "$(boards second) $(elements second)" "1 1" ) &
+(   # And closes a popup that is in the way: x is written, then Ctrl+2 works again.
+    again popped "a,Ctrl+F,$(printf 'F12,%.0s' $(seq 80))x,F12,Ctrl+2,F12,y" &
+    sleep 3
+    SCRAPBOOK_DATA=$work/popped "$app" --new 2> /dev/null
+    wait
+    expect second_launch_closes_popup "$(notes popped | sort | tr '\n' ' ')$(cat "$work/popped/journal/$day/entry.md")" "a x y" ) &
 (   # Undo reaches the file too.
-    again undo "drag:300:300:500:420,F12,drag:300:400:500:520,F12,Ctrl+Z" --board
+    again undo "drag:600:300:800:420,F12,drag:600:400:800:520,F12,Ctrl+Z" --board
     expect undo_saved "$(boards undo) $(elements undo)" "1 1" ) &
+(   # Words on the left and a drawing on the right are one page, there again next time.
+    again both "a,b,drag:600:300:800:420,F12,click:200:300,c" --board
+    expect notes_beside_drawing "$(boards both) $(elements both) $(notes both)" "1 1 abc"
+    again both "F12,d"
+    expect notes_continue "$(boards both) $(notes both)" "1 abcd" ) &
+wait
+(   # Searching from a page stays there, and the keys go back to the notes after.
+    again stay "a,Ctrl+F,F12,F12,z,z,F12,F12,F12,Escape,F12,b" --board
+    expect search_stays "$(notes stay) $(ls "$work/stay/journal" 2>/dev/null | wc -l)" "ab 0" ) &
+(   # Picking something from the journal goes there.
+    mkdir -p "$work/pick/journal/$day"; printf 'hello' > "$work/pick/journal/$day/entry.md"
+    again pick "a,Ctrl+F,F12,F12,h,e,l,Return,F12,F12,F12,F12,F12,F12,z" --board
+    expect search_opens_day "$(notes pick) $(cat "$work/pick/journal/$day/entry.md")" "a zlo" ) &
+(   # Killed while writing notes.
+    mkdir -p "$work/killnotes"
+    SCRAPBOOK_DATA=$work/killnotes SCRAPBOOK_SHOT=$work/killnotes/x.png \
+        SCRAPBOOK_KEYS="h,i,$(printf 'F12,%.0s' $(seq 120))" "$app" --board 2> /dev/null & pid=$!
+    sleep 5; kill -9 $pid; wait $pid 2> /dev/null
+    expect notes_survive_a_kill "$(notes killnotes)" "hi" ) &
+wait
 (   # The bar and the header do not draw on the board under them.
-    again bar "click:550:720,drag:400:30:600:30" --board
+    again bar "click:870:745,drag:400:30:900:30" --board
     expect bar_does_not_draw "$(boards bar)" "0" ) &
 wait
 # Three boards for the list; trashed ones must not end up in the real trash.
@@ -92,11 +119,11 @@ three() {
 export XDG_DATA_HOME=$work/trash
 (   # A double click on the bin takes one board, not the next one too.
     three bin
-    again bin "Ctrl+2,F12,click:550:30,F12,F12,click:694:122,click:694:122,F12"
+    again bin "F12,F12,click:602:28,F12,F12,click:777:159,click:777:159,F12"
     expect double_click_trashes_one "$(boards bin)" "2" ) &
 (   # Escape leaves the name as it was, then closes the list, then keys draw again.
     three name
-    again name "Ctrl+2,F12,click:550:30,F12,F12,click:660:122,F12,x,Escape,F12,Escape,F12,r,drag:300:300:500:420"
+    again name "F12,F12,click:602:28,F12,F12,click:743:159,F12,x,Escape,F12,Escape,F12,drag:600:300:800:420"
     expect rename_cancelled "$(cat "$work"/name/boards/*.json | grep -c '"x"$\|"name": *"x"') $(elements name)" "0 4" ) &
 wait
 [ ! -e "$work/failed" ]

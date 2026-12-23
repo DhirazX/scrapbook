@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// The list of boards, under the board's name in the header.
+// The list of pages, under the page's name in the header.
 Popup {
     id: panel
     required property BoardLibrary library
@@ -24,7 +24,7 @@ Popup {
     x: parent ? (parent.width - width) / 2 : 0
     y: parent ? parent.height + 8 : 0
     margins: 12
-    width: 360
+    width: 420
     padding: 12
     focus: true
     onAboutToShow: { problem = ""; renaming = ""; library.refresh() }
@@ -34,7 +34,7 @@ Popup {
         spacing: 4
 
         TextButton {
-            text: qsTr("+ new board")
+            text: qsTr("+ new page")
             highlighted: true
             tip: qsTr("Ctrl+N")
             onClicked: panel.newWanted()
@@ -43,10 +43,20 @@ Popup {
         ListView {
             id: list
             width: parent.width
-            height: Math.min(contentHeight, 380)
+            height: Math.min(contentHeight, 440)
             clip: true
             model: panel.library
             boundsBehavior: Flickable.StopAtBounds
+            section.property: "group"
+            section.delegate: InkText {
+                required property string section
+                text: section
+                leftPadding: 10
+                topPadding: 8
+                bottomPadding: 2
+                color: Theme.faint
+                font.pixelSize: 15
+            }
             ScrollBar.vertical: ScrollBar {}
 
             delegate: Item {
@@ -54,11 +64,12 @@ Popup {
                 required property string boardId
                 required property string name
                 required property string when
+                required property string beginning
                 required property bool readable
                 required property bool current
                 readonly property bool editing: panel.renaming === boardId
                 width: ListView.view.width
-                height: 42
+                height: beginning !== "" ? 54 : 42
 
                 HoverHandler { id: over }
                 Rectangle {
@@ -73,12 +84,25 @@ Popup {
                     leftPadding: 10
                     Accessible.name: row.name
                     onClicked: panel.picked(row.boardId)
-                    contentItem: InkText {
-                        text: row.name
-                        elide: Text.ElideRight
-                        verticalAlignment: Text.AlignVCenter
-                        font.pixelSize: 18
-                        color: !row.readable ? Theme.faint : row.current ? Theme.accent : Theme.ink
+                    contentItem: Column {
+                        topPadding: Math.max(0, (openButton.height - title.height - (hint.visible ? hint.height : 0)) / 2 - openButton.topPadding)
+                        InkText {
+                            id: title
+                            width: parent.width
+                            text: row.name
+                            elide: Text.ElideRight
+                            font.pixelSize: 18
+                            color: !row.readable ? Theme.faint : row.current ? Theme.accent : Theme.ink
+                        }
+                        InkText {
+                            id: hint
+                            width: parent.width
+                            visible: row.beginning !== ""
+                            text: row.beginning
+                            elide: Text.ElideRight
+                            font.pixelSize: 15
+                            color: Theme.faint
+                        }
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
@@ -125,7 +149,7 @@ Popup {
         InkText {
             width: parent.width
             visible: text !== ""
-            text: panel.problem !== "" ? panel.problem : list.count === 0 ? qsTr("Boards you draw on show up here.") : ""
+            text: panel.problem !== "" ? panel.problem : list.count === 0 ? qsTr("Pages you write or draw on show up here.") : ""
             wrapMode: Text.Wrap
             leftPadding: 6
             font.pixelSize: 16

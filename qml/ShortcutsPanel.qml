@@ -56,23 +56,22 @@ Popup {
                 width: groups.columnWidth
                 title: qsTr("anywhere")
                 rows: [
-                    ["Ctrl+1", qsTr("journal")],
-                    ["Ctrl+2", qsTr("whiteboard")],
-                    ["Ctrl+3", qsTr("calendar")],
-                    ["Ctrl+N", qsTr("new blank board")],
+                    ["Ctrl+F", qsTr("search everything")],
+                    ["Ctrl+N", qsTr("new page")],
+                    ["Alt+Left", qsTr("the one before")],
+                    ["Alt+Right", qsTr("the one after")],
+                    ["Ctrl+1", qsTr("pages")],
+                    ["Ctrl+2", qsTr("journal")],
                     ["Ctrl+,", qsTr("settings")],
                     ["F1", qsTr("this card")]
                 ]
             }
             KeyList {
                 width: groups.columnWidth
-                title: qsTr("journal")
+                title: qsTr("writing")
                 rows: [
-                    ["Alt+Left", qsTr("previous day")],
-                    ["Alt+Right", qsTr("next day")],
-                    ["Ctrl+T", qsTr("today")],
-                    ["Ctrl+D", qsTr("calendar")],
-                    ["Ctrl+F", qsTr("search")],
+                    ["Ctrl+T", qsTr("today's journal")],
+                    ["Ctrl+D", qsTr("journal calendar")],
                     ["Tab", qsTr("indent a list")],
                     ["# ", qsTr("heading")],
                     ["- ", qsTr("list")],
@@ -82,7 +81,7 @@ Popup {
             }
             KeyList {
                 width: groups.columnWidth
-                title: qsTr("whiteboard")
+                title: qsTr("drawing")
                 rows: [
                     ["V, P", qsTr("select, pen")],
                     ["R, A", qsTr("rectangle, arrow")],

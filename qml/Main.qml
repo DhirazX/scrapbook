@@ -3,8 +3,8 @@ import QtQuick.Controls.Basic
 
 ApplicationWindow {
     id: window
-    width: 1100
-    height: 760
+    width: 1240
+    height: 800
     minimumWidth: 700
     minimumHeight: 420
     visible: true
@@ -12,28 +12,33 @@ ApplicationWindow {
     color: Theme.paper
 
     required property bool devBuild
-    required property string launchCommand // "board", "journal" or ""
+    required property string launchCommand // "board" (a new page), "journal" or ""
 
-    enum Section { Journal, Board, Calendar }
-    property int section: Main.Journal
+    enum Section { Pages, Journal, Calendar }
+    property int section: Main.Pages
     property bool closeAnyway: false
-    readonly property BoardView board: boardLoader.item as BoardView
+    readonly property PageView page: pageLoader.item as PageView
 
     // The gear fades away while writing, until the mouse moves.
     property bool writing: false
 
     function go(to: int) {
-        if (to === Main.Board)
-            boardLoader.active = true
+        if (to === Main.Pages)
+            pageLoader.active = true
         section = to
-        if (to !== Main.Calendar)
-            Settings.lastSection = to === Main.Board ? "board" : "journal"
     }
     // Asked for on the command line, by this launch or a later one.
     function run(command: string) {
+        // Or a popup would stay on top, with the keys going to the page behind it.
+        for (const panel of [search, settings, shortcuts, unsaved]) {
+            if (panel.item)
+                panel.item.close()
+        }
+        if (page)
+            page.closePopups()
         if (command === "board") {
-            go(Main.Board)
-            board.newBoard()
+            go(Main.Pages)
+            page.newPage()
         } else if (command === "journal") {
             go(Main.Journal)
             journal.controller.openToday()
@@ -42,30 +47,33 @@ ApplicationWindow {
     function flushAll(): bool {
         // Both always run; a problem in one must not leave the other unsaved.
         const journalSaved = journal.flush()
-        const boardSaved = !board || board.flush()
+        const pageSaved = !page || page.flush()
         if (!journalSaved)
             go(Main.Journal)
-        else if (!boardSaved)
-            go(Main.Board)
-        return journalSaved && boardSaved
+        else if (!pageSaved)
+            go(Main.Pages)
+        return journalSaved && pageSaved
     }
 
     Component.onCompleted: {
         if (launchCommand !== "")
             run(launchCommand)
-        else if (Settings.startOn === Settings.StartBoard
-                 || (Settings.startOn === Settings.LastUsed && Settings.lastSection === "board"))
-            go(Main.Board)
+        else if (Settings.startOn === Settings.StartJournal)
+            go(Main.Journal)
+        else if (Settings.startOn === Settings.StartBoard)
+            run("board")
+        else
+            go(Main.Pages)
     }
     onActiveChanged: {
         if (active) {
             journal.refresh()
-            if (board)
-                board.refresh()
+            if (page)
+                page.refresh()
         } else {
             journal.flush()
-            if (board)
-                board.save()
+            if (page)
+                page.save()
         }
     }
     onClosing: close => {
@@ -86,12 +94,14 @@ ApplicationWindow {
         }
     }
 
-    Shortcut { sequence: "Ctrl+1"; onActivated: window.go(Main.Journal) }
-    Shortcut { sequence: "Ctrl+2"; onActivated: window.go(Main.Board) }
+    Shortcut { sequence: "Ctrl+1"; onActivated: window.go(Main.Pages) }
+    Shortcut { sequence: "Ctrl+2"; onActivated: window.go(Main.Journal) }
     Shortcut { sequence: "Ctrl+3"; onActivated: window.go(Main.Calendar) }
     Shortcut { sequence: "Ctrl+D"; enabled: window.section === Main.Journal; onActivated: window.go(Main.Calendar) }
-    Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar; onActivated: window.go(Settings.lastSection === "board" ? Main.Board : Main.Journal) }
+    Shortcut { sequence: "Ctrl+T"; enabled: window.section !== Main.Journal; onActivated: window.run("journal") }
+    Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar; onActivated: window.go(Main.Journal) }
     Shortcut { sequences: [StandardKey.New]; onActivated: window.run("board") }
+    Shortcut { sequences: [StandardKey.Find, "Ctrl+K"]; onActivated: window.openSearch() }
     Shortcut { sequence: "Ctrl+,"; onActivated: settings.show() }
     Shortcut { sequences: ["F1", "Ctrl+/"]; onActivated: shortcuts.show() }
 
@@ -109,8 +119,8 @@ ApplicationWindow {
             id: brand
             anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
             focusPolicy: Qt.TabFocus
-            Accessible.name: qsTr("scrapbook, today's journal")
-            onClicked: window.run("journal")
+            Accessible.name: qsTr("scrapbook, pages")
+            onClicked: window.go(Main.Pages)
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             contentItem: Row {
                 spacing: 9
@@ -159,17 +169,46 @@ ApplicationWindow {
                 onClicked: { dayNav.day.step(1); journal.focusEditor() }
             }
         }
-        TextButton {
-            id: boardName
+        Row {
+            id: pageNav
             anchors.verticalCenter: parent.verticalCenter
             x: nav.place(width)
-            visible: window.section === Main.Board
-            width: Math.max(0, Math.min(implicitWidth, nav.to - nav.from))
-            text: window.board ? window.board.library.name : ""
-            font.pixelSize: 21
-            highlighted: true
-            tip: qsTr("All boards")
-            onClicked: window.board.showBoards(boardName)
+            visible: window.section === Main.Pages && window.page !== null
+            spacing: 2
+            readonly property BoardLibrary library: window.page ? window.page.library : null
+            IconButton {
+                id: older
+                anchors.verticalCenter: parent.verticalCenter
+                opacity: enabled ? 1 : 0
+                enabled: pageNav.library !== null && pageNav.library.hasOlder
+                icon.name: "left"; iconSize: 20
+                text: qsTr("Older page (Alt+Left)")
+                onClicked: window.page.step(-1)
+            }
+            TextButton {
+                id: pageName
+                anchors.verticalCenter: parent.verticalCenter
+                text: pageNav.library ? pageNav.library.name : ""
+                width: Math.max(0, Math.min(implicitWidth, nav.to - nav.from - 3 * (older.width + pageNav.spacing)))
+                font.pixelSize: 21
+                highlighted: true
+                tip: qsTr("All pages")
+                onClicked: window.page.showPages(pageName)
+            }
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                opacity: enabled ? 1 : 0
+                enabled: pageNav.library !== null && pageNav.library.hasNewer
+                icon.name: "right"; iconSize: 20
+                text: qsTr("Newer page (Alt+Right)")
+                onClicked: window.page.step(1)
+            }
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon.name: "plus"; iconSize: 20
+                text: qsTr("New page (Ctrl+N)")
+                onClicked: window.run("board")
+            }
         }
         InkText {
             anchors.verticalCenter: parent.verticalCenter
@@ -184,20 +223,21 @@ ApplicationWindow {
             id: sections
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             spacing: 4
-            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+1"); highlighted: window.section === Main.Journal; onClicked: window.go(Main.Journal) }
-            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("whiteboard"); tip: qsTr("Ctrl+2"); highlighted: window.section === Main.Board; onClicked: window.go(Main.Board) }
+            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("pages"); tip: qsTr("Ctrl+1"); highlighted: window.section === Main.Pages; onClicked: window.go(Main.Pages) }
+            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+2"); highlighted: window.section !== Main.Pages; onClicked: window.go(Main.Journal) }
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: window.section !== Main.Pages
                 icon.name: "calendar"; iconSize: 22
                 highlighted: window.section === Main.Calendar
-                text: qsTr("Calendar (Ctrl+3)")
+                text: qsTr("Calendar (Ctrl+D)")
                 onClicked: window.go(Main.Calendar)
             }
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
                 icon.name: "search"; iconSize: 22
-                text: qsTr("Search the journal (Ctrl+F)")
-                onClicked: { window.go(Main.Journal); journal.openSearch() }
+                text: qsTr("Search (Ctrl+F)")
+                onClicked: window.openSearch()
             }
         }
 
@@ -214,13 +254,14 @@ ApplicationWindow {
 
     // Both created the first time they are opened, then kept.
     Loader {
-        id: boardLoader
+        id: pageLoader
         anchors.fill: parent
         active: false
-        enabled: window.section === Main.Board
+        enabled: window.section === Main.Pages
         visible: enabled
-        sourceComponent: BoardView {
-            Component.onCompleted: openLast()
+        sourceComponent: PageView {
+            Component.onCompleted: { openLast(); focusNotes() }
+            onEdited: window.writing = true
         }
     }
     Loader {
@@ -245,18 +286,26 @@ ApplicationWindow {
         icon.name: "gear"
         iconSize: 28
         text: qsTr("Settings (Ctrl+,)")
-        opacity: window.writing && window.section === Main.Journal ? 0 : 1
+        opacity: window.writing && window.section !== Main.Calendar ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 250 } }
         onClicked: settings.show()
     }
 
     function focusPage() {
-        if (section === Main.Board)
-            board.focusCanvas()
+        if (section === Main.Pages)
+            page.refocus()
         else if (section === Main.Journal)
             journal.focusEditor()
         else
             calendarLoader.item.show()
+    }
+
+    function openSearch() {
+        // What is on screen should be found too. Problems with saving show on their own.
+        journal.flush()
+        if (page)
+            page.save()
+        search.show()
     }
 
     // Built the first time they are opened, to keep startup fast.
@@ -272,7 +321,7 @@ ApplicationWindow {
             folderExists: path => Settings.folderExists(path)
 
             function change(what, folder) {
-                if (!journal.flush() || (window.board && !window.board.flush())) {
+                if (!journal.flush() || (window.page && !window.page.flush())) {
                     folderMessageIsError = true
                     folderMessage = qsTr("Something could not be saved first, so nothing was changed.")
                     return
@@ -295,6 +344,17 @@ ApplicationWindow {
                     shortcuts.show()
                 }
             }
+        }
+    }
+
+    Panel {
+        id: search
+        sourceComponent: SearchPanel {
+            parent: window.contentItem
+            openPage: window.page ? window.page.library.boardId : ""
+            onClosed: window.focusPage()
+            onPagePicked: (id, position, length) => { window.go(Main.Pages); window.page.show(id, position, length) }
+            onDayPicked: (day, position, length) => { window.go(Main.Journal); journal.show(day, position, length) }
         }
     }
 

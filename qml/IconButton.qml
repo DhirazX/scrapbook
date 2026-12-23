@@ -15,7 +15,5 @@ AbstractButton {
         color: button.highlighted || button.hovered || button.visualFocus ? Theme.accent : Theme.faint
     }
     HoverHandler { cursorShape: Qt.PointingHandCursor }
-    ToolTip.visible: hovered && enabled && opacity > 0
-    ToolTip.text: text
-    ToolTip.delay: 600
+    Hint { text: button.text; wanted: button.enabled && button.opacity > 0 }
 }

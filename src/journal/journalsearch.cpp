@@ -52,8 +52,12 @@ bool isLineBreak(QChar c)
     return c == u'\n' || c == u'\r' || c == QChar::ParagraphSeparator || c == QChar::LineSeparator;
 }
 
-void fillSnippet(SearchHit &hit, const QString &text, qsizetype length)
+}
+
+Snippet snippetAround(const QString &text, qsizetype position, qsizetype length)
 {
+    Snippet hit;
+    hit.position = position;
     qsizetype start = hit.position;
     qsizetype end = hit.position + length;
     while (start > 0 && !isLineBreak(text[start - 1]))
@@ -107,8 +111,7 @@ void fillSnippet(SearchHit &hit, const QString &text, qsizetype length)
         hit.snippet += u'…';
     hit.matchStart = before.size() + match - from;
     hit.matchLength = length;
-}
-
+    return hit;
 }
 
 QList<SearchHit> searchJournal(const QString &entriesFolder, const QString &query, int limit,
@@ -132,11 +135,7 @@ QList<SearchHit> searchJournal(const QString &entriesFolder, const QString &quer
         });
         if (!all)
             continue;
-        SearchHit hit;
-        hit.date = day.date;
-        hit.position = position;
-        fillSnippet(hit, text, words.first().size());
-        hits.append(hit);
+        hits.append({snippetAround(text, position, words.first().size()), day.date});
         if (hits.size() >= limit)
             break;
     }

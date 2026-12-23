@@ -3,6 +3,8 @@
 #include "app/qmltypes.h"
 
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QInputMethod>
 #include <QLocale>
 #include <QtConcurrentRun>
 
@@ -40,6 +42,12 @@ BoardLibrary::BoardLibrary(DataFolder folder, QObject *parent)
     connect(&m_watcher, &QFutureWatcherBase::finished, this, &BoardLibrary::finishBackgroundSave);
     connect(&m_document, &BoardDocument::changed, this, &BoardLibrary::onEdited);
     connect(&m_document, &BoardDocument::draftChanged, this, &BoardLibrary::onEdited);
+    connect(&m_notes, &MarkdownEditor::edited, this, &BoardLibrary::onEdited);
+    connect(&m_notes, &MarkdownEditor::itemChanged, this, [this] {
+        // An editor may hold line breaks and the like differently. That is not an edit.
+        if (m_state == Saved && !m_saving)
+            m_board.notes = m_notes.text();
+    });
     m_list = m_store.list();
     showNew();
 }
@@ -49,11 +57,12 @@ BoardLibrary::~BoardLibrary()
     flush();
     // Nothing may call back into members that are being destroyed.
     disconnect(&m_document, nullptr, this, nullptr);
+    disconnect(&m_notes, nullptr, this, nullptr);
 }
 
 Board BoardLibrary::current() const
 {
-    return {m_board.id, m_board.name, m_document.elementsWithDraft()};
+    return {m_board.id, m_board.name, m_document.elementsWithDraft(), m_notes.text()};
 }
 
 bool BoardLibrary::isDirty() const
@@ -61,7 +70,8 @@ bool BoardLibrary::isDirty() const
     if (isNew())
         return false; // a blank board is not worth a file, whatever its name
     // Unchanged elements share their data, so this is quick even for large boards.
-    return m_board.name != m_savedName || m_document.elementsWithDraft() != m_board.elements;
+    return m_board.name != m_savedName || m_notes.text() != m_board.notes
+        || m_document.elementsWithDraft() != m_board.elements;
 }
 
 void BoardLibrary::show(const BoardStore::Loaded &loaded)
@@ -70,6 +80,8 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
     m_atMost.stop();
     if (m_document.canUndo() || m_document.canRedo())
         m_histories.insert(m_board.id, m_document.history());
+    const bool sameBoard = m_board.id == loaded.board.id;
+    const int caret = m_notes.caret();
     m_board = loaded.board;
     m_savedName = m_board.name;
     m_fingerprint = loaded.fingerprint;
@@ -78,8 +90,12 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
     m_document.load(m_board.elements);
     if (const auto it = m_histories.constFind(m_board.id); it != m_histories.cend())
         m_document.restore(*it);
+    m_notes.load(m_board.notes, loaded.status == ReadResult::Error);
+    if (sameBoard)
+        m_notes.setCaret(caret); // only a newer version of what was open
     m_loading = false;
     m_board.elements = m_document.elements(); // as the document holds them
+    m_board.notes = m_notes.text();
     if (loaded.status == ReadResult::Error)
         setState(Unreadable, loaded.error);
     else
@@ -87,13 +103,14 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
     emit boardChanged();
     if (!m_list.isEmpty())
         emit dataChanged(index(0), index(rowCount() - 1), {CurrentRole});
+    emit listChanged(); // what is older and newer than this
 }
 
 void BoardLibrary::showNew()
 {
     BoardStore::Loaded blank;
     blank.status = ReadResult::Missing;
-    blank.board = {BoardStore::newId(), freshName(), {}};
+    blank.board = {BoardStore::newId(), freshName(), {}, {}};
     // Say at once that a chosen folder is gone, not only after something was drawn.
     if (blank.error = missingFolder(m_store.folder()); !blank.error.isEmpty())
         blank.status = ReadResult::Error;
@@ -160,6 +177,31 @@ bool BoardLibrary::openBoard(const QString &id)
     return true;
 }
 
+QString BoardLibrary::neighbour(int direction) const
+{
+    // Like leafing through a notebook: in the order pages were made, whatever was edited since.
+    const BoardStore::Info *open = info(m_board.id);
+    const QString here = open ? open->made() : m_board.id;
+    const BoardStore::Info *best = nullptr;
+    QString bestMade;
+    for (const BoardStore::Info &other : m_list) {
+        const QString made = other.made();
+        if (other.id == m_board.id || (direction < 0 ? made >= here : made <= here))
+            continue;
+        if (!best || (direction < 0 ? made > bestMade : made < bestMade)) {
+            best = &other;
+            bestMade = made;
+        }
+    }
+    return best ? best->id : QString();
+}
+
+bool BoardLibrary::step(int direction)
+{
+    const QString id = neighbour(direction);
+    return !id.isEmpty() && openBoard(id);
+}
+
 bool BoardLibrary::newBoard()
 {
     if (!flush())
@@ -191,13 +233,13 @@ QString BoardLibrary::rename(const QString &id, const QString &name)
 {
     const QString clean = name.simplified().left(200);
     if (clean.isEmpty())
-        return tr("A board needs a name.");
+        return tr("A page needs a name.");
 
     if (id != m_board.id) {
         auto loaded = m_store.load(id);
         if (loaded.status == ReadResult::Missing) {
             relist();
-            return tr("That board is no longer there.");
+            return tr("That page is no longer there.");
         }
         if (loaded.status == ReadResult::Error)
             return loaded.error;
@@ -288,12 +330,13 @@ void BoardLibrary::applyResult(const WriteResult &result, const Board &saved)
     case WriteResult::Unchanged:
         m_fingerprint = result.fingerprint;
         m_board.elements = saved.elements;
+        m_board.notes = saved.notes;
         m_savedName = saved.name;
         setState(isDirty() ? Unsaved : Saved);
         relist();
         break;
     case WriteResult::Conflict:
-        setState(Conflict, tr("This board was changed by another program."));
+        setState(Conflict, tr("This page was changed by another program."));
         break;
     case WriteResult::Error:
         setState(SaveFailed, result.error);
@@ -303,6 +346,8 @@ void BoardLibrary::applyResult(const WriteResult &result, const Board &saved)
 
 bool BoardLibrary::flush()
 {
+    if (qGuiApp)
+        QGuiApplication::inputMethod()->commit(); // half-typed Nepali and the like
     if (m_saving) {
         m_watcher.waitForFinished();
         m_saving = false;
@@ -383,14 +428,14 @@ void BoardLibrary::refresh()
     if (file.status == ReadResult::Error || (file.status == ReadResult::Ok && file.fingerprint == m_fingerprint))
         return;
     if (file.status == ReadResult::Missing) {
-        if (m_document.isEmpty() && !m_document.hasDraft())
+        if (m_document.isEmpty() && !m_document.hasDraft() && m_notes.text().trimmed().isEmpty())
             showNew();
         else // what is on screen may be the only copy left
-            setState(Conflict, tr("The file for this board is gone. Your drawing is still here."));
+            setState(Conflict, tr("The file for this page is gone. What you made is still here."));
         return;
     }
     if (m_document.hasDraft()) { // loading would throw away what is being typed
-        setState(Conflict, tr("This board was changed by another program."));
+        setState(Conflict, tr("This page was changed by another program."));
         return;
     }
     const auto loaded = m_store.load(m_board.id);
@@ -437,15 +482,26 @@ QVariant BoardLibrary::data(const QModelIndex &index, int role) const
     case Qt::DisplayRole:
     case NameRole:
         return board.name;
-    case WhenRole: {
+    case WhenRole: { // beside the group, so the time is enough for the first two
         const QDate day = board.modified.date();
         const QDate today = QDate::currentDate();
-        if (day == today)
+        if (day == today || day == today.addDays(-1))
+            return QLocale().toString(board.modified.time(), QLocale::ShortFormat);
+        return QLocale().toString(day, day.year() == today.year() ? QStringLiteral("d MMM") : QStringLiteral("d MMM yyyy"));
+    }
+    case GroupRole: {
+        const QDate day = board.modified.date();
+        const QDate today = QDate::currentDate();
+        if (day >= today)
             return tr("today");
         if (day == today.addDays(-1))
             return tr("yesterday");
-        return QLocale().toString(day, day.year() == today.year() ? QStringLiteral("d MMM") : QStringLiteral("d MMM yyyy"));
+        if (day > today.addDays(-7))
+            return tr("this week");
+        return QLocale().toString(day, day.year() == today.year() ? QStringLiteral("MMMM") : QStringLiteral("MMMM yyyy")).toLower();
     }
+    case BeginningRole:
+        return board.beginning;
     case ReadableRole:
         return board.readable;
     case CurrentRole:
@@ -458,6 +514,7 @@ QVariant BoardLibrary::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> BoardLibrary::roleNames() const
 {
     return {{IdRole, "boardId"}, {NameRole, "name"}, {WhenRole, "when"},
+            {GroupRole, "group"}, {BeginningRole, "beginning"},
             {ReadableRole, "readable"}, {CurrentRole, "current"}};
 }
 

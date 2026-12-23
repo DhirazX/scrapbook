@@ -1,5 +1,6 @@
 #pragma once
 #include <QByteArray>
+#include <QList>
 #include <QString>
 
 // Reading and replacing files without ever losing the previous contents.
@@ -30,8 +31,11 @@ enum class OnConflict { Refuse, Overwrite };
 // an Overwrite of unexpected contents, and before text is cut from a file that has
 // grown well past today's backups. If that copy fails, nothing is written.
 // Keeps the newest 30 copies.
+// Each of `measures` sizes one part of the contents, such as the notes beside a large
+// drawing, so that cutting any one part is noticed too.
+using Measure = qint64 (*)(const QByteArray &);
 WriteResult writeFile(const QString &path, const QByteArray &data, const QByteArray &expected,
-                      const QString &backupDir, OnConflict onConflict = OnConflict::Refuse);
+                      const QString &backupDir, OnConflict onConflict = OnConflict::Refuse, const QList<Measure> &measures = {});
 
 // Puts `data` among the backups of `path` without touching `path`. Returns "" or the reason.
 QString keepCopy(const QString &path, const QByteArray &data, const QString &backupDir);

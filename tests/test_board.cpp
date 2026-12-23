@@ -1,5 +1,6 @@
 #include "board/boarddocument.h"
 #include "board/boardstore.h"
+#include "board/pagesearch.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -369,6 +370,112 @@ private slots:
             QCOMPARE(file.count(e.id.toUtf8()), 1);
     }
 
+    void notesAreKeptWithTheDrawing()
+    {
+        BoardStore s = store();
+        const QString notes = QStringLiteral("# Idea\n\n- \"quoted\" \\ back\n\"elements\": [\nनेपाली 🙂\ttab");
+        const Board board{"b", "n", {make(Element::Rect)}, notes};
+        QCOMPARE(s.save(board, {}).status, WriteResult::Saved);
+        const auto loaded = s.load("b");
+        QCOMPARE(loaded.status, ReadResult::Ok);
+        QCOMPARE(loaded.board.notes, notes);
+        QCOMPARE(loaded.board.elements, board.elements);
+        QVERIFY(onDisk("b").startsWith("{\n  \"version\": 2,\n"));
+        QCOMPARE(s.list().first().beginning, QStringLiteral("Idea"));
+        QCOMPARE(s.save(loaded.board, loaded.fingerprint).status, WriteResult::Unchanged);
+        // Notes alone are worth a file; blank ones are not.
+        QCOMPARE(s.save({"only", "n", {}, "words"}, {}).status, WriteResult::Saved);
+        QCOMPARE(s.save({"blank", "n", {}, " \n"}, {}).status, WriteResult::Unchanged);
+    }
+    void wipedNotesLeaveACopyHoweverLargeTheDrawing()
+    {
+        BoardStore s = store();
+        Board board{"b", "n", {}, "start"};
+        for (int i = 0; i < 300; ++i)
+            board.elements.append(make(Element::Rect));
+        QByteArray print = s.save(board, {}).fingerprint;
+        board.notes += " more";
+        print = s.save(board, print).fingerprint; // uses up the day's ordinary backup
+        board.notes = QString("many good thoughts ").repeated(20);
+        const QString precious = board.notes;
+        print = s.save(board, print).fingerprint;
+        board.notes = "x";
+        QCOMPARE(s.save(board, print).status, WriteResult::Saved);
+        const QDir backups(m_dir->filePath(".backups/boards"));
+        bool kept = false;
+        for (const QString &name : backups.entryList(QDir::Files)) {
+            QFile f(backups.filePath(name));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            kept |= f.readAll().contains(precious.toUtf8());
+        }
+        QVERIFY(kept);
+        QVERIFY(backups.entryList(QDir::Files).size() <= 3);
+    }
+    void aWipedDrawingLeavesACopyHoweverLongTheNotes()
+    {
+        BoardStore s = store();
+        Board board{"b", "n", {}, QString("long notes ").repeated(600)};
+        QByteArray print = s.save(board, {}).fingerprint;
+        board.notes += "x";
+        print = s.save(board, print).fingerprint; // uses up the day's ordinary backup
+        for (int i = 0; i < 8; ++i)
+            board.elements.append(make(Element::Rect));
+        print = s.save(board, print).fingerprint;
+        const QByteArray precious = onDisk("b");
+        board.elements.clear();
+        QCOMPARE(s.save(board, print).status, WriteResult::Saved);
+        const QDir backups(m_dir->filePath(".backups/boards"));
+        bool kept = false;
+        for (const QString &name : backups.entryList(QDir::Files)) {
+            QFile f(backups.filePath(name));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            kept |= f.readAll() == precious;
+        }
+        QVERIFY(kept);
+    }
+    void beginnings_data()
+    {
+        QTest::addColumn<QString>("notes");
+        QTest::addColumn<QString>("beginning");
+        QTest::newRow("heading") << "\n\n## Big **plan**\nmore" << "Big plan";
+        QTest::newRow("task") << "- [ ] buy *tea*" << "buy *tea*";
+        QTest::newRow("rule first") << "---\n1. one" << "one";
+        QTest::newRow("nothing") << "***\n \n" << "";
+    }
+    void beginnings()
+    {
+        QFETCH(QString, notes);
+        BoardStore s = store();
+        s.save({"b", "n", {make(Element::Rect)}, notes}, {});
+        QTEST(s.list().first().beginning, "beginning");
+    }
+    void searchCoversNamesNotesAndDrawnText()
+    {
+        BoardStore s = store();
+        Element label = make(Element::Text);
+        label.text = "Launch rocket";
+        s.save({"a", "Trip", {label}, "Pack the tent\nand tea"}, {});
+        s.save({"b", "Budget", {make(Element::Rect)}, "tea money"}, {});
+        const auto find = [&](const QString &q) { return searchPages(m_dir->filePath("boards"), q); };
+        QCOMPARE(find("TEA").size(), 2);
+        QCOMPARE(find("tent trip rocket").size(), 1); // spread over all three
+        const auto tent = find("tent");
+        QCOMPARE(tent.size(), 1);
+        QCOMPARE(tent[0].match.position, 9);
+        QCOMPARE(tent[0].match.snippet, QStringLiteral("Pack the tent"));
+        QCOMPARE(find("rocket")[0].match.position, -1);
+        QCOMPARE(find("rocket")[0].match.snippet, QStringLiteral("Launch rocket"));
+        QCOMPARE(find("budget")[0].match.matchLength, 0);
+        QVERIFY(find("nothing like it").isEmpty());
+        QVERIFY(find(" ").isEmpty());
+        // Changed files are read again.
+        auto b = s.load("b");
+        b.board.notes = "coffee money, much more of it";
+        s.save(b.board, b.fingerprint);
+        QCOMPARE(find("tea").size(), 1);
+        QCOMPARE(find("coffee").size(), 1);
+    }
+
     void emptyBoards()
     {
         BoardStore s = store();
@@ -392,7 +499,10 @@ private slots:
         QTest::newRow("garbage") << QByteArray("\xff\x00\x01", 3);
         QTest::newRow("cut off") << boardWith(good).chopped(5);
         QTest::newRow("array") << QByteArray("[]");
-        QTest::newRow("newer") << QByteArray("{\"version\":2,\"name\":\"n\",\"elements\":[]}");
+        QTest::newRow("newer") << QByteArray("{\"version\":3,\"name\":\"n\",\"notes\":\"\",\"elements\":[]}");
+        QTest::newRow("notes missing") << QByteArray("{\"version\":2,\"name\":\"n\",\"elements\":[]}");
+        QTest::newRow("notes damaged") << QByteArray("{\"version\":2,\"name\":\"n\",\"notes\":5,\"elements\":[]}");
+        QTest::newRow("notes in an old file") << QByteArray("{\"version\":1,\"name\":\"n\",\"notes\":\"x\",\"elements\":[]}");
         QTest::newRow("no version") << QByteArray("{\"name\":\"n\",\"elements\":[]}");
         QTest::newRow("no elements") << QByteArray("{\"version\":1,\"name\":\"n\"}");
         QTest::newRow("unknown top field") << QByteArray("{\"version\":1,\"name\":\"n\",\"elements\":[],\"grid\":1}");

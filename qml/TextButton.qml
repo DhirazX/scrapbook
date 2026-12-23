@@ -16,7 +16,5 @@ AbstractButton {
         opacity: button.enabled ? 1 : 0.5
     }
     HoverHandler { cursorShape: Qt.PointingHandCursor }
-    ToolTip.visible: hovered && tip !== ""
-    ToolTip.text: tip
-    ToolTip.delay: 600
+    Hint { text: button.tip }
 }

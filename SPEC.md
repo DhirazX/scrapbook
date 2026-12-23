@@ -4,8 +4,8 @@ Status: everything planned for v1 is built; a week of real use (Phase 3) remains
 
 A personal, offline, native Linux app with two sections:
 
-- **Journal**: one entry per day, typed, in a handwriting font.
-- **Whiteboard**: general-purpose boards, not tied to any day.
+- **Pages**: the main thing. Each page is a place to think: notes on the left, a whiteboard on the right. The app opens here.
+- **Journal**: one entry per day, typed, in a handwriting font. A quiet corner visited once or twice a day.
 
 The sections share a window and a visual style. They do not share data.
 
@@ -18,8 +18,8 @@ Priorities, in order: opens instantly and feels fast; handwritten-looking text; 
 | Stack | C++20, Qt 6.11 (QML / Qt Quick), CMake + Ninja |
 | Handwriting | A handwriting font (Excalifont), not ink recognition or stylus writing |
 | Editor | Live formatting: styled as you type, Markdown markers stay visible but dimmed |
-| Drawings | Separate boards only, never embedded in entries |
-| Storage | Plain files; journal and boards in separate directories |
+| Drawings | On pages, beside their notes; never embedded in journal entries |
+| Storage | Plain files; journal and pages in separate directories |
 | Shapes | Sketchy, Rough.js-style, in v1 |
 | Target | Fedora 44, Hyprland, Wayland; Intel UHD graphics; 1920x1080 |
 | Install | `cmake --install` into `~/.local`, plus a desktop entry; no AppImage or RPM |
@@ -46,17 +46,17 @@ Measured on this laptop with a release build.
 
 How we get there:
 
-- Launch straight into today's entry. Load only that entry.
-- Create the whiteboard section the first time it is opened, not at startup.
+- Launch straight into the last page. Load only that page and today's entry.
+- Create the calendar, lists and popups the first time they are opened, not at startup.
 - Compile QML ahead of time; use the lightweight Basic controls style with our own styling.
 - Bundle the font in the binary.
 - Print startup timing when `SCRAPBOOK_TIMING=1` is set, and check it at the end of every phase.
 
 ## 3. Journal
 
-- Opens on today's entry with the cursor ready.
+- One click or Ctrl+2 from anywhere, on today's entry with the cursor ready.
 - Previous day, next day, today, and a calendar that marks days with entries.
-- Search across all entries.
+- Found by the same search as pages (section 4).
 - An empty day creates no file.
 
 **Live formatting (v1):** headings, bold, italic, strikethrough, inline code, quotes, bullet and numbered lists, checkboxes, links. Tables and code-block language highlighting are out.
@@ -75,17 +75,23 @@ How we get there:
 
 **Calendar:** a full page, one month at a time, with a dot on every day that has an entry. Pointing at a day previews it; clicking opens it.
 
-**Look: minimal.** One slim header, always there: a small hand-drawn logo and "scrapbook" on the left, what you are looking at in the middle, and journal, whiteboard, calendar and search on the right. The rest of the interface fades while typing. No badges or decorations. Everything adjustable lives behind one hand-drawn gear in the bottom left:
+**Look: minimal.** One slim header, always there: a small hand-drawn logo and "scrapbook" on the left, the open page or day in the middle with arrows to its neighbours, and pages, journal and search on the right. The calendar icon only appears in the journal. The rest of the interface fades while typing. No badges or decorations. Everything adjustable lives behind one hand-drawn gear in the bottom left:
 
 - Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three text sizes; a few accent colours.
-- Folders: where the journal is kept, and where boards are kept, chosen separately.
+- Folders: where the journal is kept, and where pages are kept, chosen separately.
 
 **Changing a folder never deletes anything.** If the new folder has no entries, existing ones are copied there, compared, and only then does the app switch; the old folder is left as it was. If the new folder already has entries, the app just uses them and merges nothing. If a chosen folder is missing later (an unplugged drive, say), the app says so instead of starting an empty journal there.
 
-## 4. Whiteboard
+## 4. Pages
 
-- **Quick by design:** `scrapbook --board` opens straight onto a blank board, also when the app is already running. The launcher icon offers it as an action, and it can be bound to a key. A blank board is not saved until something is drawn, so quick boards leave no clutter.
-- A board list: create, rename, delete (to the system trash), open. New boards are named by date until renamed.
+- **Two halves of one thing:** notes take the left 40%, a whiteboard the right 60%. The line between them can be dragged (a double click resets it) and is remembered. In a window narrower than 760 px the notes go above the drawing. The notes use the same editor, paper and Markdown as the journal.
+- **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. The page's name opens the list, grouped into today, yesterday, this week and by month, showing how each page's notes begin.
+- **Search is a popup over whatever is open** (Ctrl+F or Ctrl+K), covering page names, notes, text on drawings, and the journal. Nothing behind it changes until a result is picked. Before anything is typed it lists what was worked on lately, so Ctrl+F, Return goes back to the previous page.
+
+The drawing side:
+
+- **Quick by design:** `scrapbook --new` (or `--board`) opens straight onto a blank page, also when the app is already running. The launcher icon offers it as an action, and it can be bound to a key. A blank page is not saved until something is written or drawn, so quick pages leave no clutter.
+- Pages can be renamed and moved to the system trash from the list. New ones are named by date until renamed.
 - Infinite canvas with pan and zoom toward the cursor.
 - Tools: select, pen, rectangle, arrow, text, eraser.
 - Select supports move, resize, delete, duplicate and multi-select. *This was missing from the original tool list, but a board is hard to use without it.*
@@ -113,7 +119,7 @@ How we get there:
 
 **Pen:** mouse and touchpad points are simplified and smoothed when the stroke ends.
 
-**On opening,** the app returns to the section last used; the settings can fix it to the journal or the whiteboard instead.
+**On opening,** the app shows the last page; the settings can make it a new page or the journal instead.
 
 ## 5. Storage
 
@@ -125,7 +131,7 @@ Your data lives outside the project directory, so code changes and git never tou
     2026-12-22/
       entry.md          # photos can sit beside this in v2
   boards/
-    <id>.json           # the board's display name is inside the file
+    <id>.json           # a page: its name, notes and drawing together
   .backups/
     journal/  boards/
 ```
@@ -136,8 +142,9 @@ Board file:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "name": "Ideas",
+  "notes": "# Plan\n- first",
   "elements": [
     { "id": "a1", "type": "rect", "x": 0, "y": 0, "w": 200, "h": 120,
       "color": "ink", "filled": false, "thickness": 1, "seed": 48213 }
@@ -145,13 +152,13 @@ Board file:
 }
 ```
 
-List order is drawing order. `version` allows later format changes. The app refuses to overwrite a file from a newer version.
+List order is drawing order. A page without notes is written as version 1, without the `notes` line, exactly as before notes existed; so older files are never rewritten just by opening them, and an older app refuses a page whose notes it would drop. `version` allows later format changes. The app refuses to overwrite a file from a newer version.
 
 **Not losing data is the one hard rule:**
 
 - Autosave about 500 ms after the last change, and on day or board switch, focus loss and close.
 - Write to a temporary file, then atomically replace the original (`QSaveFile`).
-- Copy the old version to `.backups/` before the first change to a file each day, and again before text is cut from an entry that has grown well past today's backups, so wiping a day's writing always leaves a copy. Keep the last 30 copies per file.
+- Copy the old version to `.backups/` before the first change to a file each day, and again before text is cut from an entry that has grown well past today's backups, so wiping a day's writing always leaves a copy. A page's notes are measured on their own, so a large drawing cannot hide their loss. Keep the last 30 copies per file.
 - Text that is replaced by the version on disk is kept in `.backups/` first.
 - A hidden section never receives keys.
 - If a file changed on disk since it was loaded, ask instead of overwriting.

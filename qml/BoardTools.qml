@@ -42,9 +42,7 @@ Rectangle {
         }
         onClicked: bar.canvas.forceActiveFocus()
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        ToolTip.visible: hovered
-        ToolTip.text: text
-        ToolTip.delay: 500
+        Hint { text: tool.text }
     }
     component Gap: Item {
         width: 13

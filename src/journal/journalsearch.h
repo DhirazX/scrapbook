@@ -7,12 +7,16 @@
 
 namespace scrapbook {
 
-struct SearchHit {
-    QDate date;
-    qsizetype position = 0;   // of the match in the whole entry, in QChars
+struct Snippet {
+    qsizetype position = 0;   // of the match in the whole text, in QChars
     QString snippet;          // one line of context around the match
     qsizetype matchStart = 0; // of the match within snippet
     qsizetype matchLength = 0;
+};
+Snippet snippetAround(const QString &text, qsizetype position, qsizetype length);
+
+struct SearchHit : Snippet {
+    QDate date;
 };
 
 // Finds entries containing every word of `query`, ignoring case, newest first,

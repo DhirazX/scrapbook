@@ -4,6 +4,9 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
 #include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -18,6 +21,7 @@ class TestBoardLibrary : public QObject
     std::unique_ptr<QTemporaryDir> m_dir;
     std::unique_ptr<BoardLibrary> m_library;
     int m_next = 0;
+    QQmlEngine m_engine;
 
     static DataFolder folderIn(const QTemporaryDir &dir)
     {
@@ -83,6 +87,144 @@ private slots:
     }
     void cleanup() { m_library.reset(); }
 
+    // A real TextEdit holding the notes, as in the app.
+    std::unique_ptr<QQuickItem> notesEditor()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData("import QtQuick\nTextEdit { width: 300; height: 300; wrapMode: TextEdit.Wrap }", {});
+        std::unique_ptr<QQuickItem> item(qobject_cast<QQuickItem *>(component.create()));
+        m_library->notes()->setItem(item.get());
+        return item;
+    }
+    static void typeInto(QQuickItem *item, const QString &text)
+    {
+        QMetaObject::invokeMethod(item, "insert", item->property("length").toInt(), text);
+    }
+    void notesAreSavedAndStayWithTheirPage()
+    {
+        const auto item = notesEditor();
+        const QString a = m_library->boardId();
+        typeInto(item.get(), "first page");
+        QCOMPARE(m_library->state(), BoardLibrary::Unsaved);
+        QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::Saved, 3000);
+        QCOMPARE(onDisk(a).board.notes, "first page");
+        typeInto(item.get(), "!");
+        QVERIFY(m_library->newBoard()); // saves first
+        QCOMPARE(onDisk(a).board.notes, "first page!");
+        QCOMPARE(item->property("text").toString(), QString());
+        const QString b = m_library->boardId();
+        typeInto(item.get(), "second");
+        draw();
+        QVERIFY(m_library->openBoard(a));
+        QCOMPARE(item->property("text").toString(), "first page!");
+        QCOMPARE(onDisk(b).board.notes, "second");
+        QCOMPARE(onDisk(b).board.elements.size(), 1);
+        QVERIFY(m_library->rename(b, "B").isEmpty()); // a page that is not open
+        QCOMPARE(onDisk(b).board.notes, "second");
+        m_library->notes()->setItem(nullptr);
+    }
+    void openingAPageIsNotAnEdit()
+    {
+        write("p", "{\n  \"version\": 2,\n  \"name\": \"P\",\n  \"notes\": \"a\\r\\nb\\u00a0c\",\n  \"elements\": []\n}\n");
+        const auto item = notesEditor();
+        const QByteArray before = onDisk("p").fingerprint;
+        QVERIFY(m_library->openLast("p"));
+        QTest::qWait(700);
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk("p").fingerprint, before);
+        m_library->notes()->setItem(nullptr);
+    }
+    void attachingTheEditorLateIsNotAnEdit()
+    {
+        write("p", "{\n  \"version\": 2,\n  \"name\": \"P\",\n  \"notes\": \"a\\r\\nb\",\n  \"elements\": []\n}\n");
+        QVERIFY(m_library->openLast("p"));
+        const QByteArray before = onDisk("p").fingerprint;
+        const auto item = notesEditor(); // as the app does at startup
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk("p").fingerprint, before);
+        typeInto(item.get(), "!"); // while real edits still count
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk("p").board.notes, "a\nb!");
+        m_library->notes()->setItem(nullptr);
+    }
+    void notesOutliveTheirEditor()
+    {
+        auto item = notesEditor();
+        typeInto(item.get(), "kept");
+        item.reset(); // as when the window goes first
+        const QString id = m_library->boardId();
+        m_library.reset();
+        QCOMPARE(onDisk(id).board.notes, "kept");
+    }
+    void changedElsewhereWhileWriting()
+    {
+        const auto item = notesEditor();
+        typeInto(item.get(), "mine");
+        QVERIFY(m_library->flush());
+        const QString id = m_library->boardId();
+        change(id, "theirs");
+        typeInto(item.get(), " more");
+        QVERIFY(!m_library->flush());
+        QCOMPARE(m_library->state(), BoardLibrary::Conflict);
+        QCOMPARE(item->property("text").toString(), "mine more");
+        m_library->useDisk();
+        QCOMPARE(item->property("text").toString(), "mine");
+        bool kept = false; // what was replaced is among the backups
+        const QDir dir(m_dir->filePath(".backups/boards"));
+        for (const QString &name : dir.entryList(QDir::Files)) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            kept |= f.readAll().contains("mine more");
+        }
+        QVERIFY(kept);
+        m_library->notes()->setItem(nullptr);
+    }
+    void aWrittenPageWhoseFileVanishedIsKept()
+    {
+        const auto item = notesEditor();
+        typeInto(item.get(), "only copy");
+        QVERIFY(m_library->flush());
+        QVERIFY(QFile::remove(path(m_library->boardId())));
+        m_library->refresh();
+        QCOMPARE(m_library->state(), BoardLibrary::Conflict);
+        QCOMPARE(item->property("text").toString(), "only copy");
+        m_library->keepMine();
+        QCOMPARE(onDisk(m_library->boardId()).board.notes, "only copy");
+        m_library->notes()->setItem(nullptr);
+    }
+    void damagedPagesCannotBeWrittenOn()
+    {
+        write("bad", "{ nonsense");
+        const auto item = notesEditor();
+        QVERIFY(m_library->openBoard("bad"));
+        QVERIFY(item->property("readOnly").toBool());
+        QVERIFY(m_library->newBoard());
+        QVERIFY(!item->property("readOnly").toBool());
+        m_library->notes()->setItem(nullptr);
+    }
+    void leafingFollowsTheOrderPagesWereMade()
+    {
+        const auto page = [](const char *name) {
+            return QByteArray("{\"version\":1,\"name\":\"") + name + "\",\"elements\":[{\"id\":\"a\",\"type\":\"rect\",\"x\":0,\"y\":0,\"w\":5,\"h\":5}]}";
+        };
+        write("20260103-100000-aaaa", page("third"));
+        write("20260101-100000-aaaa", page("first")); // changed last, made first
+        write("20260102-100000-aaaa", page("second"));
+        m_library->refresh();
+        QVERIFY(m_library->hasOlder()); // from a blank new page
+        QVERIFY(!m_library->hasNewer());
+        QVERIFY(m_library->step(-1));
+        QCOMPARE(m_library->name(), "third");
+        QVERIFY(m_library->step(-1));
+        QCOMPARE(m_library->name(), "second");
+        QVERIFY(m_library->hasNewer());
+        QVERIFY(m_library->step(-1));
+        QCOMPARE(m_library->name(), "first");
+        QVERIFY(!m_library->hasOlder());
+        QVERIFY(!m_library->step(-1));
+        QVERIFY(m_library->step(1));
+        QCOMPARE(m_library->name(), "second");
+    }
     void halfTypedTextIsSavedToo()
     {
         Element e;
@@ -186,7 +328,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::Saved, 3000);
         QCOMPARE(onDisk(id).board.elements, doc()->elements());
         QCOMPARE(m_library->rowCount(), 1);
-        QCOMPARE(m_library->index(0).data(BoardLibrary::WhenRole).toString(), "today");
+        QCOMPARE(m_library->index(0).data(BoardLibrary::GroupRole).toString(), "today");
         QVERIFY(m_library->index(0).data(BoardLibrary::CurrentRole).toBool());
     }
     void savesWhileDrawingNonStop()
@@ -514,5 +656,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TestBoardLibrary)
+QTEST_MAIN(TestBoardLibrary)
 #include "test_boardlibrary.moc"

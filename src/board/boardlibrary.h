@@ -1,6 +1,7 @@
 #pragma once
 #include "board/boarddocument.h"
 #include "board/boardstore.h"
+#include "journal/markdowneditor.h"
 
 #include <QAbstractListModel>
 #include <QFutureWatcher>
@@ -10,13 +11,17 @@
 
 namespace scrapbook {
 
-// The list of boards (as a model) and the one that is open, saved in the
+// The list of pages (as a model) and the one that is open, notes and drawing, saved in the
 // background exactly as JournalController does for entries.
 class BoardLibrary : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(scrapbook::BoardDocument *document READ document CONSTANT)
+    Q_PROPERTY(scrapbook::MarkdownEditor *notes READ notes CONSTANT)
+    // Pages made before and after this one.
+    Q_PROPERTY(bool hasOlder READ hasOlder NOTIFY listChanged)
+    Q_PROPERTY(bool hasNewer READ hasNewer NOTIFY listChanged)
     Q_PROPERTY(QString boardId READ boardId NOTIFY boardChanged)
     Q_PROPERTY(QString name READ name NOTIFY boardChanged)
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
@@ -29,7 +34,8 @@ class BoardLibrary : public QAbstractListModel
 public:
     enum State { Saved, Unsaved, SaveFailed, Conflict, Unreadable }; // as in JournalController
     Q_ENUM(State)
-    enum Role { IdRole = Qt::UserRole, NameRole, WhenRole /* "today", "yesterday", "12 Dec" */,
+    enum Role { IdRole = Qt::UserRole, NameRole, WhenRole /* "14:05" or "12 Dec" */,
+                GroupRole /* "today", "yesterday", "this week", "november" */, BeginningRole,
                 ReadableRole, CurrentRole };
 
     explicit BoardLibrary(QObject *parent = nullptr); // follows sharedSettings()->boards()
@@ -37,6 +43,9 @@ public:
     ~BoardLibrary() override;
 
     BoardDocument *document() { return &m_document; }
+    MarkdownEditor *notes() { return &m_notes; }
+    bool hasOlder() const { return !neighbour(-1).isEmpty(); }
+    bool hasNewer() const { return !neighbour(1).isEmpty(); }
     QString boardId() const { return m_board.id; }
     QString name() const { return m_board.name; }
     State state() const { return m_state; }
@@ -48,6 +57,7 @@ public:
     // Each of these saves the current board first and returns false, changing
     // nothing, if that fails.
     Q_INVOKABLE bool openBoard(const QString &id);
+    Q_INVOKABLE bool step(int direction); // -1 older, 1 newer
     // A blank board named by date ("23 December", then "23 December 2", ...). No file is
     // written, and it is not listed, until it has content. Reuses the current one if blank.
     Q_INVOKABLE bool newBoard();
@@ -64,7 +74,7 @@ public:
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override; // boardId, name, when, readable, current
+    QHash<int, QByteArray> roleNames() const override; // boardId, name, when, group, beginning, readable, current
 
 signals:
     void boardChanged();
@@ -75,7 +85,8 @@ signals:
 private:
     int rowCountForQml() const { return rowCount(); }
     Board current() const; // what is on screen, ready to be saved
-    bool isNew() const { return m_fingerprint.isEmpty() && m_document.isEmpty() && !m_document.hasDraft(); }
+    bool isNew() const { return m_fingerprint.isEmpty() && m_document.isEmpty() && !m_document.hasDraft()
+                                      && m_notes.text().trimmed().isEmpty(); }
     bool isDirty() const;
     void show(const BoardStore::Loaded &loaded);
     void showNew();
@@ -88,7 +99,10 @@ private:
     void applyResult(const WriteResult &result, const Board &saved);
     void setState(State state, const QString &message = {});
 
+    QString neighbour(int direction) const;
+
     BoardDocument m_document;
+    MarkdownEditor m_notes;
     BoardStore m_store;
     Board m_board;      // id and name as shown, elements as last saved or loaded
     QHash<QString, BoardDocument::History> m_histories; // of boards opened earlier

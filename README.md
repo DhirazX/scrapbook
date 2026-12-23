@@ -1,9 +1,10 @@
 # scrapbook
 
-A small, offline journal and whiteboard for Linux, in a handwriting font.
+A small, offline app for thinking on Linux, in a handwriting font.
 
-- **Journal:** one page per day, with live Markdown formatting, a calendar and search.
-- **Whiteboard:** pen, sketchy rectangles and arrows, text, on as many boards as you like.
+- **Pages:** notes on the left, a sketchy whiteboard on the right. Make one whenever you have something to work out.
+- **Journal:** one page per day, with live Markdown formatting and a calendar.
+- **Search:** Ctrl+F finds anything in either, from anywhere.
 
 Everything saves by itself, to plain files on your computer.
 
@@ -29,19 +30,19 @@ This installs into `~/.local`. Open **scrapbook** from your app launcher.
 cmake --preset install && cmake --build --preset install --target uninstall
 ```
 
-Your writing, boards and settings are left alone.
+Your pages, journal and settings are left alone.
 
 ## From anywhere
 
 ```
-scrapbook --board      # a blank whiteboard
+scrapbook --new        # a blank page (--board does the same)
 scrapbook --journal    # today's page
 ```
 
 Both work whether or not the app is already open. For a key in Hyprland:
 
 ```
-bind = SUPER, W, exec, ~/.local/bin/scrapbook --board
+bind = SUPER, W, exec, ~/.local/bin/scrapbook --new
 ```
 
 Press **F1** in the app for all its keys.
@@ -51,15 +52,15 @@ Press **F1** in the app for all its keys.
 | What | Where |
 |---|---|
 | Journal | `~/Scrapbook/journal/<date>/entry.md` |
-| Whiteboards | `~/Scrapbook/boards/` |
+| Pages | `~/Scrapbook/boards/` |
 | Older copies | `~/Scrapbook/.backups/` |
 | Settings | `~/.config/scrapbook/settings.ini` |
 
 Both folders can be changed under the gear. To back everything up, copy `~/Scrapbook`
 (and any folder you chose yourself).
 
-**Getting an older version back:** close the app, find the day or board in `.backups/`,
-and copy the version you want over the current file. Trashed boards are in your
+**Getting an older version back:** close the app, find the day or page in `.backups/`,
+and copy the version you want over the current file. Trashed pages are in your
 desktop's trash.
 
 ## Working on it

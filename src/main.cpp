@@ -25,9 +25,9 @@ int main(int argc, char *argv[])
 
     scrapbook::SingleInstance instance(scrapbook::instanceKey());
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("A journal and a whiteboard."));
+    parser.setApplicationDescription(QStringLiteral("Pages for thinking, with notes and a whiteboard side by side, and a journal."));
     parser.addHelpOption();
-    const QCommandLineOption board(QStringLiteral("board"), QStringLiteral("Open a blank board."));
+    const QCommandLineOption board(QStringList{QStringLiteral("new"), QStringLiteral("board")}, QStringLiteral("Open a blank page."));
     const QCommandLineOption journal(QStringLiteral("journal"), QStringLiteral("Open today's journal."));
     parser.addOptions({board, journal});
     parser.process(app);

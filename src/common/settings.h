@@ -26,8 +26,8 @@ class Settings : public QObject
     Q_PROPERTY(QString journalFolder READ journalFolder NOTIFY journalFolderChanged)
     Q_PROPERTY(QString boardsFolder READ boardsFolder NOTIFY boardsFolderChanged)
     Q_PROPERTY(StartOn startOn READ startOn WRITE setStartOn NOTIFY startOnChanged)
-    // Remembered by the app, not shown: "journal" or "board", and the board last open.
-    Q_PROPERTY(QString lastSection READ lastSection WRITE setLastSection NOTIFY lastChanged)
+    // Remembered by the app, not shown: the page last open, and the notes' share of the window.
+    Q_PROPERTY(double notesShare READ notesShare WRITE setNotesShare NOTIFY notesShareChanged)
     Q_PROPERTY(QString lastBoard READ lastBoard WRITE setLastBoard NOTIFY lastChanged)
     Q_PROPERTY(QString notice READ notice CONSTANT)
     Q_PROPERTY(bool journalFolderIsDefault READ journalFolderIsDefault NOTIFY journalFolderChanged)
@@ -43,7 +43,7 @@ public:
     enum Accent { Rust, Moss, Ocean, Plum };
     Q_ENUM(Accent)
 
-    enum StartOn { LastUsed, StartJournal, StartBoard };
+    enum StartOn { LastUsed /* page */, StartJournal, StartBoard /* a new page */ };
     Q_ENUM(StartOn)
 
     explicit Settings(QObject *parent = nullptr); // uses settingsFile() and defaultRoot()
@@ -60,8 +60,8 @@ public:
 
     StartOn startOn() const { return m_startOn; }
     void setStartOn(StartOn start);
-    QString lastSection() const { return m_lastSection; }
-    void setLastSection(const QString &section);
+    double notesShare() const { return m_notesShare; }
+    void setNotesShare(double share);
     QString lastBoard() const { return m_lastBoard; }
     void setLastBoard(const QString &id);
 
@@ -90,6 +90,7 @@ signals:
     void accentChanged();
     void startOnChanged();
     void lastChanged();
+    void notesShareChanged();
     void journalFolderChanged();
     void boardsFolderChanged();
 
@@ -101,7 +102,7 @@ private:
     TextSize m_textSize = Medium;
     Accent m_accent = Rust;
     StartOn m_startOn = LastUsed;
-    QString m_lastSection;
+    double m_notesShare = 0.4;
     QString m_lastBoard;
     QString m_journalFolder; // empty = default
     QString m_boardsFolder;

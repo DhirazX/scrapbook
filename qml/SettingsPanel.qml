@@ -350,7 +350,7 @@ Popup {
             Setting {
                 label: qsTr("opens on")
                 Repeater {
-                    model: [qsTr("last used"), qsTr("journal"), qsTr("board")]
+                    model: [qsTr("last page"), qsTr("journal"), qsTr("new page")]
                     Choice {
                         id: word
                         required property int index
@@ -382,7 +382,7 @@ Popup {
                 onPicked: url => panel.journalFolderPicked(url)
             }
             Folder {
-                label: qsTr("boards")
+                label: qsTr("pages")
                 path: Settings.boardsFolder
                 isDefault: Settings.boardsFolderIsDefault
                 onPicked: url => panel.boardsFolderPicked(url)

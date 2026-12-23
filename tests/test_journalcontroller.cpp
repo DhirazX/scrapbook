@@ -326,9 +326,9 @@ private slots:
         const QFileInfo before(path(m_today));
         const QDateTime modified = before.lastModified();
         QSignalSpy shownAgain(m_journal.get(), &JournalController::entryShown);
-        m_journal->setLineHeight(45);
-        m_journal->setTextSize(26);
-        m_journal->setColors(Qt::green, Qt::blue);
+        m_journal->markdown()->setLineHeight(45);
+        m_journal->markdown()->setTextSize(26);
+        m_journal->markdown()->setColors(Qt::green, Qt::blue);
         QTest::qWait(700);
         QCOMPARE(m_journal->state(), JournalController::Saved);
         QCOMPARE(QFileInfo(path(m_today)).lastModified(), modified);

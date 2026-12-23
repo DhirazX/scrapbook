@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QMutex>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -15,7 +16,7 @@
 namespace scrapbook {
 namespace {
 
-constexpr int kVersion = 1;
+constexpr int kVersion = 2; // 1 had no notes, and is still written for pages without any
 const QString kSuffix = QStringLiteral(".json");
 
 // Ids become file names, and come from settings and folders, so they must not lead elsewhere.
@@ -44,14 +45,19 @@ QByteArray quoted(const QString &text)
     return array.sliced(1, array.size() - 2);
 }
 
-// One element per line, so that files compare and merge well. list() relies on this start.
-const QByteArray kHead = "{\n  \"version\": 1,\n  \"name\": ";
-const QByteArray kAfterName = ",\n  \"elements\": [";
+// One element per line, so that files compare and merge well. peek() relies on this layout.
+const QByteArray kHead = "{\n  \"version\": ";
+const QByteArray kName = "  \"name\": ";
+const QByteArray kNotes = "  \"notes\": ";
+const QByteArray kElements = "  \"elements\": [";
 const QByteArray kTail = "]\n}\n";
 
 QByteArray write(const Board &board)
 {
-    QByteArray out = kHead + quoted(board.name) + kAfterName;
+    QByteArray out = kHead + (board.notes.isEmpty() ? "1" : "2") + ",\n" + kName + quoted(board.name) + ",\n";
+    if (!board.notes.isEmpty())
+        out += kNotes + quoted(board.notes) + ",\n";
+    out += kElements;
     bool first = true;
     for (const Element &e : board.elements) {
         out += first ? "\n    " : ",\n    ";
@@ -61,6 +67,23 @@ QByteArray write(const Board &board)
     if (!first)
         out += "\n  ";
     return out + kTail;
+}
+
+// How much is written in the notes of a file laid out as above.
+qint64 sizeOfNotes(const QByteArray &data)
+{
+    const qsizetype start = data.indexOf('\n' + kNotes);
+    if (start < 0 || start > data.indexOf('\n' + kElements))
+        return 0;
+    return data.indexOf('\n', start + 1) - start - kNotes.size();
+}
+
+// And how much is drawn; 0 for nothing.
+qint64 sizeOfDrawing(const QByteArray &data)
+{
+    const QByteArray start = '\n' + kElements;
+    const qsizetype at = data.indexOf(start); // line breaks in names and notes are written as \n
+    return at < 0 ? 0 : std::max<qint64>(0, data.size() - at - start.size() - kTail.size());
 }
 
 // Returns "" or what is wrong. Strict: anything not understood would vanish on saving.
@@ -76,13 +99,18 @@ QString parse(const QByteArray &data, Board *board)
     const QJsonValue version = json[QLatin1String("version")];
     if (!version.isDouble() || version.toDouble() < 1)
         return QStringLiteral("it is not a board");
-    if (version.toDouble() != kVersion)
+    if (version.toDouble() != 1 && version.toDouble() != kVersion)
         return QStringLiteral("it was made by a newer version of scrapbook");
     if (!json[QLatin1String("name")].isString() || !json[QLatin1String("elements")].isArray())
         return QStringLiteral("it is not a board");
-    if (json.size() != 3)
+    const QJsonValue notes = json[QLatin1String("notes")];
+    const bool withNotes = version.toDouble() == kVersion;
+    if (withNotes && !notes.isString())
+        return QStringLiteral("it is not a board");
+    if (json.size() != (withNotes ? 4 : 3))
         return QStringLiteral("it holds something this version does not know");
     board->name = json[QLatin1String("name")].toString();
+    board->notes = notes.toString();
 
     const QJsonArray elements = json[QLatin1String("elements")].toArray();
     board->elements.reserve(elements.size());
@@ -106,23 +134,44 @@ QString parse(const QByteArray &data, Board *board)
     return {};
 }
 
-// The name, from just the start and end of a file laid out as write() does it.
-bool peek(QFile &file, QString *name)
+// `line` is `key`, one quoted string and a comma.
+bool unquote(const QByteArray &line, const QByteArray &key, QString *text)
 {
-    const QByteArray start = file.read(8192);
-    if (!start.startsWith(kHead))
+    if (!line.startsWith(key) || !line.endsWith(",\n"))
         return false;
-    // A quoted name holds no raw line break, so the first one ends it.
-    const qsizetype end = start.indexOf(kAfterName, kHead.size());
-    if (end < 0 || start.indexOf('\n', kHead.size()) != end + 1)
-        return false;
-    const QJsonDocument parsed = QJsonDocument::fromJson('[' + start.sliced(kHead.size(), end - kHead.size()) + ']');
+    const QJsonDocument parsed = QJsonDocument::fromJson('[' + line.sliced(key.size()).chopped(2) + ']');
     if (!parsed.isArray() || parsed.array().size() != 1 || !parsed.array().first().isString())
         return false;
-    if (file.size() < kTail.size() || !file.seek(file.size() - kTail.size()) || file.read(kTail.size()) != kTail)
-        return false;
-    *name = parsed.array().first().toString();
+    *text = parsed.array().first().toString();
     return true;
+}
+
+// The name and notes, without reading the drawing of a file laid out as write() does it.
+bool peek(QFile &file, QString *name, QString *notes)
+{
+    if (file.read(kHead.size()) != kHead)
+        return false;
+    const QByteArray version = file.readLine(8);
+    if (version != "1,\n" && version != "2,\n")
+        return false;
+    if (!unquote(file.readLine(), kName, name))
+        return false;
+    if (version == "2,\n" && !unquote(file.readLine(), kNotes, notes))
+        return false;
+    if (file.read(kElements.size()) != kElements)
+        return false;
+    return file.size() >= kTail.size() && file.seek(file.size() - kTail.size()) && file.read(kTail.size()) == kTail;
+}
+
+QString beginningOf(const QString &notes)
+{
+    static const QRegularExpression signs(QStringLiteral("^(\\s|#+\\s|>|[-*+]\\s|\\d+[.)]\\s|\\[[ xX]\\]\\s)+|\\*\\*|__|~~|`"));
+    for (const QStringView line : QStringView(notes).split(u'\n')) {
+        const QString plain = line.left(400).toString().remove(signs).simplified();
+        if (std::ranges::any_of(plain, [](QChar c) { return c.isLetterOrNumber(); }))
+            return plain.left(120);
+    }
+    return {};
 }
 
 struct Known {
@@ -130,6 +179,7 @@ struct Known {
     qint64 size = 0;
     QString name;
     bool readable = true;
+    QString beginning;
 };
 // What list() found out before, by path. Shared by copies of a store, on any thread.
 QMutex knownLock;
@@ -157,7 +207,7 @@ BoardStore::Loaded BoardStore::load(const QString &id) const
         result.error = file.error;
         return result;
     }
-    Board board{id, {}, {}};
+    Board board{id, {}, {}, {}};
     if (const QString problem = parse(file.data, &board); !problem.isEmpty()) {
         result.error = QStringLiteral("%1 cannot be opened: %2. The file is left as it is.").arg(path, problem);
         return result;
@@ -175,9 +225,9 @@ WriteResult BoardStore::save(const Board &board, const QByteArray &expected, OnC
     if (const QString problem = problemWith(m_folder); !problem.isEmpty())
         return {WriteResult::Error, {}, problem};
     const QString path = pathOf(m_folder, board.id);
-    if (board.elements.isEmpty() && readFile(path).status == ReadResult::Missing)
+    if (board.isBlank() && readFile(path).status == ReadResult::Missing)
         return {WriteResult::Unchanged, {}, {}};
-    return writeFile(path, write(board), expected, m_folder.backups, onConflict);
+    return writeFile(path, write(board), expected, m_folder.backups, onConflict, {sizeOfNotes, sizeOfDrawing});
 }
 
 QString BoardStore::keepCopy(const Board &board) const
@@ -186,7 +236,7 @@ QString BoardStore::keepCopy(const Board &board) const
         return QStringLiteral("Not a valid board");
     if (const QString problem = problemWith(m_folder); !problem.isEmpty())
         return problem;
-    if (board.elements.isEmpty())
+    if (board.isBlank())
         return {};
     return scrapbook::keepCopy(pathOf(m_folder, board.id), write(board), m_folder.backups);
 }
@@ -200,22 +250,25 @@ QList<BoardStore::Info> BoardStore::list() const
         if (!validId(id) || !file.fileName().endsWith(kSuffix))
             continue;
         const QString path = file.filePath();
-        Known known{file.lastModified(), file.size(), {}, true};
+        Known known{file.lastModified(), file.size(), {}, true, {}};
         {
             const QMutexLocker lock(&knownLock);
             const auto it = knownBoards.constFind(path);
             if (it != knownBoards.cend() && it->modified == known.modified && it->size == known.size) {
-                found.append({id, it->name, it->modified, it->readable});
+                found.append({id, it->name, it->modified, it->readable, it->beginning});
                 continue;
             }
         }
         QFile handle(path);
-        if (!handle.open(QIODevice::ReadOnly) || !peek(handle, &known.name)) {
+        QString notes;
+        if (!handle.open(QIODevice::ReadOnly) || !peek(handle, &known.name, &notes)) {
             const Loaded loaded = load(id);
             known.readable = loaded.status == ReadResult::Ok;
             known.name = loaded.board.name; // the id when unreadable
+            notes = loaded.board.notes;
         }
-        found.append({id, known.name, known.modified, known.readable});
+        known.beginning = beginningOf(notes);
+        found.append({id, known.name, known.modified, known.readable, known.beginning});
         const QMutexLocker lock(&knownLock);
         knownBoards.insert(path, known);
     }
@@ -223,6 +276,14 @@ QList<BoardStore::Info> BoardStore::list() const
         return a.modified != b.modified ? a.modified > b.modified : a.id > b.id;
     });
     return found;
+}
+
+QString BoardStore::Info::made() const
+{
+    static const QRegularExpression ours(QStringLiteral("\\A\\d{8}-\\d{6}-"));
+    if (ours.matchView(id).hasMatch())
+        return id;
+    return modified.toString(QStringLiteral("yyyyMMdd-HHmmss-")) + id;
 }
 
 QString BoardStore::trash(const QString &id)

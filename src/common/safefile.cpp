@@ -121,6 +121,23 @@ bool losesUnsavedGrowth(const QString &backupDir, const QList<Backup> &backups,
     return old.size() > largest + slack;
 }
 
+// The same, for one part of the contents.
+bool losesUnsavedGrowth(const QString &backupDir, const QList<Backup> &backups,
+                        const QByteArray &old, const QByteArray &next, Measure measure)
+{
+    const qint64 before = measure(old), after = measure(next);
+    if (after >= before)
+        return false;
+    const QDate today = QDate::currentDate();
+    qint64 largest = 0;
+    for (const Backup &b : backups) {
+        if (b.time.toLocalTime().date() == today)
+            largest = std::max(largest, measure(readFile(QDir(backupDir).filePath(b.name)).data));
+    }
+    const qint64 slack = after == 0 ? 0 : std::max<qint64>(64, largest / 4);
+    return before > largest + slack;
+}
+
 bool makeBackup(const QString &backupDir, const QString &fileName, const QByteArray &data, QString *error)
 {
     if (!makeDirs(backupDir, error))
@@ -186,7 +203,7 @@ ReadResult readFile(const QString &path)
 }
 
 WriteResult writeFile(const QString &path, const QByteArray &data, const QByteArray &expected,
-                      const QString &backupDir, OnConflict onConflict)
+                      const QString &backupDir, OnConflict onConflict, const QList<Measure> &measures)
 {
     const ReadResult current = readFile(path);
     if (current.status == ReadResult::Error)
@@ -203,7 +220,10 @@ WriteResult writeFile(const QString &path, const QByteArray &data, const QByteAr
     // An empty file holds nothing worth a backup slot.
     const QList<Backup> backups = listBackups(backupDir, target.fileName());
     if (!current.data.isEmpty()
-        && (unexpected || !backedUpToday(backups) || losesUnsavedGrowth(backupDir, backups, current.data, data))
+        && (unexpected || !backedUpToday(backups) || losesUnsavedGrowth(backupDir, backups, current.data, data)
+            || std::ranges::any_of(measures, [&](Measure measure) {
+                   return losesUnsavedGrowth(backupDir, backups, current.data, data, measure);
+               }))
         && !makeBackup(backupDir, target.fileName(), current.data, &error)) {
         return failure(QStringLiteral("Not saved, because the old version could not be backed up: %1").arg(error));
     }

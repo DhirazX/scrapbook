@@ -32,7 +32,8 @@ const QString kPaperStyle = QStringLiteral("paperStyle");
 const QString kTextSize = QStringLiteral("textSize");
 const QString kAccent = QStringLiteral("accent");
 const QString kStartOn = QStringLiteral("startOn");
-const QString kLastSection = QStringLiteral("lastSection");
+const QString kNotesShare = QStringLiteral("notesShare");
+constexpr double kLeastShare = 0.2, kMostShare = 0.8, kUsualShare = 0.4;
 const QString kLastBoard = QStringLiteral("lastBoard");
 const QString kJournalFolder = QStringLiteral("journalFolder");
 const QString kBoardsFolder = QStringLiteral("boardsFolder");
@@ -585,7 +586,9 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     m_textSize = readEnum(m_file, kTextSize, Medium);
     m_accent = readEnum(m_file, kAccent, Rust);
     m_startOn = readEnum(m_file, kStartOn, LastUsed);
-    m_lastSection = m_file.value(kLastSection).toString();
+    bool isNumber = false;
+    const double share = m_file.value(kNotesShare).toDouble(&isNumber);
+    m_notesShare = isNumber && share >= kLeastShare && share <= kMostShare ? share : kUsualShare;
     m_lastBoard = m_file.value(kLastBoard).toString();
     m_journalFolder = readFolder(m_file, kJournalFolder);
     m_boardsFolder = readFolder(m_file, kBoardsFolder);
@@ -656,13 +659,16 @@ void Settings::setStartOn(StartOn start)
     emit startOnChanged();
 }
 
-void Settings::setLastSection(const QString &section)
+void Settings::setNotesShare(double share)
 {
-    if (m_lastSection == section)
+    if (!(share >= kLeastShare)) // also catches what is not a number
+        share = kLeastShare;
+    share = std::min(share, kMostShare);
+    if (m_notesShare == share)
         return;
-    m_lastSection = section;
-    persist(m_file.fileName(), kLastSection, section);
-    emit lastChanged();
+    m_notesShare = share;
+    persist(m_file.fileName(), kNotesShare, share);
+    emit notesShareChanged();
 }
 
 void Settings::setLastBoard(const QString &id)

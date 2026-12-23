@@ -1,0 +1,112 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+// Lined paper with a text editor on it. What the text is and where it is kept is up to
+// whoever attaches `editor` to a MarkdownEditor.
+Item {
+    id: area
+
+    readonly property alias editor: editor
+    property MarkdownEditor markdown: null // styled to match the theme
+    property string placeholder
+    property real sideMargin: 48
+    signal typed() // the user pressed a key that writes
+
+    function scrollToTop() { page.contentY = 0 }
+    function turnPage() { turning.restart() }
+    function select(position: int, length: int) {
+        editor.select(position, position + length)
+        editor.forceActiveFocus()
+    }
+
+    NumberAnimation { id: turning; target: editor; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutQuad }
+
+    // Read through properties, so a theme change recolours the text.
+    readonly property color markerColor: Theme.marker
+    readonly property color accentColor: Theme.accent
+    function recolour() { if (markdown) markdown.setColors(markerColor, accentColor) }
+    onMarkerColorChanged: recolour()
+    onAccentColorChanged: recolour()
+    Binding { target: area.markdown; property: "lineHeight"; value: Theme.lineHeight; when: area.markdown !== null }
+    Binding { target: area.markdown; property: "textSize"; value: Theme.textSize; when: area.markdown !== null }
+    Component.onCompleted: recolour()
+
+    Paper {
+        anchors.fill: page
+        style: Settings.paperStyle
+        lineHeight: Theme.lineHeight
+        contentY: page.contentY
+        columnX: editor.x
+        columnWidth: editor.width
+    }
+
+    Flickable {
+        id: page
+        anchors { fill: parent; topMargin: 12 }
+        contentWidth: width
+        contentHeight: Math.max(height, editor.height + height / 3)
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.vertical: ScrollBar {}
+
+        function reveal(r) {
+            const margin = Theme.lineHeight
+            if (r.y < contentY)
+                contentY = r.y
+            else if (r.y + r.height > contentY + height - margin)
+                contentY = r.y + r.height - height + margin
+        }
+
+        TapHandler { onTapped: editor.forceActiveFocus() }
+
+        TextEdit {
+            id: editor
+            width: Math.max(80, Math.min(page.width - 2 * area.sideMargin, Theme.columnWidth))
+            height: Math.max(implicitHeight, page.height)
+            anchors.horizontalCenter: parent.horizontalCenter
+            wrapMode: TextEdit.Wrap
+            textFormat: TextEdit.PlainText
+            color: Theme.ink
+            font { family: Theme.family; pixelSize: Theme.textSize }
+            selectByMouse: true
+            persistentSelection: true
+            selectionColor: Theme.selection
+            selectedTextColor: color
+            focus: true
+            onCursorRectangleChanged: page.reveal(cursorRectangle)
+            Keys.onPressed: event => {
+                event.accepted = false
+                if (event.text !== "" && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)))
+                    area.typed()
+            }
+
+            cursorDelegate: Rectangle {
+                id: caret
+                width: 2
+                radius: 1
+                color: Theme.accent
+                visible: editor.activeFocus && !editor.readOnly && lit
+                property bool lit: true
+                Timer {
+                    id: blink
+                    interval: 550
+                    repeat: true
+                    running: editor.activeFocus
+                    onTriggered: caret.lit = !caret.lit
+                }
+                Connections {
+                    target: editor
+                    function onCursorRectangleChanged() { caret.lit = true; if (blink.running) blink.restart() }
+                }
+            }
+
+            InkText {
+                visible: editor.length === 0
+                y: Theme.lineHeight - height
+                text: area.placeholder
+                color: Theme.faint
+                font.pixelSize: Theme.textSize
+            }
+        }
+    }
+}
