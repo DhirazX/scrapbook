@@ -144,6 +144,56 @@ private slots:
         QCOMPARE(m_settings->accent(), Settings::Plum);
     }
 
+    void sidebarAndPinsAreKept()
+    {
+        QVERIFY(m_settings->sidebarOpen()); // on the very first run
+        QVERIFY(m_settings->pinnedPages().isEmpty());
+        QSignalSpy spy(m_settings.get(), &Settings::pinnedPagesChanged);
+        m_settings->setSidebarOpen(false);
+        QCOMPARE(m_settings->setPinned("a, b", true), QString()); // one, whatever is in it
+        open();
+        QVERIFY(!m_settings->sidebarOpen());
+        QCOMPARE(m_settings->pinnedPages(), QStringList{"a, b"});
+        QCOMPARE(m_settings->setPinned("c", true), QString());
+        QCOMPARE(m_settings->setPinned("c", true), QString());
+        QCOMPARE(m_settings->setPinned("", true), QString());
+        open();
+        QCOMPARE(m_settings->pinnedPages(), (QStringList{"a, b", "c"}));
+        m_settings->setPinned("a, b", false);
+        m_settings->setPinned("c", false);
+        open();
+        QVERIFY(m_settings->pinnedPages().isEmpty());
+    }
+
+    void pinsSurviveADamagedFile()
+    {
+        put(file(), "[General]\npinnedPages=a, b, a\n\x01\x02 nonsense \xff\n");
+        open();
+        QCOMPARE(m_settings->pinnedPages(), (QStringList{"a", "b"}));
+        m_settings->setSidebarOpen(false);
+        open();
+        QCOMPARE(m_settings->pinnedPages(), (QStringList{"a", "b"}));
+    }
+
+    void aPinThatCannotBeSavedIsRefused()
+    {
+        if (geteuid() == 0)
+            QSKIP("root ignores permissions");
+        QCOMPARE(m_settings->setPinned("a", true), QString());
+        QSignalSpy spy(m_settings.get(), &Settings::pinnedPagesChanged);
+        QVERIFY(QFile::setPermissions(file(), QFile::ReadOwner));
+        QVERIFY(QFile::setPermissions(at("config"), QFile::ReadOwner | QFile::ExeOwner));
+        const QString add = m_settings->setPinned("b", true), drop = m_settings->setPinned("a", false);
+        QVERIFY(QFile::setPermissions(at("config"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QVERIFY(QFile::setPermissions(file(), QFile::ReadOwner | QFile::WriteOwner));
+        QVERIFY(!add.isEmpty());
+        QVERIFY(!drop.isEmpty());
+        QCOMPARE(spy.count(), 0);
+        QCOMPARE(m_settings->pinnedPages(), QStringList{"a"});
+        open();
+        QCOMPARE(m_settings->pinnedPages(), QStringList{"a"});
+    }
+
     void unknownValuesFallBack()
     {
         put(file(), "[General]\ncolorMode=Neon\npaperStyle=99\ntextSize=Large\njournalFolder=not/absolute\n");

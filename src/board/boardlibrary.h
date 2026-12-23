@@ -68,6 +68,9 @@ public:
 
     Q_INVOKABLE QString rename(const QString &id, const QString &name); // "" or the reason; any board
     Q_INVOKABLE QString trash(const QString &id);                       // if current, opens another
+    // Opens a copy of a page as a new one, "Name copy". The open page is saved first.
+    // "" or the reason; then nothing was made.
+    Q_INVOKABLE QString duplicate(const QString &id);
     Q_INVOKABLE bool flush();
     Q_INVOKABLE void keepMine();
     Q_INVOKABLE void useDisk();
@@ -101,6 +104,7 @@ private:
     void show(const BoardStore::Loaded &loaded);
     void showNew();
     QString freshName() const;
+    QString copyName(const QString &name) const;
     const BoardStore::Info *info(const QString &id) const;
     void relist();
     void onEdited();

@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 namespace scrapbook {
@@ -29,6 +30,8 @@ class Settings : public QObject
     // Remembered by the app, not shown: the page last open, and the notes' share of the window.
     Q_PROPERTY(double notesShare READ notesShare WRITE setNotesShare NOTIFY notesShareChanged)
     Q_PROPERTY(bool notesHidden READ notesHidden WRITE setNotesHidden NOTIFY notesHiddenChanged)
+    Q_PROPERTY(bool sidebarOpen READ sidebarOpen WRITE setSidebarOpen NOTIFY sidebarOpenChanged)
+    Q_PROPERTY(QStringList pinnedPages READ pinnedPages NOTIFY pinnedPagesChanged)
     Q_PROPERTY(QString lastBoard READ lastBoard WRITE setLastBoard NOTIFY lastChanged)
     Q_PROPERTY(QString notice READ notice CONSTANT)
     Q_PROPERTY(bool journalFolderIsDefault READ journalFolderIsDefault NOTIFY journalFolderChanged)
@@ -65,6 +68,13 @@ public:
     void setNotesShare(double share);
     bool notesHidden() const { return m_notesHidden; }
     void setNotesHidden(bool hidden);
+    bool sidebarOpen() const { return m_sidebarOpen; }
+    void setSidebarOpen(bool open);
+    // Ids of pages kept at the top of the list, here so that pinning never touches a page's
+    // file. An id stays when its page cannot be found: the folder may be on another drive.
+    QStringList pinnedPages() const { return m_pinnedPages; }
+    // Returns "" or the reason; then nothing has changed.
+    Q_INVOKABLE QString setPinned(const QString &id, bool pinned);
     QString lastBoard() const { return m_lastBoard; }
     void setLastBoard(const QString &id);
 
@@ -95,6 +105,8 @@ signals:
     void lastChanged();
     void notesShareChanged();
     void notesHiddenChanged();
+    void sidebarOpenChanged();
+    void pinnedPagesChanged();
     void journalFolderChanged();
     void boardsFolderChanged();
 
@@ -108,6 +120,8 @@ private:
     StartOn m_startOn = LastUsed;
     double m_notesShare = 0.4;
     bool m_notesHidden = false;
+    bool m_sidebarOpen = true;
+    QStringList m_pinnedPages;
     QString m_lastBoard;
     QString m_journalFolder; // empty = default
     QString m_boardsFolder;

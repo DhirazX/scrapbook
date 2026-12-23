@@ -8,14 +8,11 @@ Item {
     function flush(): bool { return journal.flush() }
     function refresh() { journal.refresh() }
     readonly property alias controller: journal
-    function focusEditor() { if (visible) writing.editor.forceActiveFocus() }
+    function focusEditor() { if (visible && enabled) writing.editor.forceActiveFocus() }
     function show(day: string, position: int, length: int) {
         if (journal.open(day) && position >= 0)
             writing.select(position, length)
     }
-
-    // The user changed the text.
-    signal edited()
 
     onVisibleChanged: if (visible) writing.editor.forceActiveFocus(); else journal.flush()
 
@@ -34,10 +31,10 @@ Item {
         }
     }
 
-    Shortcut { enabled: view.visible; sequence: "Alt+Left"; onActivated: journal.step(-1) }
-    Shortcut { enabled: view.visible; sequence: "Alt+Right"; onActivated: journal.step(1) }
-    Shortcut { enabled: view.visible; sequence: "Ctrl+T"; onActivated: journal.openToday() }
-    Shortcut { enabled: view.visible; sequences: [StandardKey.Save]; onActivated: journal.flush() }
+    Shortcut { enabled: view.enabled; sequence: "Alt+Left"; onActivated: journal.step(-1) }
+    Shortcut { enabled: view.enabled; sequence: "Alt+Right"; onActivated: journal.step(1) }
+    Shortcut { enabled: view.enabled; sequence: "Ctrl+T"; onActivated: journal.openToday() }
+    Shortcut { enabled: view.enabled; sequences: [StandardKey.Save]; onActivated: journal.flush() }
 
     // Problems with saving stay visible until they are dealt with.
     Rectangle {
@@ -78,7 +75,6 @@ Item {
         anchors { top: problem.active ? problem.bottom : parent.top; left: parent.left; right: parent.right; bottom: parent.bottom }
         markdown: journal.markdown
         placeholder: qsTr("Dear diary…")
-        onTyped: view.edited()
         Connections {
             target: writing.editor
             function onActiveFocusChanged() { if (!writing.editor.activeFocus) journal.flush() }

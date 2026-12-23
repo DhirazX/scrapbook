@@ -4,6 +4,8 @@ A small, offline app for thinking on Linux, in a handwriting font.
 
 - **Pages:** notes on the left, a sketchy whiteboard on the right. Make one whenever you have something to work out.
 - **Journal:** one page per day, with live Markdown formatting and a calendar.
+- **Sidebar:** every page and the last few days, one click away. Ctrl+B opens and closes it; right-click a page to
+  rename, pin, duplicate or throw it away.
 - **Search:** Ctrl+F finds anything in either, from anywhere.
 
 Everything saves by itself, to plain files on your computer.
@@ -56,7 +58,7 @@ Press **F1** in the app for all its keys.
 | Older copies | `~/Scrapbook/.backups/` |
 | Settings | `~/.config/scrapbook/settings.ini` |
 
-Both folders can be changed under the gear. To back everything up, copy `~/Scrapbook`
+Both folders can be changed in the settings, at the bottom of the sidebar. To back everything up, copy `~/Scrapbook`
 (and any folder you chose yourself).
 
 **Getting an older version back:** close the app, find the day or page in `.backups/`,

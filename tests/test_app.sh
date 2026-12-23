@@ -6,8 +6,15 @@ work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 day=$(date +%F)
 
+# Most tests aim at places in a window without the sidebar; those about it say sidebar=open.
+settle() { # folder
+    mkdir -p "$1"
+    [ -n "$sidebar" ] || [ -e "$1/settings.ini" ] || printf '[General]\nsidebarOpen=false\n' > "$1/settings.ini"
+}
+
 check() { # name, starting text, keys, expected text
     data=$work/$1
+    settle "$data"
     mkdir -p "$data/journal/$day"
     printf '%s' "$2" > "$data/journal/$day/entry.md"
     SCRAPBOOK_DATA=$data SCRAPBOOK_SHOT=$data/shot.png SCRAPBOOK_KEYS=$3 "$app" --journal 2> "$data/log" \
@@ -35,7 +42,7 @@ wait
 # Runs the app once more in an existing folder: name, keys, arguments.
 again() {
     data=$work/$1; keys=$2; shift 2
-    mkdir -p "$data"
+    settle "$data"
     SCRAPBOOK_DATA=$data SCRAPBOOK_SHOT=$data/shot.png SCRAPBOOK_KEYS=$keys "$app" "$@" 2> "$data/log" \
         || { echo "FAIL $data: exited with an error"; cat "$data/log"; touch "$work/failed"; }
     if grep -E 'qml|QML|TypeError|ReferenceError|runtime error' "$data/log"; then
@@ -63,7 +70,7 @@ expect() { # name, got, wanted
     again popup "click:707:760,click:700:300,h,i,Ctrl+Comma,F12,F12,Backspace,F12" --board
     expect popup_keeps_text "$(grep -c '"text":"hi"' "$work"/popup/boards/*.json)" "1" ) &
 (   # Killed in the middle of typing on a board.
-    mkdir -p "$work/kill"
+    settle "$work/kill"
     SCRAPBOOK_DATA=$work/kill SCRAPBOOK_SHOT=$work/kill/x.png \
         SCRAPBOOK_KEYS="click:707:760,click:700:300,h,i,$(printf 'F12,%.0s' $(seq 120))" "$app" --board 2> /dev/null & pid=$!
     sleep 5; kill -9 $pid; wait $pid 2> /dev/null
@@ -118,7 +125,7 @@ wait
     again pick "a,Ctrl+F,F12,F12,h,e,l,Return,F12,F12,F12,F12,F12,F12,z" --board
     expect search_opens_day "$(notes pick) $(cat "$work/pick/journal/$day/entry.md")" "a zlo" ) &
 (   # Killed while writing notes.
-    mkdir -p "$work/killnotes"
+    settle "$work/killnotes"
     SCRAPBOOK_DATA=$work/killnotes SCRAPBOOK_SHOT=$work/killnotes/x.png \
         SCRAPBOOK_KEYS="h,i,$(printf 'F12,%.0s' $(seq 120))" "$app" --board 2> /dev/null & pid=$!
     sleep 5; kill -9 $pid; wait $pid 2> /dev/null
@@ -137,13 +144,116 @@ three() {
     done
 }
 export XDG_DATA_HOME=$work/trash
-(   # A double click on the bin takes one board, not the next one too.
+names() { for page in "$work/$1"/boards/*.json; do sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' "$page"; echo; done | grep . | sort | tr '\n' ' '; }
+setting() { sed -n "s/^$2=//p" "$work/$1/settings.ini"; }
+state() { stat -c '%n %Y %s' "$work/$1"/boards/*.json | sed 's/.*boards.//'; cat "$work/$1"/boards/*.json | cksum; }
+f=F12,F12,F12,F12,F12,F12
+long=$(printf 'F12,%.0s' $(seq 80))
+# With three pages in the sidebar (b3, b2, b1), their rows are at 186, 220 and 254.
+pull=hold:100:220,pull:104:223,pull:115:235,pull:130:260,F12,F12,F12,pull:400:400,F12,drop:400:400
+sidebar=open
+(   # Throwing away twice in a row by mistake takes one page, not the next one too.
     three bin
-    again bin "F12,F12,Ctrl+P,F12,F12,F12,F12,click:760:156,click:760:156,F12"
-    expect double_click_trashes_one "$(boards bin)" "2" ) &
-(   # Escape leaves the name as it was, then closes the list, then keys draw again.
+    again bin "$f,Ctrl+P,$f,Delete,$f,Return,F12,Delete,F12,Return,$f"
+    expect double_trash_takes_one "$(boards bin)" "2" ) &
+(   # Escape leaves the name as it was, then the sidebar, then keys draw again.
     three name
-    again name "F12,F12,Ctrl+P,F12,F12,F12,F12,click:726:156,F12,x,Escape,F12,Escape,F12,drag:600:300:800:420"
-    expect rename_cancelled "$(cat "$work"/name/boards/*.json | grep -c '"x"$\|"name": *"x"') $(elements name)" "0 4" ) &
+    again name "$f,Ctrl+P,Down,F2,F12,x,Escape,F12,Escape,F12,drag:900:300:1000:420"
+    expect rename_cancelled "$(names name)$(elements name)" "b1 b2 b3 4" ) &
+(   # Open the first time, without being asked for; a click opens a page, ready to write on.
+    three row
+    again row "$f,click:100:220,F12,F12,z"
+    expect sidebar_opens_pages "$(grep -l 'z"' "$work"/row/boards/*.json | sed 's/.*boards.//') $(setting row lastBoard)" "board2.json board2" ) &
+(   # Closed, it stays closed next time, and what is typed meanwhile is kept.
+    three closed
+    again closed "$f,Ctrl+B,x,$f"
+    again closed "$f,click:100:220,y"
+    expect sidebar_stays_closed "$(setting closed sidebarOpen) $(setting closed lastBoard) $(notes closed | tr -d 'xy')" "false board3 "
+    again closed "$f,click:28:28,$f,click:100:220,$f"
+    expect sidebar_stays_open "$(setting closed sidebarOpen) $(setting closed lastBoard)" "true board2" ) &
 wait
+(   # What was just written is saved with its own page.
+    three switch
+    again switch "$f,a,click:100:220,b,click:100:254,c,Ctrl+P,Return,d"
+    expect switching_saves "$(for n in 3 2 1; do sed -n 's/^  "notes": ".*\\n\(.*\)",$/\1/p' "$work/switch/boards/board$n.json"; done | tr '\n' ' ')" "a b cd " ) &
+(   # Looking at days makes no files; writing on one does.
+    three days; before=$(state days)
+    again days "$f,click:100:658,$f,click:100:692,$f,click:100:624,$f,Ctrl+1,$f"
+    expect days_leave_nothing "$(find "$work/days/journal" -name '*.md' 2>/dev/null | wc -l) $(state days)" "0 $before"
+    again days "$f,click:100:658,$f,s"
+    expect sidebar_opens_days "$(cat "$work/days/journal/$(date -d yesterday +%F)/entry.md") $(ls "$work/days/journal")" "s $(date -d yesterday +%F)" ) &
+(   # A pin moves the page to the top and touches no file; throwing the page away forgets it.
+    three pin; before=$(state pin)
+    again pin "$f,Ctrl+P,Down,Down,Menu,F12,Down,F12,Return,$f,Escape"
+    expect pin_is_kept_apart "$(setting pin pinnedPages) $(state pin)" "board1 $before"
+    again pin "$f,click:100:186,$f"
+    expect pinned_is_first "$(setting pin lastBoard)" "board1"
+    again pin "$f,Ctrl+P,Delete,F12,F12,Return,$f"
+    expect trash_forgets_the_pin "$(names pin)$(setting pin pinnedPages)" "b2 b3 " ) &
+(   # From the menu of a row.
+    three copy
+    again copy "$f,rclick:100:220,$f,click:150:311,$f,q"
+    expect duplicate "$(names copy)$(notes copy)" "b1 b2 b2 copy b3 q" ) &
+wait
+(   # Renaming in the row, by keys; what follows does not reach the page.
+    three inrow
+    again inrow "$f,Ctrl+P,Down,F2,F12,x,y,Return,F12,z,$f"
+    expect rename_in_the_row "$(names inrow)$(grep -c 'z"' "$work"/inrow/boards/*.json | grep -vc ':0')" "b1 b3 xy 0" ) &
+(   # After the mouse did something in the sidebar, the keys are still with the page.
+    three mouse
+    again mouse "$f,rclick:100:220,$f,click:150:277,$f,z,rclick:100:254,$f,Escape,F12,y,$f"
+    expect keys_stay_with_the_page "$(setting mouse pinnedPages) $(sed -n 's/^  "notes": "\(.*\)",$/\1/p' "$work/mouse/boards/board3.json")" 'board2 # b3\nzy' ) &
+(   # The name follows the title.
+    three live
+    again live "$f,Ctrl+Home,End,q,$f,$f,$f"
+    expect title_renames "$(names live)" "b1 b2 b3q " ) &
+if [ "$(id -u)" != 0 ]; then
+(   # A folder that cannot be written to: nothing changes, and nothing breaks.
+    three stuck; printf '[General]\npinnedPages=board2\n' > "$work/stuck/settings.ini"
+    before=$(state stuck); chmod 500 "$work/stuck/boards"
+    again stuck "$f,Ctrl+P,Up,F12,Delete,F12,Return,$f,F2,F12,x,Return,$f,Menu,F12,Down,Down,F12,Return,$f"
+    chmod 700 "$work/stuck/boards"
+    expect refused_changes_change_nothing "$(state stuck) $(setting stuck pinnedPages)" "$before board2" ) &
+fi
+(   # Changed by another program: the page stays, with what was written, until that is settled.
+    three clash; other=$(cksum < "$work/clash/boards/board2.json")
+    { sleep 3; sed -i 's/"name": *"b3"/"name":"theirs"/' "$work/clash/boards/board3.json"; } &
+    again clash "a,$long,b,click:100:220,F12,z,$f"
+    wait
+    expect conflict_stays_put "$(names clash)$(setting clash lastBoard) $(cksum < "$work/clash/boards/board2.json")" "b1 b2 theirs board3 $other" ) &
+wait
+(   # A click with a slightly unsteady hand is still a click.
+    three shaky
+    again shaky "$f,hold:100:220,pull:103:222,drop:104:223,F12,F12,u"
+    expect a_shaky_click_opens "$(setting shaky lastBoard) $(notes shaky)" "board2 u" ) &
+(   # A narrow window starts uncovered, whatever the setting; covered, the page gets no keys or clicks.
+    three narrow; printf '[General]\nsidebarOpen=true\n' > "$work/narrow/settings.ini"
+    again narrow "size:800:800,$f,x,Ctrl+B,$f,y,Ctrl+\\,Alt+Left,drag:500:600:700:700,$f,z,$f,Ctrl+B,$f,w,Escape,q"
+    expect narrow_is_not_covered "$(notes narrow) $(elements narrow) $(setting narrow notesHidden)$(setting narrow lastBoard)" "xzq 3 board3"
+    expect narrow_keeps_the_setting "$(setting narrow sidebarOpen)" "true"
+    again narrow "size:800:800,$f,Ctrl+B,$f,click:100:220,$f,k,drag:500:600:700:700"
+    expect narrow_closes_after_a_pick "$(setting narrow lastBoard) $(elements narrow) $(grep -c '\\nk"' "$work/narrow/boards/board2.json")" "board2 4 1" ) &
+(   # Picking a page up is not a click on it.
+    three lift
+    again lift "$f,$pull,$f,Ctrl+P,Escape,F12,w"
+    expect dragging_is_not_clicking "$(setting lift lastBoard) $(notes lift)" "board3 w" ) &
+(   # Nor in a narrow window, where the sidebar makes way for it.
+    three liftover
+    again liftover "size:800:800,$f,Ctrl+B,$f,$pull,$f,v"
+    expect dragging_uncovers_the_page "$(setting liftover lastBoard) $(notes liftover)" "board3 v" ) &
+(   # The journal first: keys stay there although the pages are being listed behind it.
+    three diary; printf '[General]\nstartOn=StartJournal\n' > "$work/diary/settings.ini"; before=$(state diary)
+    again diary "h,i,$f,j"
+    expect journal_with_sidebar "$(cat "$work/diary/journal/$day/entry.md") $(state diary)" "hij $before"
+    again diary "$f,click:100:220,$f,k"
+    expect from_journal_to_page "$(grep -l '\\nk"' "$work"/diary/boards/*.json | sed 's/.*boards.//')" "board2.json" ) &
+(   # A second launch gets past an open menu.
+    three past
+    again past "$f,Ctrl+P,Menu,${long}x" &
+    sleep 3
+    SCRAPBOOK_DATA=$work/past "$app" --new 2> /dev/null
+    wait
+    expect second_launch_closes_menu "$(boards past) $(notes past)" "4 x" ) &
+wait
+sidebar=
 [ ! -e "$work/failed" ]

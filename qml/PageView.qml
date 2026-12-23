@@ -7,7 +7,6 @@ Item {
 
     readonly property alias library: library
     readonly property alias canvas: surface.canvas
-    signal edited() // something was typed in the notes
 
     // False if something is still unsaved.
     function flush(): bool { canvas.finish(); return library.flush() }
@@ -16,7 +15,7 @@ Item {
     function refresh() { surface.syncDraft(); library.refresh() }
     // The writing, or the drawing while the writing is hidden: hidden things never get keys.
     function focusNotes() {
-        if (!visible)
+        if (!visible || !enabled) // disabled while something lies over it
             return
         if (Settings.notesHidden)
             canvas.forceActiveFocus()
@@ -30,7 +29,7 @@ Item {
     }
     // Back to whichever side was in use, after a popup.
     property bool drawingLast: false
-    function refocus() { if (visible && drawingLast) canvas.forceActiveFocus(); else focusNotes() }
+    function refocus() { if (visible && enabled && drawingLast) canvas.forceActiveFocus(); else focusNotes() }
     Connections { target: notes.editor; function onActiveFocusChanged() { if (notes.editor.activeFocus) view.drawingLast = false } }
     Connections { target: surface.canvas; function onActiveFocusChanged() { if (surface.canvas.activeFocus) view.drawingLast = true } }
     function newPage() {
@@ -49,15 +48,17 @@ Item {
     }
     function step(direction: int) { canvas.finish(); library.step(direction); focusNotes() }
     function openLast() { library.openLast(Settings.lastBoard) }
-    function closePopups() { if (pages.item) pages.item.close() }
-    function showPages(anchor: Item) { canvas.finish(); pages.active = true; pages.item.parent = anchor; pages.item.open() }
+    // Any page, open or not. "" or why it could not be done.
+    function rename(id: string, name: string): string { canvas.finish(); return library.rename(id, name) }
+    function duplicate(id: string): string { canvas.finish(); return library.duplicate(id) }
+    function trash(id: string): string { canvas.finish(); return library.trash(id) }
 
     onVisibleChanged: if (visible) refocus(); else flush()
 
-    Shortcut { enabled: view.visible; sequence: "Alt+Left"; onActivated: view.step(-1) }
-    Shortcut { enabled: view.visible; sequence: "Alt+Right"; onActivated: view.step(1) }
-    Shortcut { enabled: view.visible; sequence: "Ctrl+\\"; onActivated: view.toggleNotes() }
-    Shortcut { enabled: view.visible; sequences: [StandardKey.Save]; onActivated: view.save() }
+    Shortcut { enabled: view.enabled; sequence: "Alt+Left"; onActivated: view.step(-1) }
+    Shortcut { enabled: view.enabled; sequence: "Alt+Right"; onActivated: view.step(1) }
+    Shortcut { enabled: view.enabled; sequence: "Ctrl+\\"; onActivated: view.toggleNotes() }
+    Shortcut { enabled: view.enabled; sequences: [StandardKey.Save]; onActivated: view.save() }
 
     BoardLibrary {
         id: library
@@ -103,7 +104,6 @@ Item {
         placeholder: qsTr("Think out loud…")
         sideMargin: 32
         titled: true
-        onTyped: view.edited()
         Component.onCompleted: library.notes.item = editor
     }
 
@@ -147,8 +147,8 @@ Item {
         }
 
         BoardTools {
-            // Smaller when there is little room; clear of the gear when that is below the notes.
-            readonly property real start: view.stacked ? 64 : 64 - 52 * view.shown
+            // Smaller when there is little room.
+            readonly property real start: 12
             anchors { bottom: parent.bottom; bottomMargin: 16 }
             transformOrigin: Item.BottomLeft
             scale: Math.min(1, (parent.width - start - 12) / width)
@@ -251,18 +251,6 @@ Item {
                 TextButton { highlighted: true; visible: library.state === BoardLibrary.Conflict; text: qsTr("use the file on disk"); onClicked: { surface.canvas.finish(); library.useDisk(); view.focusNotes() } }
                 TextButton { highlighted: true; visible: library.state === BoardLibrary.SaveFailed; text: qsTr("try again"); onClicked: { view.flush(); view.focusNotes() } }
             }
-        }
-    }
-
-    // Built the first time it is opened.
-    Loader {
-        id: pages
-        active: false
-        sourceComponent: PagesPanel {
-            library: view.library
-            onPicked: id => { close(); view.openPage(id) }
-            onNewWanted: { close(); view.newPage() }
-            onClosed: view.refocus()
         }
     }
 }

@@ -6,6 +6,7 @@ QtObject {
         || (Settings.colorMode === Settings.FollowSystem && Application.styleHints.colorScheme === Qt.Dark)
 
     readonly property color paper: dark ? "#181a1f" : "#fbf6ec"
+    readonly property color sidebar: dark ? "#14161a" : "#f5eee0"
     readonly property color card: dark ? "#252830" : "#fffdf8"
     readonly property color rule: dark ? "#343842" : "#e4dccb"
     readonly property color ink: dark ? "#ebe6da" : "#2f2a26"

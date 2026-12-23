@@ -33,6 +33,8 @@ const QString kTextSize = QStringLiteral("textSize");
 const QString kAccent = QStringLiteral("accent");
 const QString kStartOn = QStringLiteral("startOn");
 const QString kNotesHidden = QStringLiteral("notesHidden");
+const QString kSidebarOpen = QStringLiteral("sidebarOpen");
+const QString kPinnedPages = QStringLiteral("pinnedPages");
 const QString kNotesShare = QStringLiteral("notesShare");
 constexpr double kLeastShare = 0.2, kMostShare = 0.8, kUsualShare = 0.4;
 const QString kLastBoard = QStringLiteral("lastBoard");
@@ -588,6 +590,10 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     m_accent = readEnum(m_file, kAccent, Rust);
     m_startOn = readEnum(m_file, kStartOn, LastUsed);
     m_notesHidden = m_file.value(kNotesHidden).toString() == QStringLiteral("true");
+    m_sidebarOpen = m_file.value(kSidebarOpen).toString() != QStringLiteral("false");
+    m_pinnedPages = m_file.value(kPinnedPages).toStringList();
+    m_pinnedPages.removeAll(QString());
+    m_pinnedPages.removeDuplicates();
     bool isNumber = false;
     const double share = m_file.value(kNotesShare).toDouble(&isNumber);
     m_notesShare = isNumber && share >= kLeastShare && share <= kMostShare ? share : kUsualShare;
@@ -605,6 +611,8 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
             persist(file, kJournalFolder, m_journalFolder);
         if (!m_boardsFolder.isEmpty())
             persist(file, kBoardsFolder, m_boardsFolder);
+        if (!m_pinnedPages.isEmpty())
+            persist(file, kPinnedPages, m_pinnedPages);
         persistEnum(file, kColorMode, m_colorMode);
         persistEnum(file, kPaperStyle, m_paperStyle);
         persistEnum(file, kTextSize, m_textSize);
@@ -680,6 +688,31 @@ void Settings::setNotesHidden(bool hidden)
     m_notesHidden = hidden;
     persist(m_file.fileName(), kNotesHidden, hidden);
     emit notesHiddenChanged();
+}
+
+void Settings::setSidebarOpen(bool open)
+{
+    if (m_sidebarOpen == open)
+        return;
+    m_sidebarOpen = open;
+    persist(m_file.fileName(), kSidebarOpen, open);
+    emit sidebarOpenChanged();
+}
+
+QString Settings::setPinned(const QString &id, bool pinned)
+{
+    if (id.isEmpty() || m_pinnedPages.contains(id) == pinned)
+        return {};
+    QStringList next = m_pinnedPages;
+    if (pinned)
+        next.append(id);
+    else
+        next.removeAll(id);
+    if (!persist(m_file.fileName(), kPinnedPages, next.isEmpty() ? QVariant() : QVariant(next)))
+        return tr("The pin could not be changed, because the settings file could not be saved.");
+    m_pinnedPages = next;
+    emit pinnedPagesChanged();
+    return {};
 }
 
 void Settings::setLastBoard(const QString &id)
