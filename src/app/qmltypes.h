@@ -36,6 +36,7 @@ class Fonts : public QObject
 public:
     // Loads the font if need be, so ask only for one that is about to be shown.
     Q_INVOKABLE QString family(scrapbook::Settings::WritingFont font) const { return fontFamily(font); }
+    Q_INVOKABLE QString preview(scrapbook::Settings::WritingFont font) const { return previewFamily(font); }
 };
 
 struct BoardDocumentForQml {

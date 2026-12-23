@@ -304,7 +304,7 @@ Popup {
                                 id: sample
                                 y: 21 - baselineOffset
                                 text: face.name
-                                font { family: Fonts.family(face.index); pixelSize: [18, 19, 16][face.index] }
+                                font { family: Fonts.preview(face.index); pixelSize: [18, 19, 16][face.index] }
                                 color: face.active ? Theme.accent : face.hovered ? Theme.ink : Theme.faint
                             }
                         }

@@ -21,6 +21,14 @@ private slots:
         QVERIFY(QFontDatabase::applicationFontFamilies(1).isEmpty());
     }
 
+    void aSampleLoadsOneFile()
+    {
+        QCOMPARE(previewFamily(Settings::Serif), QStringLiteral("Liberation Serif"));
+        QCOMPARE(previewFamily(Settings::Serif), QStringLiteral("Liberation Serif"));
+        QCOMPARE(QFontDatabase::applicationFontFamilies(1), QStringList{QStringLiteral("Liberation Serif")});
+        QVERIFY(QFontDatabase::applicationFontFamilies(2).isEmpty());
+    }
+
     void everyFaceLoadsUnderItsName_data()
     {
         QTest::addColumn<QString>("family");
