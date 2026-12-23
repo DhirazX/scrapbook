@@ -5,24 +5,24 @@ QtObject {
     readonly property bool dark: Settings.colorMode === Settings.Dark
         || (Settings.colorMode === Settings.FollowSystem && Application.styleHints.colorScheme === Qt.Dark)
 
-    readonly property color paper: dark ? "#211e1b" : "#fbf6ec"
-    readonly property color card: dark ? "#2b2723" : "#fffdf8"
-    readonly property color rule: dark ? "#37322c" : "#e4dccb"
-    readonly property color ink: dark ? "#e9e0d2" : "#2f2a26"
-    readonly property color faint: dark ? "#8f8577" : "#978d7f"  // quiet interface text
-    readonly property color marker: dark ? "#6f675c" : "#b5ab9c" // Markdown markers
+    readonly property color paper: dark ? "#181a1f" : "#fbf6ec"
+    readonly property color card: dark ? "#252830" : "#fffdf8"
+    readonly property color rule: dark ? "#343842" : "#e4dccb"
+    readonly property color ink: dark ? "#ebe6da" : "#2f2a26"
+    readonly property color faint: dark ? "#9a9da8" : "#978d7f"  // quiet interface text
+    readonly property color marker: dark ? "#737784" : "#b5ab9c" // Markdown markers
     readonly property color accent: accentOf(Settings.accent)
-    readonly property color selection: dark ? Qt.tint(paper, Qt.alpha(accent, 0.45)) : Qt.tint(paper, Qt.alpha(accent, 0.3))
+    readonly property color selection: dark ? Qt.tint(paper, Qt.alpha(accent, 0.26)) : Qt.tint(paper, Qt.alpha(accent, 0.3))
 
     function accentOf(which): color {
         const light = ["#c4623f", "#5f7f4a", "#3f7391", "#8a5480"]
-        const night = ["#e08a66", "#9dbb82", "#7fb3d1", "#c795bd"]
+        const night = ["#f0956c", "#a5c98a", "#82bde0", "#d3a0ca"]
         return (dark ? night : light)[which]
     }
 
     // Board colours, in the order of Element::Color: ink, red, orange, green, blue, purple.
     readonly property list<color> boardColors: dark
-        ? ["#e9e0d2", "#f08a80", "#f0b35e", "#9dbb82", "#7fb3d1", "#c795bd"]
+        ? ["#ebe6da", "#f58d83", "#f4ba66", "#a5c98a", "#82bde0", "#d3a0ca"]
         : ["#2f2a26", "#cf4a3f", "#d9851f", "#4f8a4a", "#2f76a6", "#8a5490"]
 
     readonly property string family: "Excalifont"
