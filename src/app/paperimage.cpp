@@ -85,14 +85,14 @@ private:
     void fleck(QPointF at) // short and wide, almost straight
     {
         const double length = between(3, 7.5);
-        put(stroke(at, between(0, kTau), length, length * between(-0.12, 0.12)), pencil(between(1.6, 2.4), between(0.055, 0.1)));
+        put(stroke(at, between(0, kTau), length, length * between(-0.12, 0.12)), pencil(between(1.7, 2.6), between(0.1, 0.165)));
     }
     void dot(QPointF at)
     {
         QPainterPath path;
         const double r = between(0.8, 1.7);
         path.addEllipse(at, r, r * between(0.7, 1));
-        put(path, Qt::NoPen, ink(between(0.09, 0.16)));
+        put(path, Qt::NoPen, ink(between(0.14, 0.23)));
     }
 
     QColor m_ink;
