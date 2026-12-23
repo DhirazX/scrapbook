@@ -7,6 +7,7 @@
 #include <QGuiApplication>
 #include <QInputMethod>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QtConcurrentRun>
 
 #include <algorithm>
@@ -322,6 +323,49 @@ QString BoardLibrary::trash(const QString &id)
     relist();
     showNew();
     openLast({});
+    return {};
+}
+
+QString BoardLibrary::copyName(const QString &name) const
+{
+    // A copy of "Plan copy" is "Plan copy 2", not "Plan copy copy".
+    static const QRegularExpression ending(QStringLiteral(" %1(?: \\d+)?\\z").arg(QRegularExpression::escape(tr("copy"))));
+    const QString first = QString(name).remove(ending).left(180) + u' ' + tr("copy");
+    const auto taken = [&](const QString &wanted) {
+        return std::ranges::any_of(m_list, [&](const BoardStore::Info &i) { return i.name.compare(wanted, Qt::CaseInsensitive) == 0; });
+    };
+    QString next = first;
+    for (int i = 2; taken(next); ++i)
+        next = QStringLiteral("%1 %2").arg(first).arg(i);
+    return next;
+}
+
+QString BoardLibrary::duplicate(const QString &id)
+{
+    if (!flush())
+        return m_message;
+    const auto loaded = m_store.load(id);
+    relist(); // for a name that is free, and to drop a row whose file is gone
+    if (loaded.status == ReadResult::Missing)
+        return tr("That page is no longer there.");
+    if (loaded.status == ReadResult::Error)
+        return loaded.error;
+
+    Board copy = loaded.board;
+    copy.id = BoardStore::newId();
+    for (Element &e : copy.elements)
+        e.id = newElementId();
+    const Titled agreed = titled(copy.name, copy.notes); // as it is shown when opened
+    copy.name = copyName(agreed.name);
+    copy.notes = withTitle(agreed.notes, copy.name);
+    if (const QString title = titleOf(copy.notes); !title.isEmpty())
+        copy.name = title;
+    // Expects no file, so it can never land on top of another page.
+    const WriteResult result = m_store.save(copy, {});
+    relist();
+    if (result.status != WriteResult::Saved)
+        return result.error.isEmpty() ? tr("The copy could not be saved.") : result.error;
+    openBoard(copy.id);
     return {};
 }
 

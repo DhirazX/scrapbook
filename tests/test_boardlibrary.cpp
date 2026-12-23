@@ -1,3 +1,4 @@
+#include "app/pagelist.h"
 #include "board/boardlibrary.h"
 #include "board/pagetitle.h"
 
@@ -12,6 +13,8 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <unistd.h>
 
 using namespace scrapbook;
 
@@ -557,6 +560,215 @@ private slots:
         QTest::qWait(700);
         QVERIFY(!QFileInfo::exists(path(c))); // and no late save brings it back
         QCOMPARE(m_library->state(), BoardLibrary::Saved);
+    }
+    void trashingThatFailsSaysSo()
+    {
+        if (geteuid() == 0)
+            QSKIP("root ignores permissions");
+        const QString a = made("A"), b = made("B");
+        QCOMPARE(m_library->trash(made("C")), QString()); // so that there is a trash
+        const QString boards = m_dir->filePath("boards");
+        QFile::setPermissions(boards, QFile::ReadOwner | QFile::ExeOwner);
+        const QString other = m_library->trash(a), open = m_library->trash(b);
+        QFile::setPermissions(boards, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        QVERIFY(!other.isEmpty());
+        QVERIFY(!open.isEmpty());
+        QCOMPARE(m_library->boardId(), b);
+        QCOMPARE(names(), (QStringList{"B", "A"}));
+    }
+    void duplicating()
+    {
+        const auto item = notesEditor();
+        const QString a = made("Plan");
+        typeInto(item.get(), "unsaved words");
+        const Element drawn = draw(); // neither saved yet
+        QCOMPARE(m_library->duplicate(a), QString());
+        const QString b = m_library->boardId(); // the copy is open
+        QVERIFY(b != a);
+        QCOMPARE(m_library->name(), "Plan copy");
+        const auto original = onDisk(a).board, copy = onDisk(b).board;
+        QCOMPARE(original.name, "Plan");
+        QCOMPARE(original.notes, "# Plan\nunsaved words");
+        QCOMPARE(copy.notes, "# Plan copy\nunsaved words");
+        QCOMPARE(copy.elements.size(), original.elements.size());
+        QCOMPARE(copy.elements.last().pos, drawn.pos);
+        QVERIFY(copy.elements.last().id != original.elements.last().id);
+        QCOMPARE(m_library->duplicate(b), QString()); // a copy of a copy
+        QCOMPARE(m_library->name(), "Plan copy 2");
+        QCOMPARE(m_library->duplicate(a), QString()); // not the open one
+        QCOMPARE(m_library->name(), "Plan copy 3");
+        QCOMPARE(m_library->rowCount(), 4);
+        m_library->notes()->setItem(nullptr);
+    }
+    void duplicatingWhatCannotBe()
+    {
+        write("bad", "{ not a page");
+        write("gone", R"({"version":1,"name":"Gone","elements":[]})");
+        const QString a = made("A");
+        QVERIFY(QFile::remove(path("gone")));
+        const auto refused = [&](const QString &id) {
+            const auto before = QDir(m_dir->filePath("boards")).entryList(QDir::Files);
+            const bool said = !m_library->duplicate(id).isEmpty();
+            return said && m_library->boardId() == a && QDir(m_dir->filePath("boards")).entryList(QDir::Files) == before;
+        };
+        QVERIFY(refused("bad"));
+        QVERIFY(refused("gone"));
+        QVERIFY(refused("../x"));
+        // Nor while the open page has a problem of its own.
+        const QString b = made("B");
+        QVERIFY(m_library->openBoard(a));
+        change(a, "theirs");
+        draw();
+        QVERIFY(refused(b));
+        QCOMPARE(m_library->state(), BoardLibrary::Conflict);
+        m_library->useDisk();
+        if (geteuid() != 0) {
+            const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
+            QFile::setPermissions(m_dir->filePath("boards"), QFile::ReadOwner | QFile::ExeOwner);
+            const bool ok = refused(b);
+            QFile::setPermissions(m_dir->filePath("boards"), all);
+            QVERIFY(ok);
+        }
+    }
+    void duplicatingAnOlderPage()
+    {
+        // From before titles, with a heading of its own; the original is not touched.
+        const QByteArray old = R"({"version":2,"name":"Shed","notes":"# To buy\nnails","elements":[]})";
+        write("old", old);
+        QVERIFY(m_library->openLast({}));
+        QCOMPARE(m_library->duplicate("old"), QString());
+        QCOMPARE(m_library->name(), "Shed copy");
+        QCOMPARE(onDisk(m_library->boardId()).board.notes, "# Shed copy\n# To buy\nnails");
+        QFile file(path("old"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), old);
+    }
+
+    static QStringList shown(const PageList &list)
+    {
+        QStringList all;
+        for (int i = 0; i < list.rowCount(); ++i)
+            all.append(list.index(i).data(PageList::NameRole).toString());
+        return all;
+    }
+    void pinnedPagesComeFirst()
+    {
+        const QString a = made("A"), b = made("B"), c = made("C");
+        PageList list;
+        new QAbstractItemModelTester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest, &list);
+        list.setLibrary(m_library.get());
+        QCOMPARE(shown(list), (QStringList{"C", "B", "A"}));
+        QSignalSpy resets(&list, &QAbstractItemModel::modelReset);
+        QSignalSpy inserts(&list, &QAbstractItemModel::rowsInserted);
+        QFile file(path(a));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray before = file.readAll();
+        const QDateTime when = QFileInfo(path(a)).lastModified();
+        list.setPinned({a, "not here now"});
+        QCOMPARE(shown(list), (QStringList{"A", "C", "B"}));
+        QCOMPARE(list.index(0).data(PageList::GroupRole).toString(), "pinned");
+        QCOMPARE(list.index(1).data(PageList::GroupRole).toString(), "today");
+        list.setPinned({a, b});
+        QCOMPARE(shown(list), (QStringList{"A", "B", "C"}));
+        list.setPinned({b}); // back down
+        QCOMPARE(shown(list), (QStringList{"B", "C", "A"}));
+        QCOMPARE(resets.count(), 0);
+        QCOMPARE(inserts.count(), 3); // only the row it is about, each time
+        file.seek(0);
+        QCOMPARE(file.readAll(), before);
+        QCOMPARE(QFileInfo(path(a)).lastModified(), when);
+    }
+    void theListFollowsQuietly()
+    {
+        const QString a = made("A"), b = made("B"), c = made("C");
+        PageList list;
+        new QAbstractItemModelTester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest, &list);
+        list.setLibrary(m_library.get());
+        QSignalSpy resets(&list, &QAbstractItemModel::modelReset);
+        QVERIFY(m_library->openBoard(a));
+        QSignalSpy changes(&list, &QAbstractItemModel::dataChanged);
+        const auto item = notesEditor();
+        item->setProperty("text", "# Apple"); // as typed
+        QCOMPARE(shown(list), (QStringList{"C", "B", "Apple"}));
+        QCOMPARE(changes.count(), 1); // only that row
+        QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::Saved, 3000);
+        QCOMPARE(shown(list), (QStringList{"Apple", "C", "B"}));
+        QVERIFY(!m_library->trash(c).size());
+        QCOMPARE(shown(list), (QStringList{"Apple", "B"}));
+        made("D");
+        QCOMPARE(shown(list), (QStringList{"D", "Apple", "B"}));
+        QCOMPARE(resets.count(), 0); // so the view stays where it was scrolled to
+        QCOMPARE(list.rowOf(b), 2);
+        QCOMPARE(list.rowOf(c), -1);
+        m_library->notes()->setItem(nullptr);
+        m_library.reset();
+        QCOMPARE(list.rowCount(), 0);
+    }
+    void aPageWrittenOnAgainIsUnderToday()
+    {
+        const auto old = [&](const QString &id) {
+            write(id, R"({"version":1,"name":")" + id.toUtf8() + R"(","elements":[]})");
+            QFile f(path(id));
+            QVERIFY(f.open(QIODevice::ReadWrite));
+            f.setFileTime(QDateTime::currentDateTime().addDays(-1), QFileDevice::FileModificationTime);
+        };
+        old("a");
+        old("b");
+        m_library->refresh();
+        PageList list;
+        new QAbstractItemModelTester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest, &list);
+        list.setLibrary(m_library.get());
+        // The first already, so it does not move; the view must still hear of its new heading.
+        const QString first = list.index(0).data(PageList::IdRole).toString();
+        QVERIFY(m_library->openBoard(first));
+        QSignalSpy inserts(&list, &QAbstractItemModel::rowsInserted);
+        draw();
+        QVERIFY(m_library->flush());
+        QCOMPARE(list.index(0).data(PageList::IdRole).toString(), first);
+        QCOMPARE(list.index(0).data(PageList::GroupRole).toString(), "today");
+        QCOMPARE(list.index(1).data(PageList::GroupRole).toString(), "yesterday");
+        QCOMPARE(inserts.count(), 1);
+    }
+    void theListKeepsUpWithAnything()
+    {
+        for (int i = 0; i < 12; ++i)
+            write(QString::number(i), QStringLiteral(R"({"version":1,"name":"n%1","elements":[]})").arg(i).toUtf8());
+        PageList list;
+        new QAbstractItemModelTester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest, &list);
+        list.setLibrary(m_library.get());
+        QRandomGenerator random(7);
+        QStringList pins;
+        for (int round = 0; round < 150; ++round) {
+            for (int k = random.bounded(4); k >= 0; --k) {
+                const QString id = QString::number(random.bounded(16));
+                const int what = random.bounded(4);
+                if (what == 0)
+                    QFile::remove(path(id));
+                else if (what == 1)
+                    pins.contains(id) ? void(pins.removeAll(id)) : pins.append(id);
+                else {
+                    write(id, QStringLiteral(R"({"version":1,"name":"n%1","elements":[]})").arg(random.bounded(99)).toUtf8());
+                    QFile f(path(id));
+                    QVERIFY(f.open(QIODevice::ReadWrite));
+                    f.setFileTime(QDateTime::currentDateTime().addSecs(-3600 * random.bounded(2000)), QFileDevice::FileModificationTime);
+                }
+            }
+            m_library->refresh();
+            list.setPinned(pins);
+            QStringList wantedIds;
+            for (const QString &id : std::as_const(pins))
+                if (QFileInfo::exists(path(id)))
+                    wantedIds.append(id);
+            for (int i = 0; i < m_library->rowCount(); ++i) {
+                const QString id = m_library->index(i).data(BoardLibrary::IdRole).toString();
+                if (!pins.contains(id))
+                    wantedIds.append(id);
+            }
+            QStringList got;
+            for (int i = 0; i < list.rowCount(); ++i)
+                got.append(list.index(i).data(PageList::IdRole).toString());
+            QCOMPARE(got, wantedIds);
+        }
     }
     void conflictStaysPut()
     {

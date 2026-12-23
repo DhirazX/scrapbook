@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Shapes
 
-// Opens just above its parent, the gear in the bottom-left corner.
+// Opens just above its parent, in the bottom-left corner.
 // Appearance changes apply at once. Folder changes are only requested, because the
 // owner has to save the open entry before entries are copied.
 Popup {

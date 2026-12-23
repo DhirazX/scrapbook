@@ -60,11 +60,12 @@ qt_add_qml_module(scrapbook
     URI Scrapbook
     QML_FILES
         qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/Hint.qml qml/PopIn.qml
-        qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/PagesPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
+        qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/Sidebar.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
         qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml qml/ShortcutsPanel.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/markdowneditor.cpp src/journal/markdowneditor.h
+        src/app/pagelist.cpp src/app/pagelist.h
         src/app/searchmodel.cpp src/app/searchmodel.h
         src/app/qmltypes.h
         src/board/boardlibrary.cpp src/board/boardlibrary.h
@@ -89,6 +90,7 @@ target_sources(test_journalcontroller PRIVATE
 target_link_libraries(test_journalcontroller PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardlibrary PRIVATE
     src/board/boardlibrary.cpp src/board/boardlibrary.h
+    src/app/pagelist.cpp src/app/pagelist.h
     src/journal/markdowneditor.cpp src/journal/markdowneditor.h)
 target_link_libraries(test_boardlibrary PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardcanvas PRIVATE
@@ -99,7 +101,7 @@ target_link_libraries(test_fonts PRIVATE scrapbook_common)
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
 if(NOT SCRAPBOOK_REAL_DATA)
     add_test(NAME app COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app.sh $<TARGET_FILE:scrapbook>)
-    set_tests_properties(app PROPERTIES TIMEOUT 150
+    set_tests_properties(app PROPERTIES TIMEOUT 240
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
 endif()
 

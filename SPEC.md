@@ -50,6 +50,7 @@ How we get there:
 - Create the calendar, lists and popups the first time they are opened, not at startup.
 - Compile QML ahead of time; use the lightweight Basic controls style with our own styling.
 - Bundle the fonts in the binary, and load only the one in use; the others wait until the settings show them.
+- Show the page first and fill the sidebar right after. It uses the list the pages already have, and each save changes only the rows that differ.
 - Print startup timing when `SCRAPBOOK_TIMING=1` is set, and check it at the end of every phase.
 
 ## 3. Journal
@@ -77,7 +78,7 @@ How we get there:
 
 **Calendar:** a full page, one month at a time, with a dot on every day that has an entry. Pointing at a day previews it; clicking opens it.
 
-**Look: minimal.** One slim header, always there: a small hand-drawn logo and "scrapbook" on the left, the open page or day in the middle with arrows to its neighbours, and pages, journal and search on the right. The calendar icon only appears in the journal. The rest of the interface fades while typing. No badges or decorations. Everything adjustable lives behind one hand-drawn gear in the bottom left:
+**Look: minimal.** One slim header, always there: the sidebar's button, a small hand-drawn logo and "scrapbook" on the left, the open page or day in the middle with arrows to its neighbours, and pages, journal and search on the right. The calendar icon only appears in the journal. No badges or decorations. Everything adjustable lives behind "settings" at the bottom of the sidebar (or Ctrl+,):
 
 - Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three fonts for the writing; three text sizes; a few accent colours.
 - Folders: where the journal is kept, and where pages are kept, chosen separately.
@@ -87,13 +88,17 @@ How we get there:
 ## 4. Pages
 
 - **Two halves of one thing:** notes take the left 40%, a whiteboard the right 60%. The line between them moves only while it is dragged (a double click resets it) and is remembered. A button at the top left of the drawing, or Ctrl+\\, slides the writing away and back; hidden writing gets no keys. In a window narrower than 760 px the notes go above the drawing. The notes use the same editor, paper and Markdown as the journal.
-- **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. The first line of the writing is the page's title, `# Name`, and is the same thing as its name: changing either changes the other, and clicking the name at the top renames it too. New pages open with the title there and the cursor on the line below. The arrow beside it (Ctrl+P) opens the list, grouped into today, yesterday, this week and by month, showing how each page's notes begin.
+- **Getting around:** arrows (Alt+Left, Alt+Right) leaf through pages in the order they were made. The first line of the writing is the page's title, `# Name`, and is the same thing as its name: changing either changes the other, and clicking the name at the top renames it too. New pages open with the title there and the cursor on the line below.
+- **The sidebar** (the button at the top left, or Ctrl+B) lists everything: new page, search, pinned pages, then the rest grouped into today, yesterday, this week and by month; below them the journal's last three days, the calendar and the settings. One click opens a page or day. It is open on the first run and then stays as it was left. In a window narrower than 1000 px it lies over the page instead, never on its own accord, and goes away after a pick, a click outside or Escape; the page under it gets no keys or clicks. Ctrl+P goes to its list: arrows, Return, F2 to rename, Delete, and the Menu key. A right click or the dots on a row rename, pin, duplicate or trash a page. A row can be dragged out as `[[Page name]]`. No folders.
+- **Journal days in the sidebar are only named,** with a dot if they have an entry; what was written never shows there, and looking creates no files.
+- **Pins** are a list of ids in the settings, so pinning never touches a page's file or its date. Throwing a page away in the app forgets its pin; a page that merely cannot be found keeps it.
+- **A duplicate** is a new page, "Name copy", saved like any other, after the open page has been saved.
 - **Search is a popup over whatever is open** (Ctrl+F or Ctrl+K), covering page names, notes, text on drawings, and the journal. Nothing behind it changes until a result is picked. Before anything is typed it lists what was worked on lately, so Ctrl+F, Return goes back to the previous page.
 
 The drawing side:
 
 - **Quick by design:** `scrapbook --new` (or `--board`) opens straight onto a blank page, also when the app is already running. The launcher icon offers it as an action, and it can be bound to a key. A blank page is not saved until something is written or drawn, so quick pages leave no clutter.
-- Pages can be renamed and moved to the system trash from the list. New ones are named by when they were begun, like "Wednesday evening", until renamed. Pages from before titles get one when shown; their files change only at the next edit. A page with nothing but its first title is blank and is not saved. Journal days keep their dates as names.
+- Pages can be renamed and moved to the system trash from the sidebar. New ones are named by when they were begun, like "Wednesday evening", until renamed. Pages from before titles get one when shown; their files change only at the next edit. A page with nothing but its first title is blank and is not saved. Journal days keep their dates as names.
 - Infinite canvas with pan and zoom toward the cursor.
 - Tools: select, pen, rectangle, arrow, text, eraser.
 - Select supports move, resize, delete, duplicate and multi-select. *This was missing from the original tool list, but a board is hard to use without it.*
