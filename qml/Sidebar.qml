@@ -38,6 +38,7 @@ FocusScope {
 
     // In a low window the pages need the room more; the calendar has the other days.
     readonly property bool low: height < 440
+    onLowChanged: if (low && (yesterdayRow.activeFocus || earlierRow.activeFocus)) todayRow.forceActiveFocus()
 
     property string problem: ""
     onOpenPageChanged: problem = ""
@@ -53,6 +54,20 @@ FocusScope {
         byKeys = list.activeFocus
         problem = ""
         renaming = id
+    }
+    // Not in the row, which may be made anew when the list changes, and could then not go on.
+    function renamed(id: string, name: string, hadFocus: bool) {
+        renaming = "" // first, so that losing focus does not end it again
+        pages.follow = byKeys
+        if (name !== "")
+            problem = page.rename(id, name)
+        pages.follow = true
+        if (!hadFocus)
+            return // it went elsewhere already, and stays there
+        if (byKeys)
+            list.forceActiveFocus()
+        else
+            finished()
     }
     function pin(id: string, pinned: bool) {
         problem = Settings.setPinned(id, pinned)
@@ -74,8 +89,18 @@ FocusScope {
             Settings.setPinned(id, false)
     }
 
-    onTodayChanged: pages.update()
-    PageList { id: pages; library: bar.library; pinned: Settings.pinnedPages }
+    onTodayChanged: if (renaming === "") pages.update() // else after that, or the name being typed would go
+    PageList {
+        id: pages
+        library: bar.library
+        pinned: Settings.pinnedPages
+        // A page that moves to another group is taken out of the list and put back. The keyboard
+        // goes with it, or the next key would be for whichever page took its place.
+        property bool follow: true // not after the mouse, or the list would scroll away from it
+        property string at: ""
+        onAboutToUpdate: at = follow && (list.activeFocus || menu.open) && list.currentItem ? (list.currentItem as PageRow).boardId : ""
+        onUpdated: if (at !== "" && rowOf(at) >= 0) list.currentIndex = rowOf(at)
+    }
 
     Keys.onEscapePressed: finished()
 
@@ -162,10 +187,9 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         highlightMoveDuration: 0
         section.property: "group"
-        section.delegate: Heading {
-            required property string section
-            text: section
-        }
+        // Not a required property: Qt uses headings again without changing those, and
+        // "yesterday" would stay above a page that was just written on.
+        section.delegate: Heading { text: section }
         ScrollBar.vertical: ScrollBar {}
 
         function enter(first: bool) {
@@ -183,6 +207,9 @@ FocusScope {
             if (!row)
                 return
             event.accepted = true
+            // The wheel may have left it out of sight.
+            if (event.key === Qt.Key_F2 || event.key === Qt.Key_Delete || event.key === Qt.Key_Menu || event.key === Qt.Key_F10)
+                list.positionViewAtIndex(list.currentIndex, ListView.Contain)
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                 row.clicked()
             else if (event.key === Qt.Key_F2 && row.readable)
@@ -263,15 +290,7 @@ FocusScope {
                     if (!row.editing)
                         return
                     const hadFocus = activeFocus, wanted = text.trim(), id = row.boardId, before = row.name
-                    bar.renaming = "" // first, so that losing focus does not end it again
-                    if (keep && wanted !== "" && wanted !== before)
-                        bar.problem = bar.page.rename(id, wanted)
-                    if (!hadFocus)
-                        return // it went elsewhere already, and stays there
-                    if (bar.byKeys)
-                        list.forceActiveFocus()
-                    else
-                        bar.finished()
+                    bar.renamed(id, keep && wanted !== before ? wanted : "", hadFocus)
                 }
                 onAccepted: end(true)
                 onActiveFocusChanged: if (!activeFocus) end(true)

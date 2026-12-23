@@ -41,6 +41,8 @@ signals:
     void libraryChanged();
     void pinnedChanged();
     void countChanged();
+    void aboutToUpdate(); // around changes to which rows there are, or where
+    void updated();
 
 private:
     struct Row {

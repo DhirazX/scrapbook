@@ -113,7 +113,7 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
         setState(Saved);
     emit boardChanged();
     if (!m_list.isEmpty())
-        emit dataChanged(index(0), index(rowCount() - 1), {CurrentRole});
+        emit dataChanged(index(0), index(rowCount() - 1), {CurrentRole, NameRole}); // a title may say more than the name
     emit listChanged(); // what is older and newer than this
 }
 

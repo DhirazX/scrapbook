@@ -10,6 +10,7 @@
 #include <QMouseEvent>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QWheelEvent>
 
 // Exported by QtGui for QtTest; takes the same route as real keys, shortcuts included.
 Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key,
@@ -36,6 +37,13 @@ void setUpDevShot(QQuickWindow *window)
             const QStringList parts = name.split(u':');
             if (parts.size() == 3 && parts[0] == u"size") {
                 window->resize(parts[1].toInt(), parts[2].toInt());
+                return;
+            }
+            if (parts.size() == 4 && parts[0] == u"wheel") { // "wheel:x:y:delta", down when negative
+                const QPointF p(parts[1].toDouble(), parts[2].toDouble());
+                QWheelEvent event(p, window->mapToGlobal(p), {}, QPoint(0, parts[3].toInt()), Qt::NoButton,
+                                  Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(window, &event);
                 return;
             }
             // "hold:x:y" presses, "pull:x:y" moves on and "drop:x:y" lets go, each a step of its own

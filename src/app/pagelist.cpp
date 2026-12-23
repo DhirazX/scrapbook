@@ -82,6 +82,7 @@ void PageList::update()
     const QList<Row> next = wanted();
     if (next == m_rows)
         return;
+    emit aboutToUpdate();
     const auto before = m_rows.size();
     QHash<QString, int> places;
     for (int i = 0; i < next.size(); ++i)
@@ -140,6 +141,7 @@ void PageList::update()
     }
     if (before != m_rows.size())
         emit countChanged();
+    emit updated();
 }
 
 QVariant PageList::data(const QModelIndex &index, int role) const
