@@ -29,6 +29,7 @@ class JournalController : public QObject
     Q_PROPERTY(QString day READ day NOTIFY dayChanged)
     Q_PROPERTY(QString title READ title NOTIFY dayChanged)
     Q_PROPERTY(QString today READ today NOTIFY dayChanged)
+    Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY dayChanged)
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString message READ message NOTIFY stateChanged)
     Q_PROPERTY(QStringList daysWithEntries READ daysWithEntries NOTIFY daysWithEntriesChanged)
@@ -64,7 +65,13 @@ public:
     void setFolder(const DataFolder &folder);
 
     Q_INVOKABLE void setColors(const QColor &faint, const QColor &accent);
-    // Saves the current day first. False if that failed, and then stays put.
+    // The next day that may be opened: tomorrow never is, unless it already has an entry.
+    bool canGoForward() const { return mayOpen(m_date.addDays(1)); }
+    // The beginning of a day's entry, as written.
+    Q_INVOKABLE QString preview(const QString &day) const;
+
+    // Saves the current day first. False if that failed, or the day is in the future;
+    // then stays put.
     Q_INVOKABLE bool open(const QString &day);
     Q_INVOKABLE bool openToday() { return open(today()); }
     Q_INVOKABLE bool step(int days);
@@ -90,6 +97,7 @@ private:
     QTextDocument *document() const;
     QString text() const;
     void show(const JournalStore::Entry &entry);
+    bool mayOpen(QDate date) const;
     void listDays();
     void applyLineHeight();
     void onEdited();

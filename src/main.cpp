@@ -4,6 +4,7 @@
 #include "common/paths.h"
 #include "common/timing.h"
 
+#include <QCommandLineParser>
 #include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -23,10 +24,19 @@ int main(int argc, char *argv[])
     scrapbook::timing::mark("application ready");
 
     scrapbook::SingleInstance instance(scrapbook::instanceKey());
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("A journal and a whiteboard."));
+    parser.addHelpOption();
+    const QCommandLineOption board(QStringLiteral("board"), QStringLiteral("Open a blank board."));
+    const QCommandLineOption journal(QStringLiteral("journal"), QStringLiteral("Open today's journal."));
+    parser.addOptions({board, journal});
+    parser.process(app);
+    const QByteArray command = parser.isSet(board) ? "board" : parser.isSet(journal) ? "journal" : "";
+
     const bool consumed = !token.isEmpty() && !qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN");
     if (consumed)
         qputenv("XDG_ACTIVATION_TOKEN", token);
-    if (!instance.claim())
+    if (!instance.claim(command))
         return 0;
     if (consumed)
         qunsetenv("XDG_ACTIVATION_TOKEN");
@@ -37,7 +47,8 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.setInitialProperties({{QStringLiteral("devBuild"), scrapbook::isDevBuild()}});
+    engine.setInitialProperties({{QStringLiteral("devBuild"), scrapbook::isDevBuild()},
+                                 {QStringLiteral("launchCommand"), QString::fromLatin1(command)}});
     engine.loadFromModule("Scrapbook", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -47,10 +58,12 @@ int main(int argc, char *argv[])
         scrapbook::timing::watchFirstFrame(window);
         scrapbook::setUpDevShot(window);
         QObject::connect(&instance, &scrapbook::SingleInstance::activationRequested, window,
-                         [window](const QByteArray &launchToken) {
+                         [window](const QByteArray &launchToken, const QByteArray &request) {
             // Wayland only lets a window come forward with the launcher's token.
             if (!launchToken.isEmpty())
                 qputenv("XDG_ACTIVATION_TOKEN", launchToken);
+            if (!request.isEmpty())
+                QMetaObject::invokeMethod(window, "run", QString::fromLatin1(request));
             window->show();
             window->raise();
             window->requestActivate();

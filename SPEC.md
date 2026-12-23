@@ -1,6 +1,6 @@
 # scrapbook: v1 spec
 
-Status: Phases 1 and 2 (journal, look and settings) built; Phase 3, a week of real use, is next. Last updated 2026-12-23.
+Status: journal, look, settings, calendar and whiteboard built; a week of real use (Phase 3) and finishing (Phase 5) remain. Last updated 2026-12-23.
 
 A personal, offline, native Linux app with two sections:
 
@@ -71,7 +71,11 @@ How we get there:
 
 **Font:** Excalifont (open licence; include its licence file). It has no real bold or italic, so bold will be synthesised or shown by colour or weight; decide by eye in Phase 0. The font is a setting, not hard-coded.
 
-**Look (Phase 2): minimal.** The page is the interface. Navigation is a few quiet words that fade out while typing and return when the mouse moves. No toolbars, badges or decorations. Everything adjustable lives behind one hand-drawn gear in the bottom left:
+**No writing ahead.** The journal stops at today: there is no way forward from today, and future days cannot be opened. An entry that already exists on a future date (a wrong clock, say) can still be read and edited, so nothing gets stranded.
+
+**Calendar:** a full page, one month at a time, with a dot on every day that has an entry. Pointing at a day previews it; clicking opens it.
+
+**Look: minimal.** One slim header, always there: a small hand-drawn logo and "scrapbook" on the left, what you are looking at in the middle, and journal, whiteboard, calendar and search on the right. The rest of the interface fades while typing. No badges or decorations. Everything adjustable lives behind one hand-drawn gear in the bottom left:
 
 - Appearance: light, dark or follow the system (default light); paper ruled, dotted, grid or plain; three text sizes; a few accent colours.
 - Folders: where the journal is kept, and where boards are kept, chosen separately.
@@ -80,11 +84,12 @@ How we get there:
 
 ## 4. Whiteboard
 
-- A board list: create, rename, delete (to the system trash), open.
+- **Quick by design:** `scrapbook --board` opens straight onto a blank board, also when the app is already running. The launcher icon offers it as an action, and it can be bound to a key. A blank board is not saved until something is drawn, so quick boards leave no clutter.
+- A board list: create, rename, delete (to the system trash), open. New boards are named by date until renamed.
 - Infinite canvas with pan and zoom toward the cursor.
 - Tools: select, pen, rectangle, arrow, text, eraser.
 - Select supports move, resize, delete, duplicate and multi-select. *This was missing from the original tool list, but a board is hard to use without it.*
-- Small colour palette, three stroke widths, optional rectangle fill.
+- Small colour palette, three stroke widths, optional rectangle fill. Colours are stored by name, so boards stay readable in light and dark.
 - The eraser removes whole elements, not parts of strokes.
 - Undo and redo for every change, kept per board until the app closes.
 
@@ -107,6 +112,8 @@ How we get there:
 **Sketchy shapes:** our own small version of the Rough.js idea: each line is drawn twice with slight random bowing and offset. Each element stores its random seed, so shapes do not wobble differently on redraw or reopen.
 
 **Pen:** mouse and touchpad points are simplified and smoothed when the stroke ends.
+
+**On opening,** the app returns to the section last used; the settings can fix it to the journal or the whiteboard instead.
 
 ## 5. Storage
 
@@ -133,7 +140,7 @@ Board file:
   "name": "Ideas",
   "elements": [
     { "id": "a1", "type": "rect", "x": 0, "y": 0, "w": 200, "h": 120,
-      "color": "#1e1e1e", "fill": null, "stroke": 2, "seed": 48213 }
+      "color": "ink", "filled": false, "thickness": 1, "seed": 48213 }
   ]
 }
 ```
@@ -203,7 +210,7 @@ To install or update: `cmake --preset install && cmake --build --preset install 
 **3. A week of real use.** Write in it daily; fix only what annoys you.
 *Done when:* seven days pass with no lost text and no major irritations.
 
-**4. Whiteboard.** Storage and canvas first, then pen, shapes and text, then selection, eraser and undo.
+**4. Whiteboard.** (Started before the week of Phase 3 is over, by choice.) Storage and canvas first, then pen, shapes and text, then selection, eraser and undo.
 *Done when:* storage and undo tests pass and a 2,000-element board pans at 60 fps.
 
 **5. Finish.** Icon, keyboard shortcuts, clean install and uninstall, short README.

@@ -36,10 +36,10 @@ private:
     int m_fd;
 };
 
-void askToComeForward(const QString &socketPath)
+void askToComeForward(const QString &socketPath, const QByteArray &command)
 {
     QByteArray token = qgetenv("XDG_ACTIVATION_TOKEN");
-    if (token.contains('\n') || token.size() > kMaxMessage / 2)
+    if (token.contains('\n') || token.contains('\t') || token.size() > kMaxMessage / 2)
         token.clear();
 
     // The first instance may hold the lock but not be listening yet, so retry briefly.
@@ -48,7 +48,7 @@ void askToComeForward(const QString &socketPath)
         QLocalSocket socket;
         socket.connectToServer(socketPath, QIODevice::WriteOnly);
         if (socket.waitForConnected(int(deadline.remainingTime()))) {
-            socket.write(kHello + token + '\n');
+            socket.write(kHello + token + '\t' + command + '\n');
             // Only waits for the kernel to take it, so a frozen first instance is fine.
             while (socket.bytesToWrite() > 0
                    && socket.waitForBytesWritten(int(deadline.remainingTime()))) {
@@ -79,8 +79,10 @@ SingleInstance::SingleInstance(const QString &key, QObject *parent) : QObject(pa
                     socket->disconnect(this);
                     socket->abort();
                     socket->deleteLater();
-                    if (line.startsWith(kHello))
-                        emit activationRequested(line.sliced(kHello.size()));
+                    if (line.startsWith(kHello)) {
+                        const QList<QByteArray> parts = line.sliced(kHello.size()).split('\t');
+                        emit activationRequested(parts.first(), parts.value(1));
+                    }
                 } else if (socket->bytesAvailable() > kMaxMessage) {
                     socket->abort();
                     socket->deleteLater();
@@ -92,7 +94,7 @@ SingleInstance::SingleInstance(const QString &key, QObject *parent) : QObject(pa
     });
 }
 
-bool SingleInstance::claim()
+bool SingleInstance::claim(const QByteArray &command)
 {
     if (m_server.isListening())
         return true;
@@ -115,7 +117,7 @@ bool SingleInstance::claim()
         const int error = errno;
         ::close(fd);
         if (error == EWOULDBLOCK) {
-            askToComeForward(socketPath);
+            askToComeForward(socketPath, command);
             return false;
         }
         qWarning() << "Cannot check for another scrapbook window:" << std::strerror(error);

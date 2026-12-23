@@ -1,0 +1,518 @@
+#include "board/boardlibrary.h"
+
+#include <QAbstractItemModelTester>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QRandomGenerator>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace scrapbook;
+
+class TestBoardLibrary : public QObject
+{
+    Q_OBJECT
+
+    std::unique_ptr<QTemporaryDir> m_dir;
+    std::unique_ptr<BoardLibrary> m_library;
+    int m_next = 0;
+
+    static DataFolder folderIn(const QTemporaryDir &dir)
+    {
+        return {dir.filePath("boards"), dir.filePath(".backups/boards"), false};
+    }
+    QString path(const QString &id) const { return m_dir->filePath("boards/" + id + ".json"); }
+    void write(const QString &id, const QByteArray &data)
+    {
+        QDir().mkpath(m_dir->filePath("boards"));
+        QFile f(path(id));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(data);
+    }
+    BoardStore::Loaded onDisk(const QString &id) const { return BoardStore(folderIn(*m_dir)).load(id); }
+    BoardDocument *doc() { return m_library->document(); }
+    Element draw()
+    {
+        Element e;
+        e.id = QStringLiteral("e%1").arg(++m_next);
+        e.type = Element::Rect;
+        e.pos = {double(m_next), 0};
+        e.size = {10, 10};
+        doc()->add({e});
+        return e;
+    }
+    // A saved board with one rectangle; it is left open.
+    QString made(const QString &name = {})
+    {
+        if (!m_library->newBoard())
+            return {};
+        draw();
+        if (!name.isEmpty())
+            m_library->rename(m_library->boardId(), name);
+        return m_library->flush() ? m_library->boardId() : QString();
+    }
+    void change(const QString &id, const QString &name) // by another program
+    {
+        BoardStore other(folderIn(*m_dir));
+        auto loaded = other.load(id);
+        loaded.board.name = name;
+        QCOMPARE(other.save(loaded.board, loaded.fingerprint).status, WriteResult::Saved);
+    }
+    QStringList names() const
+    {
+        QStringList all;
+        for (int i = 0; i < m_library->rowCount(); ++i)
+            all.append(m_library->index(i).data(BoardLibrary::NameRole).toString());
+        return all;
+    }
+    int backups() const { return int(QDir(m_dir->filePath(".backups/boards")).entryList(QDir::Files).size()); }
+
+private slots:
+    void initTestCase()
+    {
+        static QTemporaryDir home; // keeps the user's real trash out of this
+        qputenv("XDG_DATA_HOME", home.path().toUtf8());
+    }
+    void init()
+    {
+        m_dir = std::make_unique<QTemporaryDir>();
+        m_library = std::make_unique<BoardLibrary>(folderIn(*m_dir), nullptr);
+        new QAbstractItemModelTester(m_library.get(), QAbstractItemModelTester::FailureReportingMode::QtTest, m_library.get());
+    }
+    void cleanup() { m_library.reset(); }
+
+    void halfTypedTextIsSavedToo()
+    {
+        Element e;
+        e.id = "draft1";
+        e.type = Element::Text;
+        e.text = "half a tho";
+        e.size = {80, 30};
+        doc()->setDraft(e);
+        QCOMPARE(m_library->state(), BoardLibrary::Unsaved);
+        QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::Saved, 3000);
+        const auto saved = onDisk(m_library->boardId()).board.elements;
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(saved[0].text, "half a tho");
+        QVERIFY(doc()->isEmpty()); // still only a draft here
+        QVERIFY(!doc()->canUndo());
+        // Another program changes the file: never at the cost of the draft.
+        QFile f(path(m_library->boardId()));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QByteArray changed = f.readAll().replace("half a tho", "something else");
+        f.close();
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(changed) == changed.size());
+        f.close();
+        m_library->refresh();
+        QCOMPARE(m_library->state(), BoardLibrary::Conflict);
+        QVERIFY(doc()->hasDraft());
+        m_library->keepMine();
+        QCOMPARE(onDisk(m_library->boardId()).board.elements[0].text, "half a tho");
+        doc()->setDraft(std::nullopt); // given up
+        QVERIFY(m_library->flush());
+        QVERIFY(onDisk(m_library->boardId()).board.elements.isEmpty());
+    }
+    void heldListDoesNotMove()
+    {
+        const QString a = made("A");
+        draw();
+        const QString b = made("B");
+        draw();
+        QVERIFY(m_library->flush());
+        const QStringList before = names();
+        m_library->setHoldList(true);
+        QVERIFY(m_library->openBoard(a));
+        draw();
+        QVERIFY(m_library->flush());
+        QCOMPARE(names(), before);
+        m_library->setHoldList(false);
+        QCOMPARE(names().first(), QStringLiteral("A"));
+    }
+    void undoSurvivesSwitchingBoards()
+    {
+        draw();
+        const auto drawn = doc()->elements();
+        const QString first = m_library->boardId();
+        QVERIFY(m_library->newBoard());
+        QVERIFY(!doc()->canUndo()); // not the other board's
+        draw();
+        const QString second = m_library->boardId();
+        QVERIFY(m_library->openBoard(first));
+        QCOMPARE(doc()->elements(), drawn);
+        QVERIFY(doc()->canUndo());
+        doc()->undo();
+        QVERIFY(doc()->isEmpty());
+        QVERIFY(m_library->flush());
+        QVERIFY(m_library->openBoard(second));
+        QVERIFY(m_library->openBoard(first));
+        QVERIFY(doc()->canRedo());
+        doc()->redo();
+        QCOMPARE(doc()->elements(), drawn);
+    }
+    void blankBoardsLeaveNothingBehind()
+    {
+        QCOMPARE(m_library->name(), QLocale().toString(QDate::currentDate(), "d MMMM"));
+        QVERIFY(m_library->newBoard());
+        QVERIFY(m_library->openLast("nope"));
+        QCOMPARE(m_library->rename(m_library->boardId(), "Named"), QString());
+        QCOMPARE(m_library->name(), "Named");
+        QVERIFY(m_library->newBoard()); // blank already
+        QCOMPARE(m_library->name(), "Named");
+        QCOMPARE(m_library->rowCount(), 0);
+        draw();
+        doc()->undo();
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        m_library.reset();
+        QVERIFY(QDir(m_dir->path()).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot));
+    }
+    void namesByDate()
+    {
+        const QString day = QLocale().toString(QDate::currentDate(), "d MMMM");
+        made();
+        QCOMPARE(m_library->name(), day);
+        made();
+        QCOMPARE(m_library->name(), day + " 2");
+        made();
+        QCOMPARE(m_library->name(), day + " 3");
+        QCOMPARE(m_library->rowCount(), 3);
+    }
+    void savesInTheBackground()
+    {
+        draw();
+        const QString id = m_library->boardId();
+        QCOMPARE(m_library->state(), BoardLibrary::Unsaved);
+        QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::Saved, 3000);
+        QCOMPARE(onDisk(id).board.elements, doc()->elements());
+        QCOMPARE(m_library->rowCount(), 1);
+        QCOMPARE(m_library->index(0).data(BoardLibrary::WhenRole).toString(), "today");
+        QVERIFY(m_library->index(0).data(BoardLibrary::CurrentRole).toBool());
+    }
+    void savesWhileDrawingNonStop()
+    {
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 1500) {
+            draw();
+            QTest::qWait(30);
+        }
+        QVERIFY(onDisk(m_library->boardId()).board.elements.size() > 5);
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(m_library->boardId()).board.elements, doc()->elements());
+    }
+    void undoingToTheSavedStateIsNotAnEdit()
+    {
+        const QString id = made();
+        const QByteArray before = onDisk(id).fingerprint;
+        draw();
+        QCOMPARE(m_library->state(), BoardLibrary::Unsaved);
+        doc()->undo();
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QCOMPARE(onDisk(id).fingerprint, before);
+    }
+    void openingDoesNotRewrite()
+    {
+        // Laid out by hand, with more decimals than we keep.
+        const QByteArray file = "{\"elements\":[{\"id\":\"a\",\"type\":\"rect\",\"x\":0.12345,\"y\":1,\"w\":5,\"h\":5}],"
+                                "\"name\":\"Hand\",\"version\":1}";
+        write("hand", file);
+        QVERIFY(m_library->openLast({}));
+        QCOMPARE(m_library->name(), "Hand");
+        QTest::qWait(700);
+        QVERIFY(m_library->flush());
+        m_library->refresh();
+        QVERIFY(m_library->newBoard());
+        QFile f(path("hand"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), file);
+    }
+    void eachBoardKeepsItsOwn()
+    {
+        const QString a = made("A");
+        draw();
+        const auto drawnOnA = doc()->elements();
+        const QString b = made("B"); // saves A first
+        QCOMPARE(onDisk(a).board.elements, drawnOnA);
+        QVERIFY(!doc()->canUndo() || doc()->elements().size() == 1);
+        QVERIFY(m_library->openBoard(a));
+        QCOMPARE(doc()->elements(), drawnOnA);
+        QVERIFY(doc()->canUndo()); // A's own history, kept while B was open
+        QCOMPARE(names(), (QStringList{"B", "A"}));
+        QVERIFY(!m_library->openBoard("../secret"));
+        QVERIFY(!m_library->openBoard("nothing"));
+        QCOMPARE(m_library->boardId(), a);
+        QVERIFY(m_library->openLast(b));
+        QCOMPARE(m_library->boardId(), b);
+        QVERIFY(m_library->openLast("nothing"));
+        QCOMPARE(m_library->boardId(), b); // the newest
+    }
+    void emptiedBoardIsSavedAndUndoable()
+    {
+        const QString id = made();
+        doc()->remove({doc()->elements().first().id});
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(id).status, ReadResult::Ok);
+        QVERIFY(onDisk(id).board.elements.isEmpty());
+        doc()->undo();
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(id).board.elements.size(), 1);
+        QVERIFY(backups() >= 1);
+    }
+    void undoneWhileBeingSaved()
+    {
+        draw();
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path(m_library->boardId())), 3000);
+        doc()->undo(); // the first save may not have been noticed yet
+        QVERIFY(m_library->flush());
+        QVERIFY(onDisk(m_library->boardId()).board.elements.isEmpty());
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+    }
+    void renaming()
+    {
+        const QString a = made("A");
+        const QString b = made("B");
+        QCOMPARE(m_library->rename(b, "  Bee \n two "), QString());
+        QCOMPARE(m_library->name(), "Bee two");
+        QCOMPARE(onDisk(b).board.name, "Bee two");
+        QCOMPARE(m_library->rename(a, "Ay"), QString());
+        QCOMPARE(onDisk(a).board.name, "Ay");
+        QCOMPARE(onDisk(a).board.elements.size(), 1);
+        QVERIFY(names().contains("Ay"));
+        QVERIFY(!m_library->rename(a, "   ").isEmpty());
+        QVERIFY(!m_library->rename("nothing", "x").isEmpty());
+        QVERIFY(!m_library->rename("../x", "x").isEmpty());
+        write("bad", "{");
+        QVERIFY(!m_library->rename("bad", "x").isEmpty());
+    }
+    void trashing()
+    {
+        const QString a = made("A");
+        const QString b = made("B");
+        draw(); // not saved yet
+        const auto drawn = doc()->elements();
+        QCOMPARE(m_library->trash(b), QString());
+        QVERIFY(!QFileInfo::exists(path(b)));
+        QCOMPARE(m_library->boardId(), a);
+        const QString trashed = qEnvironmentVariable("XDG_DATA_HOME") + "/Trash/files/" + b + ".json";
+        QVERIFY(QFile::copy(trashed, path(b))); // the latest version went there
+        QCOMPARE(onDisk(b).board.elements, drawn);
+        QVERIFY(QFile::remove(path(b)));
+
+        const QString c = made("C");
+        QCOMPARE(m_library->trash(a), QString()); // not the open one
+        QCOMPARE(m_library->boardId(), c);
+        QCOMPARE(names(), QStringList{"C"});
+        QCOMPARE(m_library->trash(c), QString());
+        QCOMPARE(m_library->rowCount(), 0);
+        QVERIFY(doc()->isEmpty());
+        QTest::qWait(700);
+        QVERIFY(!QFileInfo::exists(path(c))); // and no late save brings it back
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+    }
+    void conflictStaysPut()
+    {
+        const QString other = made("Other");
+        const QString id = made("Mine");
+        change(id, "Theirs");
+        draw();
+        const auto drawn = doc()->elements();
+        QVERIFY(!m_library->flush());
+        QCOMPARE(m_library->state(), BoardLibrary::Conflict);
+        QVERIFY(!m_library->openBoard(other));
+        QVERIFY(!m_library->newBoard());
+        QVERIFY(!m_library->openLast(other));
+        QVERIFY(!m_library->rename(id, "x").isEmpty());
+        QVERIFY(!m_library->trash(id).isEmpty());
+        QTemporaryDir elsewhere;
+        QVERIFY(!m_library->setFolder(folderIn(elsewhere)));
+        QCOMPARE(m_library->boardId(), id);
+        QCOMPARE(doc()->elements(), drawn);
+        QCOMPARE(onDisk(id).board.name, "Theirs");
+        draw(); // still possible, and kept
+        m_library->keepMine();
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QCOMPARE(onDisk(id).board.elements, doc()->elements());
+        QCOMPARE(onDisk(id).board.name, "Mine");
+    }
+    void useDiskKeepsACopyOfMine()
+    {
+        const QString id = made("Mine");
+        change(id, "Theirs");
+        draw();
+        QVERIFY(!m_library->flush());
+        const int before = backups();
+        m_library->useDisk();
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QCOMPARE(m_library->name(), "Theirs");
+        QCOMPARE(doc()->elements().size(), 1);
+        QCOMPARE(backups(), before + 1);
+    }
+    void damagedFileNeverReplacesMine()
+    {
+        const QString id = made("Mine");
+        write(id, "{ broken");
+        m_library->refresh();
+        QCOMPARE(doc()->elements().size(), 1);
+        draw();
+        QVERIFY(!m_library->flush());
+        m_library->useDisk();
+        QCOMPARE(m_library->state(), BoardLibrary::Conflict);
+        QCOMPARE(doc()->elements().size(), 2);
+        m_library->keepMine();
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QCOMPARE(onDisk(id).board.elements.size(), 2);
+    }
+    void vanishedFileKeepsTheDrawing()
+    {
+        const QString id = made("Mine");
+        QVERIFY(QFile::remove(path(id)));
+        m_library->refresh();
+        QCOMPARE(m_library->state(), BoardLibrary::Conflict);
+        QCOMPARE(doc()->elements().size(), 1);
+        QCOMPARE(m_library->rowCount(), 0);
+        m_library->keepMine();
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QCOMPARE(onDisk(id).board.elements.size(), 1);
+        QCOMPARE(m_library->rowCount(), 1);
+        // Or let it go.
+        QVERIFY(QFile::remove(path(id)));
+        m_library->refresh();
+        m_library->useDisk();
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QVERIFY(doc()->isEmpty());
+        QVERIFY(backups() >= 1);
+    }
+    void refreshPicksUpOutsideChanges()
+    {
+        const QString id = made("Mine");
+        QSignalSpy loads(doc(), &BoardDocument::loaded);
+        m_library->refresh();
+        QCOMPARE(loads.count(), 0); // nothing changed, so undo history stays
+        QVERIFY(doc()->canUndo());
+        change(id, "Theirs");
+        m_library->refresh();
+        QCOMPARE(m_library->name(), "Theirs");
+        draw();
+        QVERIFY(m_library->flush());
+    }
+    void unreadableBoardIsLeftAlone()
+    {
+        const QString good = made("Good");
+        write("bad", "{\"version\":2,\"name\":\"n\",\"elements\":[]}");
+        QVERIFY(m_library->openBoard("bad"));
+        QCOMPARE(m_library->state(), BoardLibrary::Unreadable);
+        QVERIFY(!m_library->editable());
+        QVERIFY(!m_library->message().isEmpty());
+        draw(); // the canvas should not allow it, but if it did
+        QVERIFY(m_library->flush());
+        QVERIFY(!m_library->rename("bad", "x").isEmpty());
+        QVERIFY(m_library->openLast({}));
+        QCOMPARE(m_library->boardId(), good); // skips the one that cannot be read
+        QVERIFY(m_library->editable());
+        QFile f(path("bad"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), "{\"version\":2,\"name\":\"n\",\"elements\":[]}");
+    }
+    void failedSaveKeepsTheDrawingAndRecovers()
+    {
+        const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
+        QFile::setPermissions(m_dir->path(), QFile::ReadOwner | QFile::ExeOwner);
+        draw();
+        QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::SaveFailed, 3000);
+        QVERIFY(!m_library->newBoard());
+        QCOMPARE(doc()->elements().size(), 1);
+        doc()->undo(); // nothing left to save, so nothing is wrong any more
+        QVERIFY(m_library->flush());
+        doc()->redo();
+        QVERIFY(!m_library->flush());
+        QVERIFY(!m_library->rename(m_library->boardId(), "x").isEmpty());
+        QFile::setPermissions(m_dir->path(), all);
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(m_library->boardId()).board.elements.size(), 1);
+    }
+    void switchingFolder()
+    {
+        const QString id = made("Here");
+        draw();
+        const auto drawn = doc()->elements();
+        QTemporaryDir other;
+        QVERIFY(m_library->setFolder(folderIn(other)));
+        QCOMPARE(onDisk(id).board.elements, drawn);
+        QVERIFY(doc()->isEmpty());
+        QCOMPARE(m_library->rowCount(), 0);
+        draw();
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(id).board.elements, drawn);
+        QVERIFY(m_library->setFolder(folderIn(*m_dir)));
+        QCOMPARE(m_library->boardId(), id);
+        QCOMPARE(doc()->elements(), drawn);
+    }
+    void missingChosenFolder()
+    {
+        const DataFolder gone{m_dir->filePath("unplugged"), m_dir->filePath("unplugged/.backups"), true};
+        QVERIFY(m_library->setFolder(gone));
+        QCOMPARE(m_library->state(), BoardLibrary::Unreadable);
+        QVERIFY(!m_library->message().isEmpty());
+        QVERIFY(m_library->newBoard());
+        m_library->refresh();
+        QCOMPARE(m_library->state(), BoardLibrary::Unreadable);
+        QVERIFY(!QFileInfo::exists(gone.entries));
+        QDir().mkpath(gone.entries);
+        m_library->refresh();
+        QCOMPARE(m_library->state(), BoardLibrary::Saved);
+        QVERIFY(m_library->editable());
+        draw();
+        QVERIFY(m_library->flush());
+    }
+    void closingSaves()
+    {
+        draw();
+        const QString id = m_library->boardId();
+        m_library.reset();
+        QCOMPARE(onDisk(id).board.elements.size(), 1);
+    }
+    void closingDuringABackgroundSave()
+    {
+        for (int i = 0; i < 5; ++i) {
+            m_library = std::make_unique<BoardLibrary>(folderIn(*m_dir), nullptr);
+            draw();
+            QTest::qWait(490 + i * 5);
+            draw();
+            const QString id = m_library->boardId();
+            m_library.reset();
+            QCOMPARE(onDisk(id).board.elements.size(), 2);
+        }
+    }
+    void randomUseLosesNothing()
+    {
+        QRandomGenerator random(7);
+        QHash<QString, QList<Element>> expected;
+        for (int i = 0; i < 500; ++i) {
+            const auto keys = expected.keys();
+            switch (random.bounded(9)) {
+            case 0: QVERIFY(m_library->newBoard()); break;
+            case 1: if (!keys.isEmpty()) QVERIFY(m_library->openBoard(keys[random.bounded(keys.size())])); break;
+            case 2: doc()->undo(); break;
+            case 3: doc()->redo(); break;
+            case 4: QVERIFY(m_library->flush()); break;
+            case 5: QTest::qWait(random.bounded(20)); break;
+            case 6: m_library->refresh(); break;
+            case 7: if (!doc()->isEmpty()) doc()->remove({doc()->elements().first().id}); break;
+            default: draw();
+            }
+            // Boards exist once they were saved with something on them.
+            if (expected.contains(m_library->boardId()) || !doc()->isEmpty()) {
+                QVERIFY(m_library->flush());
+                expected[m_library->boardId()] = doc()->elements();
+            }
+        }
+        QVERIFY(expected.size() > 3);
+        QCOMPARE(m_library->rowCount(), expected.size());
+        for (auto it = expected.cbegin(); it != expected.cend(); ++it)
+            QCOMPARE(onDisk(it.key()).board.elements, it.value());
+    }
+};
+
+QTEST_GUILESS_MAIN(TestBoardLibrary)
+#include "test_boardlibrary.moc"

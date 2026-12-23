@@ -7,12 +7,10 @@ Item {
     // False if something is still unsaved.
     function flush(): bool { return journal.flush() }
     function refresh() { journal.refresh() }
+    readonly property alias controller: journal
+    function openSearch() { search.show() }
     function focusEditor() { if (visible) editor.forceActiveFocus() }
 
-    // How visible everything but the page is, 0 to 1.
-    property real chrome: 1
-    // Space the header leaves on its right for the window's own buttons.
-    property real headerInset: 0
     // The user changed the text.
     signal edited()
 
@@ -49,47 +47,8 @@ Item {
     Shortcut { enabled: view.visible; sequence: "Alt+Left"; onActivated: journal.step(-1) }
     Shortcut { enabled: view.visible; sequence: "Alt+Right"; onActivated: journal.step(1) }
     Shortcut { enabled: view.visible; sequence: "Ctrl+T"; onActivated: journal.openToday() }
-    Shortcut { enabled: view.visible; sequence: "Ctrl+D"; onActivated: calendar.show() }
     Shortcut { enabled: view.visible; sequences: [StandardKey.Find]; onActivated: search.show() }
     Shortcut { enabled: view.visible; sequences: [StandardKey.Save]; onActivated: journal.flush() }
-
-    Item {
-        id: header
-        width: Math.min(parent.width - 48, Theme.columnWidth + 48)
-        height: 40
-        y: 14
-        anchors.horizontalCenter: parent.horizontalCenter
-        opacity: view.chrome
-
-        Row {
-            anchors.verticalCenter: parent.verticalCenter
-            x: -6
-            spacing: 2
-            IconButton { anchors.verticalCenter: parent.verticalCenter; icon.name: "left"; iconSize: 20; text: qsTr("Previous day (Alt+Left)"); onClicked: { journal.step(-1); editor.forceActiveFocus() } }
-            TextButton {
-                anchors.verticalCenter: parent.verticalCenter
-                text: journal.title
-                font.pixelSize: 22
-                highlighted: true
-                tip: qsTr("Calendar (Ctrl+D)")
-                onClicked: calendar.show()
-            }
-            IconButton { anchors.verticalCenter: parent.verticalCenter; icon.name: "right"; iconSize: 20; text: qsTr("Next day (Alt+Right)"); onClicked: { journal.step(1); editor.forceActiveFocus() } }
-            TextButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: journal.day !== journal.today
-                text: qsTr("today"); tip: qsTr("Ctrl+T")
-                onClicked: { journal.openToday(); editor.forceActiveFocus() }
-            }
-        }
-        IconButton {
-            anchors { right: parent.right; rightMargin: view.headerInset; verticalCenter: parent.verticalCenter }
-            icon.name: "search"
-            iconSize: 22
-            text: qsTr("Search (Ctrl+F)")
-            onClicked: search.show()
-        }
-    }
 
     // Problems with saving stay visible until they are dealt with.
     Rectangle {
@@ -97,8 +56,8 @@ Item {
         property bool noticeSeen: false
         readonly property bool notice: journal.message === "" && Settings.notice !== "" && !noticeSeen
         readonly property bool active: journal.message !== "" || notice
-        anchors { top: header.bottom; horizontalCenter: parent.horizontalCenter }
-        width: header.width
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+        width: Math.min(parent.width - 48, Theme.columnWidth + 48)
         height: active ? problemColumn.implicitHeight + 20 : 0
         visible: active
         color: Theme.selection
@@ -136,7 +95,7 @@ Item {
 
     Flickable {
         id: page
-        anchors { top: problem.active ? problem.bottom : header.bottom; topMargin: 8; left: parent.left; right: parent.right; bottom: parent.bottom }
+        anchors { top: problem.active ? problem.bottom : parent.top; topMargin: problem.active ? 8 : 12; left: parent.left; right: parent.right; bottom: parent.bottom }
         contentWidth: width
         contentHeight: Math.max(height, editor.height + height / 3)
         boundsBehavior: Flickable.StopAtBounds
@@ -211,24 +170,11 @@ Item {
         function show() { active = true; item.open() }
     }
     Panel {
-        id: calendar
-        sourceComponent: CalendarPanel {
-            parent: header
-            x: 0
-            y: header.height
-            day: journal.day
-            today: journal.today
-            marked: journal.daysWithEntries
-            onPicked: day => { close(); journal.open(day) }
-            onClosed: editor.forceActiveFocus()
-        }
-    }
-    Panel {
         id: search
         sourceComponent: SearchPanel {
             parent: view
             x: (view.width - width) / 2
-            y: header.y + header.height + 6
+            y: 6
             onPicked: (day, position, length) => {
                 close()
                 if (journal.open(day))

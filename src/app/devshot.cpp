@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QMouseEvent>
 #include <QQuickWindow>
 #include <QTimer>
 
@@ -25,6 +26,22 @@ void setUpDevShot(QQuickWindow *window)
     int delay = 500; // precise timers below: coarse ones can fire out of order
     for (const QString &name : keys) {
         QTimer::singleShot(delay, Qt::PreciseTimer, window, [window, name] {
+            // "click:x:y" and "drag:x1:y1:x2:y2" use the left button, in window pixels.
+            const QStringList parts = name.split(u':');
+            if (parts.size() >= 3) {
+                const QPointF from(parts[1].toDouble(), parts[2].toDouble());
+                const QPointF to = parts.size() >= 5 ? QPointF(parts[3].toDouble(), parts[4].toDouble()) : from;
+                const auto send = [&](QEvent::Type type, QPointF p, Qt::MouseButton button, Qt::MouseButtons held) {
+                    QMouseEvent event(type, p, window->mapToGlobal(p), button, held, Qt::NoModifier);
+                    QCoreApplication::sendEvent(window, &event);
+                };
+                send(QEvent::MouseMove, from, Qt::NoButton, Qt::NoButton);
+                send(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+                for (int i = 1; from != to && i <= 12; ++i)
+                    send(QEvent::MouseMove, from + (to - from) * i / 12, Qt::NoButton, Qt::LeftButton);
+                send(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+                return;
+            }
             const QKeySequence sequence(QString(name).replace(QStringLiteral("Comma"), QStringLiteral(",")));
             if (sequence.isEmpty())
                 return;

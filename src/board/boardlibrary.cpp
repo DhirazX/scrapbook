@@ -1,0 +1,464 @@
+#include "board/boardlibrary.h"
+
+#include "app/qmltypes.h"
+
+#include <QFileInfo>
+#include <QLocale>
+#include <QtConcurrentRun>
+
+#include <algorithm>
+
+namespace scrapbook {
+namespace {
+
+QString missingFolder(const DataFolder &folder)
+{
+    // The store words this problem; any well-formed id brings it out.
+    if (!folder.mustExist || QFileInfo(folder.entries).isDir())
+        return {};
+    return BoardStore(folder).load(QStringLiteral("board")).error;
+}
+
+}
+
+BoardLibrary::BoardLibrary(QObject *parent) : BoardLibrary(sharedSettings()->boards(), parent)
+{
+    connect(sharedSettings(), &Settings::boardsFolderChanged, this,
+            [this] { setFolder(sharedSettings()->boards()); });
+}
+
+BoardLibrary::BoardLibrary(DataFolder folder, QObject *parent)
+    : QAbstractListModel(parent), m_store(std::move(folder))
+{
+    m_pool.setMaxThreadCount(1);
+    m_quiet.setSingleShot(true);
+    m_quiet.setInterval(500);
+    m_atMost.setSingleShot(true);
+    m_atMost.setInterval(1000);
+    connect(&m_quiet, &QTimer::timeout, this, &BoardLibrary::saveInBackground);
+    connect(&m_atMost, &QTimer::timeout, this, &BoardLibrary::saveInBackground);
+    connect(&m_watcher, &QFutureWatcherBase::finished, this, &BoardLibrary::finishBackgroundSave);
+    connect(&m_document, &BoardDocument::changed, this, &BoardLibrary::onEdited);
+    connect(&m_document, &BoardDocument::draftChanged, this, &BoardLibrary::onEdited);
+    m_list = m_store.list();
+    showNew();
+}
+
+BoardLibrary::~BoardLibrary()
+{
+    flush();
+    // Nothing may call back into members that are being destroyed.
+    disconnect(&m_document, nullptr, this, nullptr);
+}
+
+Board BoardLibrary::current() const
+{
+    return {m_board.id, m_board.name, m_document.elementsWithDraft()};
+}
+
+bool BoardLibrary::isDirty() const
+{
+    if (isNew())
+        return false; // a blank board is not worth a file, whatever its name
+    // Unchanged elements share their data, so this is quick even for large boards.
+    return m_board.name != m_savedName || m_document.elementsWithDraft() != m_board.elements;
+}
+
+void BoardLibrary::show(const BoardStore::Loaded &loaded)
+{
+    m_quiet.stop();
+    m_atMost.stop();
+    if (m_document.canUndo() || m_document.canRedo())
+        m_histories.insert(m_board.id, m_document.history());
+    m_board = loaded.board;
+    m_savedName = m_board.name;
+    m_fingerprint = loaded.fingerprint;
+    m_named = true;
+    m_loading = true;
+    m_document.load(m_board.elements);
+    if (const auto it = m_histories.constFind(m_board.id); it != m_histories.cend())
+        m_document.restore(*it);
+    m_loading = false;
+    m_board.elements = m_document.elements(); // as the document holds them
+    if (loaded.status == ReadResult::Error)
+        setState(Unreadable, loaded.error);
+    else
+        setState(Saved);
+    emit boardChanged();
+    if (!m_list.isEmpty())
+        emit dataChanged(index(0), index(rowCount() - 1), {CurrentRole});
+}
+
+void BoardLibrary::showNew()
+{
+    BoardStore::Loaded blank;
+    blank.status = ReadResult::Missing;
+    blank.board = {BoardStore::newId(), freshName(), {}};
+    // Say at once that a chosen folder is gone, not only after something was drawn.
+    if (blank.error = missingFolder(m_store.folder()); !blank.error.isEmpty())
+        blank.status = ReadResult::Error;
+    show(blank);
+    m_named = false;
+}
+
+QString BoardLibrary::freshName() const
+{
+    const QString day = QLocale().toString(QDate::currentDate(), QStringLiteral("d MMMM"));
+    QString name = day;
+    for (int i = 2; std::ranges::find(m_list, name, &BoardStore::Info::name) != m_list.end(); ++i)
+        name = QStringLiteral("%1 %2").arg(day).arg(i);
+    return name;
+}
+
+const BoardStore::Info *BoardLibrary::info(const QString &id) const
+{
+    const auto it = std::ranges::find(m_list, id, &BoardStore::Info::id);
+    return it == m_list.end() ? nullptr : &*it;
+}
+
+void BoardLibrary::setHoldList(bool hold)
+{
+    if (m_holdList == hold)
+        return;
+    m_holdList = hold;
+    emit holdListChanged();
+    if (!hold)
+        relist();
+}
+
+void BoardLibrary::relist()
+{
+    QList<BoardStore::Info> next = m_store.list();
+    if (m_holdList)
+        return; // caught up with when released
+    if (std::ranges::equal(next, m_list, {}, &BoardStore::Info::id, &BoardStore::Info::id)) {
+        // Same rows: keep the view's scroll position and any rename in progress.
+        m_list = std::move(next);
+        if (!m_list.isEmpty())
+            emit dataChanged(index(0), index(rowCount() - 1));
+    } else {
+        beginResetModel();
+        m_list = std::move(next);
+        endResetModel();
+    }
+    emit listChanged();
+}
+
+bool BoardLibrary::openBoard(const QString &id)
+{
+    if (id == m_board.id && m_state != Unreadable)
+        return true;
+    if (!flush())
+        return false;
+    relist();
+    if (!info(id)) // only what is really in the folder, whatever the id says
+        return false;
+    const auto loaded = m_store.load(id);
+    if (loaded.status == ReadResult::Missing)
+        return false;
+    show(loaded);
+    return true;
+}
+
+bool BoardLibrary::newBoard()
+{
+    if (!flush())
+        return false;
+    if (isNew() && m_named && m_state == Saved)
+        return true; // blank already, and the user has given it a name
+    relist();
+    showNew();
+    return true;
+}
+
+bool BoardLibrary::openLast(const QString &preferredId)
+{
+    if (!flush())
+        return false;
+    relist();
+    QString id;
+    if (info(preferredId)) {
+        id = preferredId;
+    } else {
+        const auto newest = std::ranges::find(m_list, true, &BoardStore::Info::readable);
+        if (newest != m_list.end())
+            id = newest->id;
+    }
+    return !id.isEmpty() && openBoard(id) ? true : newBoard();
+}
+
+QString BoardLibrary::rename(const QString &id, const QString &name)
+{
+    const QString clean = name.simplified().left(200);
+    if (clean.isEmpty())
+        return tr("A board needs a name.");
+
+    if (id != m_board.id) {
+        auto loaded = m_store.load(id);
+        if (loaded.status == ReadResult::Missing) {
+            relist();
+            return tr("That board is no longer there.");
+        }
+        if (loaded.status == ReadResult::Error)
+            return loaded.error;
+        loaded.board.name = clean;
+        const WriteResult result = m_store.save(loaded.board, loaded.fingerprint);
+        relist();
+        return result.status == WriteResult::Saved || result.status == WriteResult::Unchanged
+            ? QString() : result.error;
+    }
+
+    if (m_state == Unreadable || !flush())
+        return m_message;
+    const QString before = m_board.name;
+    m_board.name = clean;
+    m_named = true;
+    if (!flush()) {
+        m_board.name = before; // it is still called this on disk
+        return m_message;
+    }
+    emit boardChanged();
+    return {};
+}
+
+QString BoardLibrary::trash(const QString &id)
+{
+    if (id != m_board.id) {
+        const QString problem = m_store.trash(id);
+        relist();
+        return problem;
+    }
+    if (!flush())
+        return m_message; // the trash should get the latest version, not an old one
+    if (const QString problem = m_store.trash(id); !problem.isEmpty())
+        return problem;
+    relist();
+    showNew();
+    openLast({});
+    return {};
+}
+
+void BoardLibrary::onEdited()
+{
+    if (m_loading || m_state == Unreadable || m_state == Conflict)
+        return;
+    if (!m_saving && !isDirty()) {
+        m_quiet.stop();
+        m_atMost.stop();
+        setState(Saved);
+        return;
+    }
+    if (m_state != SaveFailed)
+        setState(Unsaved);
+    m_quiet.start();
+    if (!m_atMost.isActive())
+        m_atMost.start();
+}
+
+void BoardLibrary::saveInBackground()
+{
+    if (m_saving)
+        return; // finishBackgroundSave() starts another if needed
+    m_quiet.stop();
+    m_atMost.stop();
+    if (m_state == Conflict || m_state == Unreadable || (!isDirty() && m_state != SaveFailed))
+        return;
+    m_savingBoard = current();
+    m_saving = true;
+    m_watcher.setFuture(QtConcurrent::run(&m_pool,
+        [store = m_store, board = m_savingBoard, expected = m_fingerprint]() mutable {
+            return store.save(board, expected);
+        }));
+}
+
+void BoardLibrary::finishBackgroundSave()
+{
+    if (!m_saving)
+        return; // flush() already dealt with it
+    m_saving = false;
+    applyResult(m_watcher.result(), m_savingBoard);
+    if (m_state == Unsaved && !m_quiet.isActive())
+        m_quiet.start();
+}
+
+void BoardLibrary::applyResult(const WriteResult &result, const Board &saved)
+{
+    switch (result.status) {
+    case WriteResult::Saved:
+    case WriteResult::Unchanged:
+        m_fingerprint = result.fingerprint;
+        m_board.elements = saved.elements;
+        m_savedName = saved.name;
+        setState(isDirty() ? Unsaved : Saved);
+        relist();
+        break;
+    case WriteResult::Conflict:
+        setState(Conflict, tr("This board was changed by another program."));
+        break;
+    case WriteResult::Error:
+        setState(SaveFailed, result.error);
+        break;
+    }
+}
+
+bool BoardLibrary::flush()
+{
+    if (m_saving) {
+        m_watcher.waitForFinished();
+        m_saving = false;
+        applyResult(m_watcher.result(), m_savingBoard);
+    }
+    m_quiet.stop();
+    m_atMost.stop();
+    if (m_state == Conflict)
+        return false;
+    if (m_state == Unreadable)
+        return true; // not editable, so there is nothing of ours to lose
+    if (isDirty()) {
+        const Board board = current();
+        applyResult(m_store.save(board, m_fingerprint), board);
+    } else {
+        setState(Saved); // also after a failed save whose changes were undone
+    }
+    return m_state == Saved;
+}
+
+void BoardLibrary::keepMine()
+{
+    if (m_state != Conflict)
+        return;
+    const Board board = current();
+    applyResult(m_store.save(board, m_fingerprint, OnConflict::Overwrite), board);
+}
+
+void BoardLibrary::useDisk()
+{
+    if (m_state != Conflict && m_state != Unreadable)
+        return;
+    if (m_state == Unreadable) {
+        refresh();
+        return;
+    }
+    const auto loaded = m_store.load(m_board.id);
+    // Never trade a visible drawing for nothing, and keep a copy of what is replaced.
+    if (loaded.status == ReadResult::Error) {
+        setState(Conflict, tr("The file on disk can't be used: %1").arg(loaded.error));
+        return;
+    }
+    if (const QString problem = m_store.keepCopy(current()); !problem.isEmpty()) {
+        setState(Conflict, tr("Your version could not be backed up first: %1").arg(problem));
+        return;
+    }
+    if (loaded.status == ReadResult::Missing)
+        showNew();
+    else
+        show(loaded);
+    relist();
+}
+
+void BoardLibrary::refresh()
+{
+    relist();
+    if (m_saving || (m_state != Saved && m_state != Unreadable))
+        return;
+    if (m_state == Unreadable) {
+        if (!missingFolder(m_store.folder()).isEmpty())
+            return;
+        const auto loaded = m_store.load(m_board.id);
+        if (loaded.status == ReadResult::Ok)
+            show(loaded);
+        else if (loaded.status == ReadResult::Missing) {
+            showNew(); // the folder is back, or the damaged file was removed
+            openLast({});
+        }
+        return;
+    }
+    if (m_fingerprint.isEmpty()) {
+        if (!missingFolder(m_store.folder()).isEmpty())
+            showNew();
+        return;
+    }
+    // Compare first: reading is quick, building a large board is not.
+    const ReadResult file = readFile(m_store.folder().entries + u'/' + m_board.id + QStringLiteral(".json"));
+    if (file.status == ReadResult::Error || (file.status == ReadResult::Ok && file.fingerprint == m_fingerprint))
+        return;
+    if (file.status == ReadResult::Missing) {
+        if (m_document.isEmpty() && !m_document.hasDraft())
+            showNew();
+        else // what is on screen may be the only copy left
+            setState(Conflict, tr("The file for this board is gone. Your drawing is still here."));
+        return;
+    }
+    if (m_document.hasDraft()) { // loading would throw away what is being typed
+        setState(Conflict, tr("This board was changed by another program."));
+        return;
+    }
+    const auto loaded = m_store.load(m_board.id);
+    if (loaded.status == ReadResult::Ok)
+        show(loaded);
+}
+
+bool BoardLibrary::setFolder(const DataFolder &folder)
+{
+    if (folder == m_store.folder())
+        return true;
+    if (!flush())
+        return false; // unsaved work belongs in the folder it was made for
+    const QString id = m_board.id;
+    const bool wasNew = isNew();
+    m_store = BoardStore(folder);
+    relist();
+    showNew();
+    return wasNew ? true : openLast(id);
+}
+
+void BoardLibrary::setState(State state, const QString &message)
+{
+    if (m_state == state && m_message == message)
+        return;
+    m_state = state;
+    m_message = message;
+    emit stateChanged();
+}
+
+int BoardLibrary::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(m_list.size());
+}
+
+QVariant BoardLibrary::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid))
+        return {};
+    const BoardStore::Info &board = m_list[index.row()];
+    switch (role) {
+    case IdRole:
+        return board.id;
+    case Qt::DisplayRole:
+    case NameRole:
+        return board.name;
+    case WhenRole: {
+        const QDate day = board.modified.date();
+        const QDate today = QDate::currentDate();
+        if (day == today)
+            return tr("today");
+        if (day == today.addDays(-1))
+            return tr("yesterday");
+        return QLocale().toString(day, day.year() == today.year() ? QStringLiteral("d MMM") : QStringLiteral("d MMM yyyy"));
+    }
+    case ReadableRole:
+        return board.readable;
+    case CurrentRole:
+        return board.id == m_board.id;
+    default:
+        return {};
+    }
+}
+
+QHash<int, QByteArray> BoardLibrary::roleNames() const
+{
+    return {{IdRole, "boardId"}, {NameRole, "name"}, {WhenRole, "when"},
+            {ReadableRole, "readable"}, {CurrentRole, "current"}};
+}
+
+}

@@ -346,6 +346,28 @@ Popup {
                 }
             }
 
+            Setting {
+                label: qsTr("opens on")
+                Repeater {
+                    model: [qsTr("last used"), qsTr("journal"), qsTr("board")]
+                    Choice {
+                        id: word
+                        required property int index
+                        required property string modelData
+                        name: modelData
+                        tip: ""
+                        active: Settings.startOn === index
+                        anchors.verticalCenter: parent.verticalCenter
+                        onClicked: Settings.startOn = index
+                        contentItem: InkText {
+                            text: word.name
+                            font.pixelSize: 18
+                            color: word.active ? Theme.accent : word.hovered ? Theme.ink : Theme.faint
+                        }
+                    }
+                }
+            }
+
             Item {
                 width: parent.width
                 height: 17

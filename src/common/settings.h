@@ -25,6 +25,10 @@ class Settings : public QObject
     Q_PROPERTY(Accent accent READ accent WRITE setAccent NOTIFY accentChanged)
     Q_PROPERTY(QString journalFolder READ journalFolder NOTIFY journalFolderChanged)
     Q_PROPERTY(QString boardsFolder READ boardsFolder NOTIFY boardsFolderChanged)
+    Q_PROPERTY(StartOn startOn READ startOn WRITE setStartOn NOTIFY startOnChanged)
+    // Remembered by the app, not shown: "journal" or "board", and the board last open.
+    Q_PROPERTY(QString lastSection READ lastSection WRITE setLastSection NOTIFY lastChanged)
+    Q_PROPERTY(QString lastBoard READ lastBoard WRITE setLastBoard NOTIFY lastChanged)
     Q_PROPERTY(QString notice READ notice CONSTANT)
     Q_PROPERTY(bool journalFolderIsDefault READ journalFolderIsDefault NOTIFY journalFolderChanged)
     Q_PROPERTY(bool boardsFolderIsDefault READ boardsFolderIsDefault NOTIFY boardsFolderChanged)
@@ -39,6 +43,9 @@ public:
     enum Accent { Rust, Moss, Ocean, Plum };
     Q_ENUM(Accent)
 
+    enum StartOn { LastUsed, StartJournal, StartBoard };
+    Q_ENUM(StartOn)
+
     explicit Settings(QObject *parent = nullptr); // uses settingsFile() and defaultRoot()
     Settings(const QString &file, const QString &root, QObject *parent = nullptr);
 
@@ -50,6 +57,13 @@ public:
     void setTextSize(TextSize size);
     Accent accent() const { return m_accent; }
     void setAccent(Accent accent);
+
+    StartOn startOn() const { return m_startOn; }
+    void setStartOn(StartOn start);
+    QString lastSection() const { return m_lastSection; }
+    void setLastSection(const QString &section);
+    QString lastBoard() const { return m_lastBoard; }
+    void setLastBoard(const QString &id);
 
     DataFolder journal() const;
     DataFolder boards() const;
@@ -74,6 +88,8 @@ signals:
     void paperStyleChanged();
     void textSizeChanged();
     void accentChanged();
+    void startOnChanged();
+    void lastChanged();
     void journalFolderChanged();
     void boardsFolderChanged();
 
@@ -84,6 +100,9 @@ private:
     PaperStyle m_paperStyle = Ruled;
     TextSize m_textSize = Medium;
     Accent m_accent = Rust;
+    StartOn m_startOn = LastUsed;
+    QString m_lastSection;
+    QString m_lastBoard;
     QString m_journalFolder; // empty = default
     QString m_boardsFolder;
     bool m_usedExisting = false;

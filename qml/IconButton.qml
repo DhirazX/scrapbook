@@ -5,13 +5,14 @@ import QtQuick.Controls.Basic
 AbstractButton {
     id: button
     property real iconSize: 24
+    property bool highlighted: false
     padding: 6
     focusPolicy: Qt.TabFocus
     Accessible.name: text
     contentItem: SketchIcon {
         name: button.icon.name
         size: button.iconSize
-        color: button.hovered || button.visualFocus ? Theme.accent : Theme.faint
+        color: button.highlighted || button.hovered || button.visualFocus ? Theme.accent : Theme.faint
     }
     HoverHandler { cursorShape: Qt.PointingHandCursor }
     ToolTip.visible: hovered && enabled && opacity > 0

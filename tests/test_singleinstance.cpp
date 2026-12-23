@@ -66,6 +66,15 @@ class TestSingleInstance : public QObject
 {
     Q_OBJECT
 private slots:
+    void commandReachesTheFirst()
+    {
+        SingleInstance first("command"), second("command");
+        QVERIFY(first.claim());
+        QSignalSpy spy(&first, &SingleInstance::activationRequested);
+        QVERIFY(!second.claim("board"));
+        QTRY_COMPARE(spy.size(), 1);
+        QCOMPARE(spy[0][1].toByteArray(), QByteArray("board"));
+    }
     void secondIsRefusedAndDeliversToken()
     {
         SingleInstance first("a");

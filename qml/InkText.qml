@@ -5,4 +5,5 @@ import QtQuick
 Text {
     font.family: Theme.family
     color: Theme.ink
+    textFormat: Text.PlainText // names and entries are never markup
 }

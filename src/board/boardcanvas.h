@@ -1,0 +1,204 @@
+#pragma once
+#include "board/boarddocument.h"
+
+#include <QColor>
+#include <QPointer>
+#include <QQuickItem>
+#include <QSet>
+#include <QTimer>
+
+#include <vector>
+
+namespace scrapbook {
+
+// Shows a board and turns mouse, touchpad and keys into edits of its document.
+// Drags are previewed here and reach the document once, on release.
+class BoardCanvas : public QQuickItem
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(scrapbook::BoardDocument *document READ document WRITE setDocument NOTIFY documentChanged)
+    Q_PROPERTY(bool editable MEMBER m_editable NOTIFY editableChanged)
+    Q_PROPERTY(Tool tool READ tool WRITE setTool NOTIFY toolChanged)
+    // Style for new elements. Setting one also restyles the selection, as one undo step;
+    // selecting a single element adopts its style.
+    Q_PROPERTY(int color READ color WRITE setColor NOTIFY styleChanged) // Element::Color
+    Q_PROPERTY(int thickness READ thickness WRITE setThickness NOTIFY styleChanged)
+    Q_PROPERTY(bool filled READ filled WRITE setFilled NOTIFY styleChanged)
+    // What each Element::Color looks like in the current theme, and the interface accent.
+    Q_PROPERTY(QList<QColor> palette READ palette WRITE setPalette NOTIFY paletteChanged OVERRIDE)
+    Q_PROPERTY(QColor accent READ accent WRITE setAccent NOTIFY paletteChanged)
+    Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY paletteChanged)
+    Q_PROPERTY(qreal zoom READ zoom NOTIFY viewChanged)
+    Q_PROPERTY(int selectionCount READ selectionCount NOTIFY selectionChanged)
+
+public:
+    enum Tool { Select, Pen, Rectangle, Arrow, Text, Eraser };
+    Q_ENUM(Tool)
+
+    explicit BoardCanvas(QQuickItem *parent = nullptr);
+    ~BoardCanvas() override;
+
+    BoardDocument *document() const { return m_document; }
+    void setDocument(BoardDocument *document);
+    Tool tool() const { return m_tool; }
+    void setTool(Tool tool);
+    int color() const { return m_color; }
+    void setColor(int color);
+    int thickness() const { return m_thickness; }
+    void setThickness(int thickness);
+    bool filled() const { return m_filled; }
+    void setFilled(bool filled);
+    QList<QColor> palette() const { return m_palette; }
+    void setPalette(const QList<QColor> &palette);
+    QColor accent() const { return m_accent; }
+    void setAccent(const QColor &accent);
+    QString fontFamily() const { return m_fontFamily; }
+    void setFontFamily(const QString &family);
+    qreal zoom() const { return m_zoom; }
+    int selectionCount() const { return int(m_selection.size()); }
+
+    Q_INVOKABLE void zoomBy(qreal factor);  // about the centre
+    Q_INVOKABLE void resetView();           // 100%, content (or origin) centred
+    Q_INVOKABLE void zoomToFit();           // never above 100%
+    Q_INVOKABLE void selectAll();
+    Q_INVOKABLE void deleteSelection();
+    Q_INVOKABLE void duplicateSelection();
+    // Finishes any drag or text edit, keeping it. Call before saving or leaving.
+    Q_INVOKABLE void finish();
+
+    Q_INVOKABLE QPointF toBoard(QPointF item) const;
+    Q_INVOKABLE QPointF toItem(QPointF board) const;
+
+    // Text is typed in a QML editor laid over the canvas. The canvas asks for it with
+    // textEditRequested() and hides the element meanwhile; the editor answers with one
+    // commitText(). An empty text removes the element, or adds none.
+    // What has been typed so far, so that autosave can include it.
+    Q_INVOKABLE void draftText(const QString &text);
+    Q_INVOKABLE void commitText(const QString &id, QPointF boardPos, const QString &text, QSizeF size);
+
+signals:
+    void documentChanged();
+    void editableChanged();
+    void toolChanged();
+    void styleChanged();
+    void paletteChanged();
+    void viewChanged();
+    void selectionChanged();
+    // `id` is empty for new text. pos is in board units; fontSize too.
+    void textEditRequested(const QString &id, QPointF boardPos, const QString &text, qreal fontSize, const QColor &color);
+    void finishTextRequested(); // finish() wants the editor to commit now
+
+protected:
+    QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
+    void geometryChange(const QRectF &now, const QRectF &before) override;
+    bool event(QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void mouseUngrabEvent() override;
+    void hoverMoveEvent(QHoverEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
+
+private:
+    enum Gesture { NoGesture, Panning, Drawing, Shaping, Erasing, Pressed, Moving, Resizing, Banding };
+    // Handles 0 to 7 go clockwise from the top left; an arrow has its two ends instead.
+    enum Handle { NoHandle = -1, TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left, Tail, Tip };
+    enum class ViewRequest { None, Reset, Fit };
+
+    void onDocumentChanged(const QSet<QString> &ids);
+    void onLoaded();
+    Tool activeTool() const { return m_editable ? m_tool : Select; }
+    const Element *hitTest(QPointF board) const;
+    Handle handleAt(QPointF item) const;
+    std::vector<std::pair<Handle, QPointF>> handles() const; // in item coordinates
+    const Element *singleSelected() const;
+    QRectF selectionBounds() const; // in board units, following a drag
+    void select(const QSet<QString> &ids);
+
+    void continueGesture();
+    void endGesture();    // keeps the result
+    void cancelGesture(); // as if it never began
+    void startMoving();
+    void resizeTo(QPointF board);
+    void eraseAlong(QPointF a, QPointF b);
+    void setFloating(const QList<Element> &elements, bool hideOriginals);
+    Element newElement(Element::Type type, QPointF pos) const;
+    Element strokeFrom(const QList<QPointF> &points, bool final) const;
+
+    void beginText(const Element &element, bool isNew);
+    bool endText(); // true if text was being edited
+    void addAndSelect(const QList<Element> &elements);
+    void copySelection() const;
+    void paste();
+    template <typename Change> void restyle(Change change);
+
+    void applyView(QPointF offset, qreal zoom);
+    void zoomAt(QPointF item, qreal factor);
+    void fulfilViewRequest();
+    void updateCursor();
+    bool handleKey(QKeyEvent *event, bool onlyAsk);
+
+    QColor lineColor(const Element &element) const;
+    QColor fillColor(const Element &element) const;
+
+    QPointer<BoardDocument> m_document;
+    bool m_editable = true;
+    Tool m_tool = Pen;
+    int m_color = 0;
+    int m_thickness = 1;
+    bool m_filled = false;
+    QList<QColor> m_palette;
+    QColor m_accent;
+    QString m_fontFamily;
+    qreal m_zoom = 1;
+    QSet<QString> m_selection;
+
+    QPointF m_offset; // where the board's origin is, in item coordinates
+    qreal m_detail = 1; // zoom that curves are currently built for
+    QTimer m_settle;
+    ViewRequest m_viewRequest = ViewRequest::Reset;
+
+    Gesture m_gesture = NoGesture;
+    QPointF m_pressItem;
+    QPointF m_lastItem;
+    Qt::KeyboardModifiers m_modifiers;
+    bool m_space = false;
+    bool m_hovering = false;
+    QList<QPointF> m_stroke; // raw board points of the pen
+    Element m_shape;         // rectangle or arrow being drawn
+    Handle m_handle = NoHandle;
+    QString m_pressedId;     // element under the press, if any
+    bool m_duplicating = false;
+    QList<Element> m_originals; // what a move or resize started from
+    QRectF m_boxBefore;
+    QRectF m_boxNow;
+    QRectF m_band;
+    QSet<QString> m_selectionBefore;
+    QSet<QString> m_fading; // touched by the eraser
+
+    bool m_editingText = false;
+    bool m_textIsNew = false;
+    Element m_textElement;
+    QPointF m_pastedAt;
+    int m_pastes = 0;
+
+    // Elements shown above the board while they are being drawn or dragged.
+    QList<Element> m_floating;
+    QPointF m_floatOffset;
+    QSet<QString> m_hidden;
+
+    // What the next updatePaintNode has to do.
+    bool m_reset = true;
+    bool m_orderChanged = true;
+    bool m_recolored = false;
+    bool m_floatChanged = false;
+    QSet<QString> m_touched;
+};
+
+}

@@ -5,25 +5,72 @@ ApplicationWindow {
     id: window
     width: 1100
     height: 760
-    minimumWidth: 520
-    minimumHeight: 400
+    minimumWidth: 700
+    minimumHeight: 420
     visible: true
     title: devBuild ? qsTr("scrapbook (dev)") : qsTr("scrapbook")
     color: Theme.paper
 
     required property bool devBuild
-    property int section: 0
+    required property string launchCommand // "board", "journal" or ""
+
+    enum Section { Journal, Board, Calendar }
+    property int section: Main.Journal
     property bool closeAnyway: false
+    readonly property BoardView board: boardLoader.item as BoardView
 
-    // Everything but the page fades away while writing, until the mouse moves.
+    // The gear fades away while writing, until the mouse moves.
     property bool writing: false
-    readonly property real chrome: writing && section === 0 ? 0 : 1
 
-    onActiveChanged: if (active) journal.refresh(); else journal.flush()
+    function go(to: int) {
+        if (to === Main.Board)
+            boardLoader.active = true
+        section = to
+        if (to !== Main.Calendar)
+            Settings.lastSection = to === Main.Board ? "board" : "journal"
+    }
+    // Asked for on the command line, by this launch or a later one.
+    function run(command: string) {
+        if (command === "board") {
+            go(Main.Board)
+            board.newBoard()
+        } else if (command === "journal") {
+            go(Main.Journal)
+            journal.controller.openToday()
+        }
+    }
+    function flushAll(): bool {
+        // Both always run; a problem in one must not leave the other unsaved.
+        const journalSaved = journal.flush()
+        const boardSaved = !board || board.flush()
+        if (!journalSaved)
+            go(Main.Journal)
+        else if (!boardSaved)
+            go(Main.Board)
+        return journalSaved && boardSaved
+    }
+
+    Component.onCompleted: {
+        if (launchCommand !== "")
+            run(launchCommand)
+        else if (Settings.startOn === Settings.StartBoard
+                 || (Settings.startOn === Settings.LastUsed && Settings.lastSection === "board"))
+            go(Main.Board)
+    }
+    onActiveChanged: {
+        if (active) {
+            journal.refresh()
+            if (board)
+                board.refresh()
+        } else {
+            journal.flush()
+            if (board)
+                board.save()
+        }
+    }
     onClosing: close => {
-        if (!closeAnyway && !journal.flush()) {
+        if (!closeAnyway && !flushAll()) {
             close.accepted = false
-            section = 0
             unsaved.show()
         }
     }
@@ -39,41 +86,147 @@ ApplicationWindow {
         }
     }
 
-    Shortcut { sequence: "Ctrl+1"; onActivated: window.section = 0 }
-    Shortcut { sequence: "Ctrl+2"; onActivated: window.section = 1 }
+    Shortcut { sequence: "Ctrl+1"; onActivated: window.go(Main.Journal) }
+    Shortcut { sequence: "Ctrl+2"; onActivated: window.go(Main.Board) }
+    Shortcut { sequence: "Ctrl+3"; onActivated: window.go(Main.Calendar) }
+    Shortcut { sequence: "Ctrl+D"; enabled: window.section === Main.Journal; onActivated: window.go(Main.Calendar) }
+    Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar; onActivated: window.go(Settings.lastSection === "board" ? Main.Board : Main.Journal) }
+    Shortcut { sequences: [StandardKey.New]; onActivated: window.run("board") }
     Shortcut { sequence: "Ctrl+,"; onActivated: settings.show() }
+
+    header: Item {
+        id: nav
+        height: 58
+        // Dragged or clicked here, nothing reaches the page.
+        readonly property bool roomy: width >= 900
+
+        AbstractButton {
+            id: brand
+            anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+            focusPolicy: Qt.TabFocus
+            Accessible.name: qsTr("scrapbook, today's journal")
+            onClicked: window.run("journal")
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            contentItem: Row {
+                spacing: 9
+                Logo { anchors.verticalCenter: parent.verticalCenter; size: 28 }
+                InkText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: nav.roomy
+                    text: qsTr("scrapbook")
+                    font.pixelSize: 24
+                    color: brand.visualFocus ? Theme.accent : Theme.ink
+                }
+            }
+        }
+
+        // What is open, in the middle.
+        Row {
+            id: dayNav
+            anchors.centerIn: parent
+            visible: window.section === Main.Journal
+            spacing: 2
+            readonly property JournalController day: journal.controller
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon.name: "left"; iconSize: 20
+                text: qsTr("Previous day (Alt+Left)")
+                onClicked: { dayNav.day.step(-1); journal.focusEditor() }
+            }
+            TextButton {
+                anchors.verticalCenter: parent.verticalCenter
+                text: dayNav.day.title
+                font.pixelSize: 21
+                highlighted: true
+                tip: qsTr("Calendar (Ctrl+D)")
+                onClicked: window.go(Main.Calendar)
+            }
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                // Keeps its place, so the date does not jump.
+                opacity: enabled ? 1 : 0
+                enabled: dayNav.day.canGoForward
+                icon.name: "right"; iconSize: 20
+                text: qsTr("Next day (Alt+Right)")
+                onClicked: { dayNav.day.step(1); journal.focusEditor() }
+            }
+        }
+        TextButton {
+            id: boardName
+            anchors.centerIn: parent
+            visible: window.section === Main.Board
+            width: Math.min(implicitWidth, nav.width - 2 * Math.max(sections.width + 24, brand.width + 24))
+            text: window.board ? window.board.library.name : ""
+            font.pixelSize: 21
+            highlighted: true
+            tip: qsTr("All boards")
+            onClicked: window.board.showBoards(boardName)
+        }
+        InkText {
+            anchors.centerIn: parent
+            visible: window.section === Main.Calendar
+            text: qsTr("calendar")
+            font.pixelSize: 21
+            color: Theme.accent
+        }
+
+        Row {
+            id: sections
+            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+            spacing: 4
+            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+1"); highlighted: window.section === Main.Journal; onClicked: window.go(Main.Journal) }
+            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("whiteboard"); tip: qsTr("Ctrl+2"); highlighted: window.section === Main.Board; onClicked: window.go(Main.Board) }
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon.name: "calendar"; iconSize: 22
+                highlighted: window.section === Main.Calendar
+                text: qsTr("Calendar (Ctrl+3)")
+                onClicked: window.go(Main.Calendar)
+            }
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon.name: "search"; iconSize: 22
+                text: qsTr("Search the journal (Ctrl+F)")
+                onClicked: { window.go(Main.Journal); journal.openSearch() }
+            }
+        }
+
+        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.rule }
+    }
 
     JournalView {
         id: journal
         anchors.fill: parent
-        enabled: window.section === 0 // or typing on boards would reach the hidden entry
-        visible: window.section === 0
-        chrome: tabs.opacity
-        headerInset: tabs.width + 20
+        enabled: window.section === Main.Journal // or typing elsewhere would reach the hidden entry
+        visible: enabled
         onEdited: window.writing = true
     }
 
-    // Created the first time boards are opened, then kept.
+    // Both created the first time they are opened, then kept.
     Loader {
+        id: boardLoader
         anchors.fill: parent
-        property bool opened: false
-        active: opened
-        visible: window.section === 1
-        onVisibleChanged: if (visible) opened = true
-        sourceComponent: BoardView {}
+        active: false
+        enabled: window.section === Main.Board
+        visible: enabled
+        sourceComponent: BoardView {
+            Component.onCompleted: openLast()
+        }
     }
-
-    Row {
-        id: tabs
-        readonly property real columnRight: (window.width + Math.min(window.width - 48, Theme.columnWidth + 48)) / 2
-        x: columnRight - width
-        y: 14
-        height: 40
-        spacing: 8
-        opacity: window.chrome
-        Behavior on opacity { NumberAnimation { duration: 250 } }
-        TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+1"); highlighted: window.section === 0; onClicked: window.section = 0 }
-        TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("boards"); tip: qsTr("Ctrl+2"); highlighted: window.section === 1; onClicked: window.section = 1 }
+    Loader {
+        id: calendarLoader
+        anchors.fill: parent
+        active: false
+        enabled: window.section === Main.Calendar
+        visible: enabled
+        onVisibleChanged: if (visible) { active = true; item.show() }
+        sourceComponent: CalendarView {
+            day: journal.controller.day
+            today: journal.controller.today
+            marked: journal.controller.daysWithEntries
+            previewOf: day => journal.controller.preview(day)
+            onPicked: day => { window.go(Main.Journal); journal.controller.open(day); journal.focusEditor() }
+        }
     }
 
     IconButton {
@@ -82,7 +235,7 @@ ApplicationWindow {
         icon.name: "gear"
         iconSize: 28
         text: qsTr("Settings (Ctrl+,)")
-        opacity: window.chrome
+        opacity: window.writing && window.section === Main.Journal ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 250 } }
         onClicked: settings.show()
     }
@@ -96,14 +249,13 @@ ApplicationWindow {
     Panel {
         id: settings
         sourceComponent: SettingsPanel {
-            id: panel
             parent: gear
             folderExists: path => Settings.folderExists(path)
 
             function change(what, folder) {
-                if (!journal.flush()) {
+                if (!journal.flush() || (window.board && !window.board.flush())) {
                     folderMessageIsError = true
-                    folderMessage = qsTr("This entry could not be saved, so nothing was changed.")
+                    folderMessage = qsTr("Something could not be saved first, so nothing was changed.")
                     return
                 }
                 const before = what === "journal" ? Settings.journalFolder : Settings.boardsFolder
@@ -115,7 +267,7 @@ ApplicationWindow {
             }
             onJournalFolderPicked: folder => change("journal", folder)
             onBoardsFolderPicked: folder => change("boards", folder)
-            onClosed: journal.focusEditor()
+            onClosed: if (window.section === Main.Board) window.board.focusCanvas(); else journal.focusEditor()
         }
     }
 
@@ -131,7 +283,7 @@ ApplicationWindow {
             contentItem: Column {
                 spacing: 14
                 InkText {
-                    text: qsTr("This entry could not be saved.\nClosing now loses the unsaved changes.")
+                    text: qsTr("Something here could not be saved.\nClosing now loses the unsaved changes.")
                     font.pixelSize: 20
                 }
                 Row {

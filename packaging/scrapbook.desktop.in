@@ -12,3 +12,12 @@ StartupWMClass=scrapbook
 SingleMainWindow=true
 Categories=Office;
 Keywords=journal;diary;notes;whiteboard;drawing;
+Actions=board;journal;
+
+[Desktop Action board]
+Name=New whiteboard
+Exec="@SCRAPBOOK_EXEC@" --board
+
+[Desktop Action journal]
+Name=Today's journal
+Exec="@SCRAPBOOK_EXEC@" --journal

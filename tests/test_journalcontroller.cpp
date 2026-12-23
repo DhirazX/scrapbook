@@ -237,7 +237,7 @@ private slots:
         type("precious");
         QTRY_COMPARE_WITH_TIMEOUT(m_journal->state(), JournalController::SaveFailed, 2000);
         QVERIFY(!m_journal->message().isEmpty());
-        QVERIFY(!m_journal->step(1));
+        QVERIFY(!m_journal->step(-1));
         QCOMPARE(shown(), QStringLiteral("precious"));
         QFile::setPermissions(m_dir->path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         QVERIFY(m_journal->flush());
@@ -308,7 +308,7 @@ private slots:
         QCOMPARE(m_journal->state(), JournalController::Unreadable);
         QVERIFY(!m_journal->message().isEmpty());
         type("x");
-        QVERIFY(m_journal->step(1));
+        QVERIFY(m_journal->step(-1));
         QVERIFY(!QFileInfo::exists(gone.entries));
         // Back again, and refreshed by returning to the window.
         QDir().mkpath(gone.entries);
@@ -348,6 +348,33 @@ private slots:
         m_journal->refresh();
         QCOMPARE(shownAgain.count(), 0);
         QCOMPARE(m_editor->property("cursorPosition").toInt(), 2);
+    }
+    void noWritingAhead()
+    {
+        const QString tomorrow = QDate::currentDate().addDays(1).toString(Qt::ISODate);
+        QVERIFY(!m_journal->canGoForward());
+        QVERIFY(!m_journal->step(1));
+        QVERIFY(!m_journal->open(tomorrow));
+        QCOMPARE(m_journal->day(), m_today);
+        QVERIFY(m_journal->step(-1));
+        QVERIFY(m_journal->canGoForward());
+        QVERIFY(m_journal->step(1));
+        QCOMPARE(m_journal->day(), m_today);
+        // One that already exists is not locked away.
+        write(tomorrow, "from a wrong clock");
+        start();
+        QVERIFY(m_journal->canGoForward());
+        QVERIFY(m_journal->step(1));
+        QCOMPARE(shown(), QStringLiteral("from a wrong clock"));
+    }
+    void previewShowsUnsavedText()
+    {
+        write("2020-01-02", "# Old");
+        type("fresh");
+        QCOMPARE(m_journal->preview(m_today), QStringLiteral("fresh"));
+        QCOMPARE(m_journal->preview("2020-01-02"), QStringLiteral("# Old"));
+        QCOMPARE(m_journal->preview("1999-01-01"), QString());
+        QCOMPARE(m_journal->preview("nonsense"), QString());
     }
     void closingSaves()
     {

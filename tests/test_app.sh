@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the real app offscreen, presses keys, and checks the entry it leaves on disk.
 app=$1
+export QT_FORCE_STDERR_LOGGING=1 # Fedora otherwise sends warnings to the journal, unseen
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 day=$(date +%F)
@@ -26,6 +27,57 @@ run back_to_journal "hello" "Ctrl+2,x,Ctrl+1,y"                "helloy" &
 wait
 run settings        "hello" "Ctrl+Comma,x,Backspace,Escape,y"  "helloy" &
 run search_return   "hello" "Ctrl+F,h,e,l,Return,F12,F12,F12,F12,F12,F12,F12,F12,z" "zlo" &
-run calendar        "hello" "Ctrl+D,x,Escape,y"                "helloy" &
+run calendar_back   "hello" "Ctrl+D,F12,F12,Return,F12,F12,y"  "helloy" &
+run no_tomorrow     "hello" "Alt+Right,y"                      "helloy" &
+wait
+
+# Runs the app once more in an existing folder: name, keys, arguments.
+again() {
+    data=$work/$1; keys=$2; shift 2
+    mkdir -p "$data"
+    SCRAPBOOK_DATA=$data SCRAPBOOK_SHOT=$data/shot.png SCRAPBOOK_KEYS=$keys "$app" "$@" 2> "$data/log" \
+        || { echo "FAIL $data: exited with an error"; cat "$data/log"; touch "$work/failed"; }
+    if grep -E 'qml|QML|TypeError|ReferenceError|runtime error' "$data/log"; then
+        echo "FAIL $data: warnings above"; touch "$work/failed"
+    fi
+}
+boards() { find "$work/$1/boards" -name '*.json' 2>/dev/null | wc -l; }
+elements() { cat "$work/$1"/boards/*.json 2>/dev/null | grep -o '"seed"\|"type": *"[a-z]*"' | grep -c type; }
+expect() { # name, got, wanted
+    if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', expected '$3'"; touch "$work/failed"; fi
+}
+
+(   # A quick board: draw, close, and it is there again next time, without being asked for.
+    again quick "drag:300:300:500:420,F12,r,drag:560:300:700:420" --board
+    expect quick_board_saved "$(boards quick) $(elements quick)" "1 2"
+    again quick "p,drag:300:500:500:560"
+    expect reopens_last_board "$(boards quick) $(elements quick)" "1 3"
+    again quick "p,drag:300:500:500:560" --board
+    expect quick_means_blank "$(boards quick)" "2" ) &
+(   # Looking at a blank board leaves nothing behind.
+    again blank "F12,F12" --board
+    expect blank_not_saved "$(boards blank)" "0" ) &
+(   # Opening settings while typing must not send keys to the board.
+    again popup "t,click:300:300,h,i,Ctrl+Comma,F12,F12,Backspace,F12" --board
+    expect popup_keeps_text "$(grep -c '"text":"hi"' "$work"/popup/boards/*.json)" "1" ) &
+(   # Killed in the middle of typing on a board.
+    mkdir -p "$work/kill"
+    SCRAPBOOK_DATA=$work/kill SCRAPBOOK_SHOT=$work/kill/x.png \
+        SCRAPBOOK_KEYS="t,click:300:300,h,i,$(printf 'F12,%.0s' $(seq 120))" "$app" --board 2> /dev/null & pid=$!
+    sleep 5; kill -9 $pid; wait $pid 2> /dev/null
+    expect typing_survives_a_kill "$(cat "$work"/kill/boards/*.json | grep -c '"text":"hi"')" "1" ) &
+wait
+(   # A second launch reaches the window that is already open.
+    again second "$(printf 'F12,%.0s' $(seq 80))drag:300:300:500:420" &
+    sleep 3
+    SCRAPBOOK_DATA=$work/second "$app" --board 2> /dev/null
+    wait
+    expect second_launch_opens_board "$(boards second) $(elements second)" "1 1" ) &
+(   # Undo reaches the file too.
+    again undo "drag:300:300:500:420,F12,drag:300:400:500:520,F12,Ctrl+Z" --board
+    expect undo_saved "$(boards undo) $(elements undo)" "1 1" ) &
+(   # The bar and the header do not draw on the board under them.
+    again bar "click:550:720,drag:400:30:600:30" --board
+    expect bar_does_not_draw "$(boards bar)" "0" ) &
 wait
 [ ! -e "$work/failed" ]

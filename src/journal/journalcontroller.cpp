@@ -53,6 +53,7 @@ void JournalController::listDays()
     for (const QDate date : dates)
         m_days.append(date.toString(Qt::ISODate));
     emit daysWithEntriesChanged();
+    emit dayChanged(); // canGoForward may differ
 }
 
 void JournalController::setFolder(const DataFolder &folder)
@@ -196,12 +197,26 @@ bool JournalController::open(const QString &day)
         emit dayChanged(); // "today" may have moved on past midnight
         return true;
     }
-    if (!flush())
+    if (!mayOpen(date) || !flush())
         return false;
     m_date = date;
     show(m_store.load(date));
     emit dayChanged();
     return true;
+}
+
+bool JournalController::mayOpen(QDate date) const
+{
+    return date <= QDate::currentDate() || m_days.contains(date.toString(Qt::ISODate));
+}
+
+QString JournalController::preview(const QString &day) const
+{
+    constexpr int length = 600;
+    if (day == this->day())
+        return text().left(length);
+    const QDate date = QDate::fromString(day, Qt::ISODate);
+    return date.isValid() ? m_store.load(date).text.left(length) : QString();
 }
 
 bool JournalController::step(int days)
@@ -368,6 +383,7 @@ void JournalController::noteEntry(bool exists)
     else
         m_days.erase(it);
     emit daysWithEntriesChanged();
+    emit dayChanged(); // canGoForward may differ
 }
 
 bool JournalController::eventFilter(QObject *watched, QEvent *event)

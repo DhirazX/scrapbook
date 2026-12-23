@@ -11,6 +11,7 @@ AbstractButton {
     contentItem: InkText {
         text: button.text
         font: button.font
+        elide: Text.ElideRight
         color: button.highlighted || button.hovered || button.visualFocus ? Theme.accent : Theme.faint
         opacity: button.enabled ? 1 : 0.5
     }

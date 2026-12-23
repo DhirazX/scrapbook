@@ -20,6 +20,11 @@ QtObject {
         return (dark ? night : light)[which]
     }
 
+    // Board colours, in the order of Element::Color: ink, red, orange, green, blue, purple.
+    readonly property list<color> boardColors: dark
+        ? ["#e9e0d2", "#f08a80", "#f0b35e", "#9dbb82", "#7fb3d1", "#c795bd"]
+        : ["#2f2a26", "#cf4a3f", "#d9851f", "#4f8a4a", "#2f76a6", "#8a5490"]
+
     readonly property string family: "Excalifont"
     readonly property int columnWidth: 720
     readonly property int textSize: [18, 22, 26][Settings.textSize]

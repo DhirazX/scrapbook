@@ -37,11 +37,15 @@ add_library(scrapbook_core STATIC
     src/journal/listediting.cpp src/journal/listediting.h
     src/journal/markdownhighlighter.cpp src/journal/markdownhighlighter.h
     src/app/singleinstance.cpp src/app/singleinstance.h
+    src/board/element.cpp src/board/element.h
+    src/board/boarddocument.cpp src/board/boarddocument.h
+    src/board/boardstore.cpp src/board/boardstore.h
+    src/board/shapes.cpp src/board/shapes.h
 )
 target_include_directories(scrapbook_core PUBLIC src)
 target_compile_definitions(scrapbook_core PRIVATE
     $<$<BOOL:${SCRAPBOOK_REAL_DATA}>:SCRAPBOOK_REAL_DATA>)
-target_link_libraries(scrapbook_core PUBLIC Qt6::Gui Qt6::Network PRIVATE scrapbook_flags)
+target_link_libraries(scrapbook_core PUBLIC Qt6::Gui Qt6::Network Qt6::Quick PRIVATE scrapbook_flags)
 
 qt_add_executable(scrapbook src/main.cpp src/app/devshot.cpp src/app/devshot.h)
 qt_add_resources(scrapbook fonts PREFIX / FILES assets/fonts/Excalifont-Regular.ttf)
@@ -50,20 +54,22 @@ qt_add_qml_module(scrapbook
     URI Scrapbook
     QML_FILES
         qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/BoardView.qml
-        qml/CalendarPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
+        qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/BoardsPanel.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
         qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/SettingsPanel.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/searchmodel.cpp src/journal/searchmodel.h
         src/app/qmltypes.h
+        src/board/boardlibrary.cpp src/board/boardlibrary.h
+        src/board/boardcanvas.cpp src/board/boardcanvas.h
 )
 target_link_libraries(scrapbook PRIVATE
     scrapbook_common scrapbook_core scrapbook_flags
     Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
-target_include_directories(scrapbook PRIVATE src/journal src/app)
+target_include_directories(scrapbook PRIVATE src/journal src/app src/board)
 
 enable_testing()
-foreach(name journalstore journalsearch editing singleinstance settings journalcontroller)
+foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board boardlibrary boardcanvas)
     qt_add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
     add_test(NAME ${name} COMMAND test_${name})
@@ -73,6 +79,12 @@ endforeach()
 target_sources(test_journalcontroller PRIVATE
     src/journal/journalcontroller.cpp src/journal/journalcontroller.h)
 target_link_libraries(test_journalcontroller PRIVATE Qt6::Concurrent Qt6::Quick)
+target_sources(test_boardlibrary PRIVATE
+    src/board/boardlibrary.cpp src/board/boardlibrary.h)
+target_link_libraries(test_boardlibrary PRIVATE Qt6::Concurrent Qt6::Quick)
+target_sources(test_boardcanvas PRIVATE
+    src/board/boardcanvas.cpp src/board/boardcanvas.h)
+target_link_libraries(test_boardcanvas PRIVATE Qt6::Quick)
 
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
 if(NOT SCRAPBOOK_REAL_DATA)

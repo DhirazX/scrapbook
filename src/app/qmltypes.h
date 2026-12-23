@@ -1,4 +1,5 @@
 #pragma once
+#include "board/boarddocument.h"
 #include "common/settings.h"
 
 #include <QCoreApplication>
@@ -24,6 +25,13 @@ public:
         QJSEngine::setObjectOwnership(sharedSettings(), QJSEngine::CppOwnership);
         return sharedSettings();
     }
+};
+
+struct BoardDocumentForQml {
+    Q_GADGET
+    QML_FOREIGN(scrapbook::BoardDocument)
+    QML_NAMED_ELEMENT(BoardDocument)
+    QML_UNCREATABLE("Belongs to a BoardLibrary")
 };
 
 }

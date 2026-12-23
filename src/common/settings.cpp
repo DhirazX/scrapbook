@@ -31,6 +31,9 @@ const QString kColorMode = QStringLiteral("colorMode");
 const QString kPaperStyle = QStringLiteral("paperStyle");
 const QString kTextSize = QStringLiteral("textSize");
 const QString kAccent = QStringLiteral("accent");
+const QString kStartOn = QStringLiteral("startOn");
+const QString kLastSection = QStringLiteral("lastSection");
+const QString kLastBoard = QStringLiteral("lastBoard");
 const QString kJournalFolder = QStringLiteral("journalFolder");
 const QString kBoardsFolder = QStringLiteral("boardsFolder");
 
@@ -581,6 +584,9 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     m_paperStyle = readEnum(m_file, kPaperStyle, Ruled);
     m_textSize = readEnum(m_file, kTextSize, Medium);
     m_accent = readEnum(m_file, kAccent, Rust);
+    m_startOn = readEnum(m_file, kStartOn, LastUsed);
+    m_lastSection = m_file.value(kLastSection).toString();
+    m_lastBoard = m_file.value(kLastBoard).toString();
     m_journalFolder = readFolder(m_file, kJournalFolder);
     m_boardsFolder = readFolder(m_file, kBoardsFolder);
 
@@ -598,6 +604,7 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
         persistEnum(file, kPaperStyle, m_paperStyle);
         persistEnum(file, kTextSize, m_textSize);
         persistEnum(file, kAccent, m_accent);
+        persistEnum(file, kStartOn, m_startOn);
         m_notice = tr("Your settings file was damaged, so some settings may be back to their defaults. "
                       "Your journal is now read from %1. If you had chosen another folder, "
                       "pick it again in the settings.").arg(journalFolder());
@@ -638,6 +645,33 @@ void Settings::setAccent(Accent accent)
     m_accent = accent;
     persistEnum(m_file.fileName(), kAccent, accent);
     emit accentChanged();
+}
+
+void Settings::setStartOn(StartOn start)
+{
+    if (m_startOn == start || !isKnown(start))
+        return;
+    m_startOn = start;
+    persistEnum(m_file.fileName(), kStartOn, start);
+    emit startOnChanged();
+}
+
+void Settings::setLastSection(const QString &section)
+{
+    if (m_lastSection == section)
+        return;
+    m_lastSection = section;
+    persist(m_file.fileName(), kLastSection, section);
+    emit lastChanged();
+}
+
+void Settings::setLastBoard(const QString &id)
+{
+    if (m_lastBoard == id)
+        return;
+    m_lastBoard = id;
+    persist(m_file.fileName(), kLastBoard, id);
+    emit lastChanged();
 }
 
 DataFolder Settings::journal() const
