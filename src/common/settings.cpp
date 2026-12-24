@@ -1,5 +1,6 @@
 #include "common/settings.h"
 
+#include "board/picturestore.h"
 #include "common/paths.h"
 #include "journal/journalstore.h"
 
@@ -442,6 +443,24 @@ bool listUnits(Kind kind, const fs::path &folder, std::vector<fs::path> *units)
     return true;
 }
 
+// The pictures that pages show, relative to the boards folder. Also those no page shows now:
+// a backup or a page in the trash may.
+bool listPictures(const fs::path &folder, std::vector<fs::path> *files)
+{
+    std::error_code ec;
+    const fs::path inside = "pictures";
+    if (!fs::exists(folder / inside, ec))
+        return !ec;
+    std::vector<fs::path> names;
+    if (!Copier::list(folder / inside, &names))
+        return false;
+    for (const fs::path &name : names) {
+        if (PictureStore::validName(show(name)))
+            files->push_back(inside / name);
+    }
+    return true;
+}
+
 // Files anywhere under a backups folder, relative to it.
 bool listBackups(const fs::path &folder, std::vector<fs::path> *files)
 {
@@ -506,8 +525,9 @@ QString moveInto(Kind kind, const DataFolder &from, const DataFolder &to, const 
     }
 
     std::vector<fs::path> units;
+    std::vector<fs::path> pictures;
     std::vector<fs::path> backups;
-    if (!listUnits(kind, source, &units))
+    if (!listUnits(kind, source, &units) || (kind == Kind::Boards && !listPictures(source, &pictures)))
         return QStringLiteral("The current folder %1 cannot be read.").arg(from.entries);
     if (!listBackups(sourceBackups, &backups))
         return QStringLiteral("The current backups in %1 cannot be read.").arg(from.backups);
@@ -535,8 +555,10 @@ QString moveInto(Kind kind, const DataFolder &from, const DataFolder &to, const 
         }
         return QString();
     };
-    // Backups first: they do no harm on their own if we are interrupted.
+    // Backups and pictures first: they do no harm on their own if we are interrupted.
     if (const QString why = stageAll(backups, sourceBackups, targetBackups); !why.isEmpty())
+        return stop(why);
+    if (const QString why = stageAll(pictures, source, target); !why.isEmpty())
         return stop(why);
     if (const QString why = stageAll(units, source, target); !why.isEmpty())
         return stop(why);

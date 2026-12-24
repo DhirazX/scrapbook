@@ -20,8 +20,9 @@
 namespace scrapbook {
 namespace {
 
-// 1 had no notes and 2 no links; both are still written for pages without them.
-constexpr int kVersion = 3;
+// 1 had no notes, 2 no links and 3 no pictures; each is still written for pages without them.
+// 4 always has lines for notes and links, even if empty.
+constexpr int kVersion = 4;
 const QString kSuffix = QStringLiteral(".json");
 
 // Ids become file names, and come from settings and folders, so they must not lead elsewhere.
@@ -61,10 +62,12 @@ const QByteArray kTail = "]\n}\n";
 QByteArray write(const Board &board)
 {
     const PageLinks links = usedLinks(board.links, board.notes);
-    QByteArray out = kHead + (!links.isEmpty() ? "3" : board.notes.isEmpty() ? "1" : "2") + ",\n" + kName + quoted(board.name) + ",\n";
-    if (!board.notes.isEmpty())
+    const bool withPictures = std::ranges::any_of(board.elements, [](const Element &e) { return e.type == Element::Picture; });
+    const int version = withPictures ? 4 : !links.isEmpty() ? 3 : !board.notes.isEmpty() ? 2 : 1;
+    QByteArray out = kHead + QByteArray::number(version) + ",\n" + kName + quoted(board.name) + ",\n";
+    if (version >= 2)
         out += kNotes + quoted(board.notes) + ",\n";
-    if (!links.isEmpty()) {
+    if (version >= 3) {
         QJsonObject json;
         for (auto it = links.begin(); it != links.end(); ++it)
             json.insert(it.key(), it.value());
@@ -88,7 +91,7 @@ qint64 sizeOfNotes(const QByteArray &data)
     const qsizetype start = data.indexOf('\n' + kNotes);
     if (start < 0 || start > data.indexOf('\n' + kElements))
         return 0;
-    return data.indexOf('\n', start + 1) - start - kNotes.size();
+    return data.indexOf('\n', start + 1) - start - kNotes.size() - 4; // without quotes, comma and line break
 }
 
 // And how much is drawn; 0 for nothing.
@@ -124,7 +127,7 @@ QString parse(const QByteArray &data, Board *board)
     if (!version.isDouble() || version.toDouble() < 1)
         return QStringLiteral("it is not a board");
     const double number = version.toDouble();
-    if (number != 1 && number != 2 && number != kVersion)
+    if (number != 1 && number != 2 && number != 3 && number != kVersion)
         return QStringLiteral("it was made by a newer version of scrapbook");
     if (!json[QLatin1String("name")].isString() || !json[QLatin1String("elements")].isArray())
         return QStringLiteral("it is not a board");
@@ -179,13 +182,13 @@ bool peek(QFile &file, QString *name, QString *notes, PageLinks *links)
     if (file.read(kHead.size()) != kHead)
         return false;
     const QByteArray version = file.readLine(8);
-    if (version != "1,\n" && version != "2,\n" && version != "3,\n")
+    if (version != "1,\n" && version != "2,\n" && version != "3,\n" && version != "4,\n")
         return false;
     if (!unquote(file.readLine(), kName, name))
         return false;
     if (version != "1,\n" && !unquote(file.readLine(), kNotes, notes))
         return false;
-    if (version == "3,\n") {
+    if (version == "3,\n" || version == "4,\n") {
         const QByteArray line = file.readLine();
         if (!line.startsWith(kLinks) || !line.endsWith(",\n"))
             return false;

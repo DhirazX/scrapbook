@@ -610,7 +610,7 @@ private slots:
         QTest::newRow("garbage") << QByteArray("\xff\x00\x01", 3);
         QTest::newRow("cut off") << boardWith(good).chopped(5);
         QTest::newRow("array") << QByteArray("[]");
-        QTest::newRow("newer") << QByteArray("{\"version\":4,\"name\":\"n\",\"notes\":\"\",\"links\":{},\"elements\":[]}");
+        QTest::newRow("newer") << QByteArray("{\"version\":5,\"name\":\"n\",\"notes\":\"\",\"links\":{},\"elements\":[]}");
         QTest::newRow("links missing") << QByteArray("{\"version\":3,\"name\":\"n\",\"notes\":\"\",\"elements\":[]}");
         QTest::newRow("links damaged") << QByteArray("{\"version\":3,\"name\":\"n\",\"notes\":\"\",\"links\":{\"a\":1},\"elements\":[]}");
         QTest::newRow("links not an object") << QByteArray("{\n  \"version\": 3,\n  \"name\": \"n\",\n  \"notes\": \"x\",\n  \"links\": [],\n  \"elements\": []\n}\n");
