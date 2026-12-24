@@ -7,9 +7,12 @@
 #include <QSet>
 #include <QTimer>
 
+#include <memory>
 #include <vector>
 
 namespace scrapbook {
+
+class PictureCache;
 
 // Shows a board and turns mouse, touchpad and keys into edits of its document.
 // Drags are previewed here and reach the document once, on release.
@@ -202,6 +205,8 @@ private:
     bool m_recolored = false;
     bool m_floatChanged = false;
     QSet<QString> m_touched;
+
+    std::unique_ptr<PictureCache> m_pictures; // none until a page has a picture
 };
 
 }
