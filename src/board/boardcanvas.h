@@ -1,13 +1,20 @@
 #pragma once
 #include "board/boarddocument.h"
+#include "board/picturestore.h"
 
 #include <QColor>
+#include <QFutureWatcher>
 #include <QPointer>
 #include <QQuickItem>
 #include <QSet>
+#include <QThreadPool>
 #include <QTimer>
+#include <QUrl>
 
+#include <deque>
 #include <vector>
+
+class QMimeData;
 
 namespace scrapbook {
 
@@ -30,6 +37,10 @@ class BoardCanvas : public QQuickItem
     Q_PROPERTY(QColor accent READ accent WRITE setAccent NOTIFY paletteChanged)
     Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY paletteChanged)
     Q_PROPERTY(QString pictureFolder MEMBER m_pictureFolder NOTIFY pictureFolderChanged) // of a PictureStore
+    Q_PROPERTY(QString page MEMBER m_page NOTIFY pageChanged) // whose board this is; a picture only goes where it was asked for
+    Q_PROPERTY(bool addingPictures READ addingPictures NOTIFY picturesChanged)
+    Q_PROPERTY(QString pictureProblem READ pictureProblem NOTIFY picturesChanged) // why one could not be added
+    Q_PROPERTY(bool pictureOver READ pictureOver NOTIFY pictureOverChanged)       // held over the board, or its notes
     Q_PROPERTY(qreal zoom READ zoom NOTIFY viewChanged)
     Q_PROPERTY(int selectionCount READ selectionCount NOTIFY selectionChanged)
 
@@ -39,6 +50,10 @@ public:
 
     explicit BoardCanvas(QQuickItem *parent = nullptr);
     ~BoardCanvas() override;
+
+    bool addingPictures() const { return !m_asked.empty(); }
+    QString pictureProblem() const { return m_pictureProblem; }
+    bool pictureOver() const { return m_pictureOver; }
 
     BoardDocument *document() const { return m_document; }
     void setDocument(BoardDocument *document);
@@ -68,6 +83,15 @@ public:
     // Finishes any drag or text edit, keeping it. Call before saving or leaving.
     Q_INVOKABLE void finish();
 
+    // Pictures; in boardpictures.cpp. They are read in the background, and appear when ready.
+    Q_INVOKABLE void addPictures(const QList<QUrl> &files, const QString &page); // `page` as it was when asking
+    // Pastes onto the board if there is a picture, and not also words, to paste.
+    Q_INVOKABLE bool pastePictures();
+    // finish(), and waits for pictures on their way. Call before leaving the page. False if
+    // one of them could not be added; then there is a pictureProblem.
+    Q_INVOKABLE bool finishPictures();
+    Q_INVOKABLE void forgetPictureProblem() { setPictureProblem({}); }
+
     Q_INVOKABLE QPointF toBoard(QPointF item) const;
     Q_INVOKABLE QPointF toItem(QPointF board) const;
 
@@ -85,6 +109,10 @@ signals:
     void styleChanged();
     void paletteChanged();
     void pictureFolderChanged();
+    void pageChanged();
+    void picturesChanged();
+    void pictureOverChanged();
+    void pictureWanted(); // by key: the interface should let the user choose files
     void viewChanged();
     void selectionChanged();
     // `id` is empty for new text. pos is in board units; fontSize too.
@@ -106,6 +134,10 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void keyReleaseEvent(QKeyEvent *event) override;
     void focusOutEvent(QFocusEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dragLeaveEvent(QDragLeaveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     enum Gesture { NoGesture, Panning, Drawing, Shaping, Erasing, Pressed, Moving, Resizing, Banding };
@@ -138,7 +170,19 @@ private:
     void addAndSelect(const QList<Element> &elements);
     void copySelection() const;
     void paste();
+    QPointF pasteSpot(); // under the pointer, or in the middle; repeated pastes step aside
     template <typename Change> void restyle(Change change);
+
+    friend class PictureCatcher;
+    struct Asked; // for pictures, by one paste, drop or choice
+    void setUpPictures();
+    bool addFrom(const QMimeData *data, QPointF centre); // false if there is no picture in it
+    bool placeNext();
+    void setPictureProblem(const QString &problem);
+    void setPictureOver(bool over);
+    void dragOver(QDropEvent *event);
+    void dropAt(QDropEvent *event, QPointF board);
+    QMimeData *copiedPicture(const Element &element) const;
 
     void applyView(QPointF offset, qreal zoom);
     void zoomAt(QPointF item, qreal factor);
@@ -191,6 +235,13 @@ private:
     QPointF m_pastedAt;
     int m_pastes = 0;
 
+    QString m_page;
+    std::deque<Asked> m_asked;
+    QFutureWatcher<QList<PictureStore::Added>> m_pictureWatcher; // of the first of them
+    QThreadPool m_pictureThread;
+    QString m_pictureProblem;
+    bool m_pictureOver = false;
+
     // Elements shown above the board while they are being drawn or dragged.
     QList<Element> m_floating;
     QPointF m_floatOffset;
@@ -202,6 +253,29 @@ private:
     bool m_recolored = false;
     bool m_floatChanged = false;
     QSet<QString> m_touched;
+};
+
+// Lies behind the notes: a picture dropped there goes onto the board beside them.
+class PictureCatcher : public QQuickItem
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(scrapbook::BoardCanvas *canvas MEMBER m_canvas NOTIFY canvasChanged)
+
+public:
+    explicit PictureCatcher(QQuickItem *parent = nullptr) : QQuickItem(parent) { setFlag(ItemAcceptsDrops); }
+
+signals:
+    void canvasChanged();
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dragLeaveEvent(QDragLeaveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+
+private:
+    QPointer<BoardCanvas> m_canvas;
 };
 
 }

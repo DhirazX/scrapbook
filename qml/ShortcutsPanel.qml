@@ -94,6 +94,7 @@ Popup {
                     ["V, P", qsTr("select, pen")],
                     ["R, A", qsTr("rectangle, arrow")],
                     ["T, E", qsTr("text, eraser")],
+                    ["I", qsTr("add pictures")],
                     ["Shift", qsTr("straight or square")],
                     ["Space+drag", qsTr("move around")],
                     ["Ctrl + / -", qsTr("zoom")],

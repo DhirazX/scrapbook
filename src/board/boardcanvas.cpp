@@ -103,6 +103,20 @@ QPointF snappedEnd(QPointF from, QPointF to, Element::Type type)
     return from + QPointF(std::cos(angle), std::sin(angle)) * length;
 }
 
+// Text has one size, and a stretched picture is a spoilt one, also among other things.
+bool growsEvenly(const QList<Element> &elements)
+{
+    return (elements.size() == 1 && elements.first().type == Element::Text)
+        || std::ranges::contains(elements, Element::Picture, &Element::type);
+}
+
+// How far a picture can shrink: still easy to grab, and never thinner than a unit.
+double smallest(QSizeF size, double zoom)
+{
+    const double thin = std::min(size.width(), size.height()), wide = std::max(size.width(), size.height());
+    return std::min(1.0, std::max(24 / zoom / wide, 1 / thin));
+}
+
 QCursor eraserCursor()
 {
     static const QCursor cursor = [] {
@@ -344,10 +358,9 @@ BoardCanvas::BoardCanvas(QQuickItem *parent) : QQuickItem(parent)
         updateCursor();
     });
     connect(this, &BoardCanvas::selectionChanged, this, &QQuickItem::update);
+    setUpPictures();
     updateCursor();
 }
-
-BoardCanvas::~BoardCanvas() = default;
 
 // ---- document
 
@@ -418,7 +431,7 @@ void BoardCanvas::select(const QSet<QString> &ids)
     if (ids == m_selection)
         return;
     m_selection = ids;
-    if (const Element *e = singleSelected()) {
+    if (const Element *e = singleSelected(); e && e->type != Element::Picture) {
         const int thickness = e->type == Element::Text ? m_thickness : e->thickness;
         const bool filled = e->type == Element::Rect ? e->filled : m_filled;
         if (m_color != e->color || m_thickness != thickness || m_filled != filled) {
@@ -486,8 +499,8 @@ template <typename Change> void BoardCanvas::restyle(Change change)
     endGesture();
     QList<Element> changed;
     for (const Element &e : m_document->elements()) {
-        if (!m_selection.contains(e.id))
-            continue;
+        if (!m_selection.contains(e.id) || e.type == Element::Picture)
+            continue; // a picture has no style
         Element next = e;
         change(next);
         if (next != e)
@@ -677,8 +690,12 @@ std::vector<std::pair<BoardCanvas::Handle, QPointF>> BoardCanvas::handles() cons
         out = {{TopLeft, r.topLeft()}, {TopRight, r.topRight()},
                {BottomRight, r.bottomRight()}, {BottomLeft, r.bottomLeft()}};
     }
-    if (one && one->type == Element::Text)
-        return out; // text only grows evenly
+    const bool evenly = one ? one->type == Element::Text || one->type == Element::Picture
+                            : std::ranges::any_of(m_document->elements(), [&](const Element &e) {
+                                  return e.type == Element::Picture && m_selection.contains(e.id);
+                              });
+    if (evenly)
+        return out; // only from its corners
     // Middle handles would crowd a small box.
     if (box.width() > 0 && box.height() > 0) {
         if (r.width() > 60)
@@ -979,9 +996,12 @@ void BoardCanvas::resizeTo(QPointF at)
     if (north || south)
         h = std::max(std::min(least, h), h + (south ? by.y() : -by.y()));
     const bool onlyText = m_originals.size() == 1 && m_originals.first().type == Element::Text;
-    if ((shift || onlyText) && was.width() > 0 && was.height() > 0) {
+    if ((shift || growsEvenly(m_originals)) && was.width() > 0 && was.height() > 0) {
         const double sx = w / was.width(), sy = h / was.height();
-        const double s = !(east || west) ? sy : !(north || south) ? sx : std::max(sx, sy);
+        double s = !(east || west) ? sy : !(north || south) ? sx : std::max(sx, sy);
+        for (const Element &e : std::as_const(m_originals))
+            if (e.type == Element::Picture)
+                s = std::max(s, smallest(e.size, m_zoom));
         w = was.width() * s;
         h = was.height() * s;
     }
@@ -1262,7 +1282,8 @@ void BoardCanvas::copySelection() const
         if (e.type == Element::Text)
             words.append(e.text);
     }
-    auto *data = new QMimeData;
+    const Element *one = singleSelected();
+    QMimeData *data = one && one->type == Element::Picture ? copiedPicture(*one) : new QMimeData;
     data->setData(kMimeType, QJsonDocument(array).toJson(QJsonDocument::Compact));
     if (!words.isEmpty())
         data->setText(words.join(u'\n'));
@@ -1275,6 +1296,7 @@ void BoardCanvas::paste()
     const QMimeData *data = QGuiApplication::clipboard()->mimeData();
     if (!m_document || !m_editable || !data)
         return;
+    const QPointF spot = pasteSpot();
     QList<Element> elements;
     if (data->hasFormat(kMimeType)) {
         const QJsonArray array = QJsonDocument::fromJson(data->data(kMimeType)).array();
@@ -1284,6 +1306,8 @@ void BoardCanvas::paste()
                 elements.append(*e);
             }
         }
+    } else if (addFrom(data, spot)) {
+        return;
     } else if (data->hasText()) {
         QString text = data->text();
         text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n').replace(u'\t', QStringLiteral("    "));
@@ -1298,14 +1322,18 @@ void BoardCanvas::paste()
     }
     if (elements.isEmpty())
         return;
-    // Under the pointer, or in the middle; repeated pastes step aside.
-    const QPointF spot = toBoard(m_hovering ? m_lastItem : QPointF(width() / 2, height() / 2));
-    m_pastes = spot == m_pastedAt ? m_pastes + 1 : 0;
-    m_pastedAt = spot;
-    const QPointF by = spot + QPointF(16, 16) * m_pastes / m_zoom - boundsOf(elements).center();
+    const QPointF by = spot - boundsOf(elements).center();
     for (Element &e : elements)
         e.pos += by;
     addAndSelect(elements);
+}
+
+QPointF BoardCanvas::pasteSpot()
+{
+    const QPointF spot = toBoard(m_hovering ? m_lastItem : QPointF(width() / 2, height() / 2));
+    m_pastes = spot == m_pastedAt ? m_pastes + 1 : 0;
+    m_pastedAt = spot;
+    return spot + QPointF(16, 16) * m_pastes / m_zoom;
 }
 
 // ---- keys
@@ -1406,6 +1434,8 @@ bool BoardCanvas::handleKey(QKeyEvent *event, bool onlyAsk)
     case Qt::Key_4: case Qt::Key_A: return pick(Arrow);
     case Qt::Key_5: case Qt::Key_T: return pick(Text);
     case Qt::Key_6: case Qt::Key_E: return pick(Eraser);
+    case Qt::Key_7: case Qt::Key_I:
+        return run([&] { if (m_editable) emit pictureWanted(); });
     case Qt::Key_Delete:
     case Qt::Key_Backspace:
         return run([&] { deleteSelection(); });

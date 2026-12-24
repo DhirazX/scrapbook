@@ -16,6 +16,7 @@ Item {
     property real headHeight: 0
     readonly property bool headGone: headHeight > 0 && page.contentY > headHeight * 0.75
     property BoardLibrary library: null // whose pages the text can link to, if any
+    property BoardCanvas pictures: null // where a picture pasted here goes, if anywhere
     signal linkWanted(string text)
     signal pageWanted(string id)
     signal typed() // the user pressed a key that writes
@@ -94,7 +95,7 @@ Item {
             focus: true
             onCursorRectangleChanged: page.reveal(cursorRectangle)
             Keys.onPressed: event => {
-                event.accepted = false
+                event.accepted = event.matches(StandardKey.Paste) && area.pictures !== null && !readOnly && area.pictures.pastePictures()
                 if (event.text !== "" && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)))
                     area.typed()
             }
