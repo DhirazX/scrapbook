@@ -68,12 +68,12 @@ expect() { # name, got, wanted
     again blank "F12,F12" --board
     expect blank_not_saved "$(boards blank)" "0" ) &
 (   # Opening settings while typing must not send keys to the board.
-    again popup "click:707:760,click:700:300,h,i,Ctrl+Comma,F12,F12,Backspace,F12" --board
+    again popup "click:689:760,click:700:300,h,i,Ctrl+Comma,F12,F12,Backspace,F12" --board
     expect popup_keeps_text "$(grep -c '"text":"hi"' "$work"/popup/boards/*.json)" "1" ) &
 (   # Killed in the middle of typing on a board.
     settle "$work/kill"
     SCRAPBOOK_DATA=$work/kill SCRAPBOOK_SHOT=$work/kill/x.png \
-        SCRAPBOOK_KEYS="click:707:760,click:700:300,h,i,$(printf 'F12,%.0s' $(seq 120))" "$app" --board 2> /dev/null & pid=$!
+        SCRAPBOOK_KEYS="click:689:760,click:700:300,h,i,$(printf 'F12,%.0s' $(seq 120))" "$app" --board 2> /dev/null & pid=$!
     sleep 5; kill -9 $pid; wait $pid 2> /dev/null
     expect typing_survives_a_kill "$(cat "$work"/kill/boards/*.json | grep -c '"text":"hi"')" "1" ) &
 wait
@@ -464,4 +464,32 @@ wait
     again nolinks "[,[,Return,b" --journal
     expect journal_has_no_links "$(cat "$work/nolinks/journal/$day/entry.md" | tr '\n' '/')" '[[/b' ) &
 wait
+if command -v python3 > /dev/null; then
+picture() { # path, width, height
+    python3 - "$@" << 'PY'
+import struct, sys, zlib
+w, h = int(sys.argv[2]), int(sys.argv[3])
+chunk = lambda name, body: struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+    + chunk(b"IDAT", zlib.compress((b"\0" + b"\x40\x90\xc0" * w) * h)) + chunk(b"IEND", b""))
+PY
+}
+kept() { find "$work/$1/boards/pictures" -name '*.png' 2>/dev/null | wc -l; }
+shown() { cat "$work/$1"/boards/*.json 2>/dev/null | grep -o '"picture": *"[0-9a-f]*.png"' | wc -l; }
+picture "$work/a.png" 300 200
+picture "$work/b.png" 6000 4000
+printf 'words' > "$work/c.png"
+(   # Dropped on the drawing and on the notes, pasted while writing; the keys stay with the notes.
+    again pictures "a,file:800:400:$work/a.png,F12,file:200:300:$work/a.png,F12,clip:$work/a.png,Ctrl+V,F12,b" --board
+    expect pictures_added "$(shown pictures) $(kept pictures) $(notes pictures)" "3 1 ab" ) &
+(   # Closing or leaving at once loses none, and it stays on its own page.
+    again hasty "file:800:400:$work/b.png,close" --board
+    expect closing_keeps_the_picture "$(shown hasty) $(kept hasty)" "1 1"
+    again hasty "a,file:800:400:$work/b.png,Ctrl+N,b" --board
+    expect picture_stays_with_its_page "$(grep -l '\\na"' "$work"/hasty/boards/*.json | xargs grep -c '"picture"') $(boards hasty)" "1 3" ) &
+(   # What is not a picture says so and leaves nothing behind.
+    again nopicture "file:800:400:$work/c.png,F12,F12" --board
+    expect not_a_picture "$(boards nopicture) $(kept nopicture)" "0 0" ) &
+wait
+fi
 [ ! -e "$work/failed" ]

@@ -109,6 +109,7 @@ The drawing side:
 - Infinite canvas with pan and zoom toward the cursor.
 - Tools: select, pen, rectangle, arrow, text, eraser.
 - Select supports move, resize, delete, duplicate and multi-select. *This was missing from the original tool list, but a board is hard to use without it.*
+- **Pictures** are pasted (Ctrl+V), dropped, or chosen with the button in the bar (I). They come in at up to half of the view and never above full size; several at once lie side by side and are one undo step. Dropped or pasted on the notes they also go onto the drawing, unless there are words to paste as well. Files are read and kept on a thread. A picture only ever lands on the page it was asked for: leaving the page or closing the app waits for it. Nothing is fetched from the web. Pictures keep their proportions, also when resized together with other things, so they have handles at the corners only; colour, thickness and fill do not touch them.
 - Small colour palette, three stroke widths, optional rectangle fill. Colours are stored by name, so boards stay readable in light and dark.
 - The eraser removes whole elements, not parts of strokes.
 - Undo and redo for every change, kept per board until the app closes.
@@ -198,7 +199,7 @@ CMakeLists.txt
 src/
   main.cpp
   journal/      # entry storage, highlighter, search
-  board/        # elements, storage, undo, rough shapes, canvas item
+  board/        # elements, pictures, storage, undo, rough shapes, canvas item
   common/       # atomic saving, backups, settings
 qml/            # window, journal view, board view, theme
 assets/fonts/

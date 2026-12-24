@@ -174,7 +174,16 @@ private:
     template <typename Change> void restyle(Change change);
 
     friend class PictureCatcher;
-    struct Asked; // for pictures, by one paste, drop or choice
+    struct Asked { // for pictures, by one paste, drop or choice
+        QPointer<BoardDocument> document;
+        QString page;
+        QString folder;
+        QPointF centre;
+        QSizeF view; // in board units
+        double gap;
+        QStringList names; // for messages; empty for a picture that was not a file
+        QFuture<QList<PictureStore::Added>> done;
+    };
     void setUpPictures();
     bool addFrom(const QMimeData *data, QPointF centre); // false if there is no picture in it
     bool placeNext();
@@ -233,7 +242,7 @@ private:
     bool m_textIsNew = false;
     Element m_textElement;
     QPointF m_pastedAt;
-    int m_pastes = 0;
+    int m_pastes = -1; // none yet, wherever that was
 
     QString m_page;
     std::deque<Asked> m_asked;

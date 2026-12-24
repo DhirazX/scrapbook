@@ -11,6 +11,7 @@
 #include <QQuickView>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QWheelEvent>
 
@@ -103,6 +104,38 @@ class TestBoardCanvas : public QObject
         m_canvas->setTool(BoardCanvas::Select);
     }
     QPointF at(double x, double y) const { return m_canvas->toItem({x, y}); }
+
+    std::unique_ptr<QTemporaryDir> m_folder; // with pictures to add, and the board's own in it
+    QString picture(const QString &name, int w, int h)
+    {
+        if (!m_folder) {
+            m_folder = std::make_unique<QTemporaryDir>();
+            QDir(m_folder->path()).mkpath(QStringLiteral("boards"));
+        }
+        m_canvas->setProperty("pictureFolder", m_folder->filePath(QStringLiteral("boards/pictures")));
+        m_canvas->setProperty("page", QStringLiteral("one"));
+        QImage image(w, h, QImage::Format_RGB32);
+        image.fill(QColor(w % 256, h % 256, 90));
+        const QString path = m_folder->filePath(name);
+        image.save(path);
+        return path;
+    }
+    void drop(const QStringList &paths, QPointF p, Qt::DropAction wanted = Qt::MoveAction)
+    {
+        QMimeData data;
+        QList<QUrl> urls;
+        for (const QString &path : paths)
+            urls.append(QUrl::fromLocalFile(path));
+        data.setUrls(urls);
+        const auto actions = Qt::CopyAction | Qt::MoveAction;
+        QDragEnterEvent enter(p.toPoint(), actions, &data, Qt::LeftButton, {});
+        QCoreApplication::sendEvent(m_window.get(), &enter);
+        QDropEvent event(p, actions, &data, Qt::LeftButton, {});
+        event.setDropAction(wanted);
+        QCoreApplication::sendEvent(m_window.get(), &event);
+        QVERIFY(event.isAccepted());
+        QCOMPARE(event.dropAction(), Qt::CopyAction); // or the original would be deleted
+    }
 
 private slots:
     void init()
@@ -359,6 +392,147 @@ private slots:
         const auto before = all();
         key(Qt::Key_V, Qt::ControlModifier);
         QCOMPARE(all(), before);
+    }
+    void pastedPicture()
+    {
+        put({});
+        const QString path = picture("wide.png", 1000, 500);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        auto *data = new QMimeData;
+        data->setData("image/png", bytes);
+        QGuiApplication::clipboard()->setMimeData(data);
+        m_canvas->setTool(BoardCanvas::Pen);
+        move({400, 300}, {}, Qt::NoButton); // it goes under the pointer
+        key(Qt::Key_V, Qt::ControlModifier);
+        QVERIFY(m_canvas->addingPictures());
+        QTRY_COMPARE(all().size(), 1);
+        const Element e = all()[0];
+        QCOMPARE(e.type, Element::Picture);
+        QCOMPARE(e.size, QSizeF(400, 200)); // half of the view
+        QCOMPARE(e.pos, QPointF(-200, -100));
+        QCOMPARE(m_canvas->tool(), BoardCanvas::Select);
+        QCOMPARE(m_canvas->selectionCount(), 1);
+        QCOMPARE(steps(), 1);
+        QFile kept(m_folder->filePath("boards/pictures/" + e.picture));
+        QVERIFY(kept.open(QIODevice::ReadOnly));
+        QCOMPARE(kept.readAll(), bytes);
+
+        // Style is not for pictures.
+        m_canvas->setColor(Element::Red);
+        m_canvas->setThickness(2);
+        m_canvas->setFilled(true);
+        QCOMPARE(steps(), 0);
+        QCOMPARE(all()[0], e);
+
+        // Copied, it is an image for others and an element here.
+        key(Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->mimeData()->data("image/png"), bytes);
+        QCOMPARE(QGuiApplication::clipboard()->image().size(), QSize(1000, 500));
+        key(Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(all().size(), 2);
+        QCOMPARE(all()[1].picture, e.picture);
+
+        // One without a file; and small ones are not enlarged.
+        QImage small(30, 20, QImage::Format_RGB32);
+        small.fill(Qt::red);
+        QGuiApplication::clipboard()->setImage(small);
+        QVERIFY(m_canvas->pastePictures());
+        QVERIFY(m_canvas->finishPictures());
+        QCOMPARE(all().size(), 3);
+        QCOMPARE(all()[2].size, QSizeF(30, 20));
+
+        // Words win over a picture of them, an address does not.
+        auto *words = new QMimeData;
+        words->setData("image/png", bytes);
+        words->setText("some words");
+        QGuiApplication::clipboard()->setMimeData(words);
+        QVERIFY(!m_canvas->pastePictures());
+        key(Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(all().last().type, Element::Text);
+        auto *address = new QMimeData;
+        address->setData("image/png", bytes);
+        address->setText("https://example.org/a.png");
+        QGuiApplication::clipboard()->setMimeData(address);
+        QVERIFY(m_canvas->pastePictures());
+        m_canvas->finishPictures();
+        QCOMPARE(all().last().type, Element::Picture);
+    }
+    void droppedPictures()
+    {
+        put({});
+        const QString text = picture("a.png", 300, 200) + ".txt";
+        QFile file(text);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("no picture") > 0);
+        file.close();
+        drop({picture("a.png", 300, 200), text, picture("b.png", 900, 1200), picture("c.png", 50, 50)}, {300, 250});
+        QVERIFY(!m_canvas->finishPictures());
+        QVERIFY(m_canvas->pictureProblem().contains("a.png.txt"));
+        m_canvas->forgetPictureProblem();
+        QVERIFY(m_canvas->pictureProblem().isEmpty());
+        QCOMPARE(all().size(), 3);
+        QCOMPARE(m_canvas->selectionCount(), 3);
+        QCOMPARE(steps(), 1);
+        QRectF box;
+        for (qsizetype i = 0; i < 3; ++i) {
+            const QRectF r = all()[i].bounds();
+            QCOMPARE(r, QRectF(r.toRect()));
+            QVERIFY(r.width() <= 400 && r.height() <= 300);
+            for (qsizetype j = 0; j < i; ++j)
+                QVERIFY(!r.intersects(all()[j].bounds()));
+            box |= r;
+        }
+        QVERIFY(QLineF(m_canvas->toItem(box.center()), QPointF(300, 250)).length() < 2);
+    }
+    void pictureStaysWithItsPage()
+    {
+        put({});
+        const QString path = picture("a.png", 300, 200);
+        drop({path}, {300, 250});
+        m_doc->load({});
+        m_canvas->setProperty("page", "two");
+        QTRY_VERIFY(!m_canvas->addingPictures());
+        QVERIFY(m_doc->isEmpty());
+        QVERIFY(!m_canvas->pictureProblem().isEmpty());
+        m_canvas->addPictures({QUrl::fromLocalFile(path)}, "one"); // chosen for the page before
+        QVERIFY(!m_canvas->addingPictures());
+
+        // Drawing goes on undisturbed when one arrives.
+        m_canvas->setTool(BoardCanvas::Pen);
+        drop({path}, {300, 250});
+        press({100, 100});
+        move({150, 150});
+        QTRY_COMPARE(all().size(), 1);
+        move({200, 100});
+        release({250, 150});
+        QCOMPARE(all().size(), 2);
+        QCOMPARE(m_canvas->tool(), BoardCanvas::Pen);
+
+        drop({path}, {300, 250});
+        m_canvas.reset(); // must not wait for or touch anything gone
+    }
+    void picturesKeepTheirProportions()
+    {
+        Element e = box(-100, -50, 200, 100);
+        e.type = Element::Picture;
+        e.picture = QString(32, 'a') + ".png";
+        put({e});
+        click(at(0, 0));
+        drag(at(109, 59), at(209, 59)); // bottom right
+        QCOMPARE(all()[0].size, QSizeF(300, 150));
+        QCOMPARE(all()[0].pos, QPointF(-100, -50));
+        const QList<Element> before = all();
+        drag(at(209, 25), at(300, 25)); // no handle at the side
+        QCOMPARE(all()[0].size, before[0].size);
+        put({e, box(200, -50, 100, 100)});
+        m_canvas->selectAll();
+        drag(at(309, 59), at(359, 59));
+        QCOMPARE(all()[0].size, QSizeF(225, 112.5));
+        put({e});
+        click(at(0, 0));
+        drag(at(109, 59), at(-390, -290));
+        QCOMPARE(all()[0].size, QSizeF(24, 12));
     }
     void toolKeysAndForeignKeys()
     {

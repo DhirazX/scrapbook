@@ -189,19 +189,6 @@ private:
 
 }
 
-struct BoardCanvas::Asked {
-    QPointer<BoardDocument> document;
-    QString page;
-    QString folder;
-    QPointF centre;
-    QSizeF view; // in board units
-    double gap;
-    QStringList names; // for messages; empty for a picture that was not a file
-    QFuture<QList<PictureStore::Added>> done;
-};
-
-BoardCanvas::~BoardCanvas() = default; // here, where Asked is known
-
 void BoardCanvas::setUpPictures()
 {
     setFlag(ItemAcceptsDrops);

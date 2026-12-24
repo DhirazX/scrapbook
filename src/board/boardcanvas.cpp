@@ -107,7 +107,7 @@ QPointF snappedEnd(QPointF from, QPointF to, Element::Type type)
 bool growsEvenly(const QList<Element> &elements)
 {
     return (elements.size() == 1 && elements.first().type == Element::Text)
-        || std::ranges::contains(elements, Element::Picture, &Element::type);
+        || std::ranges::find(elements, Element::Picture, &Element::type) != elements.end();
 }
 
 // How far a picture can shrink: still easy to grab, and never thinner than a unit.
@@ -361,6 +361,8 @@ BoardCanvas::BoardCanvas(QQuickItem *parent) : QQuickItem(parent)
     setUpPictures();
     updateCursor();
 }
+
+BoardCanvas::~BoardCanvas() = default;
 
 // ---- document
 
