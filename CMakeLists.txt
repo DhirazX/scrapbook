@@ -74,7 +74,7 @@ qt_add_qml_module(scrapbook
         src/app/searchmodel.cpp src/app/searchmodel.h
         src/app/qmltypes.h
         src/board/boardlibrary.cpp src/board/boardlibrary.h src/board/librarylinks.cpp
-        src/board/boardcanvas.cpp src/board/boardcanvas.h
+        src/board/boardcanvas.cpp src/board/boardcanvas.h src/board/boardpictures.cpp
 )
 target_link_libraries(scrapbook PRIVATE
     scrapbook_common scrapbook_core scrapbook_flags
@@ -99,8 +99,8 @@ target_sources(test_boardlibrary PRIVATE
     src/journal/markdowneditor.cpp src/journal/markdowneditor.h)
 target_link_libraries(test_boardlibrary PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardcanvas PRIVATE
-    src/board/boardcanvas.cpp src/board/boardcanvas.h)
-target_link_libraries(test_boardcanvas PRIVATE Qt6::Quick)
+    src/board/boardcanvas.cpp src/board/boardcanvas.h src/board/boardpictures.cpp)
+target_link_libraries(test_boardcanvas PRIVATE Qt6::Concurrent Qt6::Quick)
 target_link_libraries(test_fonts PRIVATE scrapbook_common)
 
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.

@@ -6,6 +6,7 @@ Rectangle {
     id: bar
     required property BoardCanvas canvas
     required property BoardDocument document
+    signal pictureWanted
 
     width: row.width + 20
     height: 48
@@ -73,6 +74,7 @@ Rectangle {
                 onClicked: bar.canvas.tool = modelData.tool
             }
         }
+        Tool { icon.name: "picture"; text: qsTr("Add pictures (I)"); onClicked: bar.pictureWanted() }
 
         Gap {}
 

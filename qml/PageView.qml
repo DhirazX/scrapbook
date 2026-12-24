@@ -9,7 +9,10 @@ Item {
     readonly property alias canvas: surface.canvas
 
     // False if something is still unsaved.
-    function flush(): bool { canvas.finish(); return library.flush() }
+    function flush(): bool {
+        const pictures = canvas.finishPictures()
+        return library.flush() && pictures
+    }
     // Saves, half-typed text included, without interrupting anything.
     function save() { surface.syncDraft(); library.flush() }
     function refresh() { surface.syncDraft(); library.refresh() }
@@ -33,12 +36,12 @@ Item {
     Connections { target: notes.editor; function onActiveFocusChanged() { if (notes.editor.activeFocus) view.drawingLast = false } }
     Connections { target: surface.canvas; function onActiveFocusChanged() { if (surface.canvas.activeFocus) view.drawingLast = true } }
     function newPage() {
-        canvas.finish()
+        canvas.finishPictures()
         if (library.newBoard())
             canvas.tool = BoardCanvas.Pen
         focusNotes()
     }
-    function openPage(id: string) { canvas.finish(); library.openBoard(id); focusNotes() }
+    function openPage(id: string) { canvas.finishPictures(); library.openBoard(id); focusNotes() }
     function show(id: string, position: int, length: int) {
         openPage(id)
         if (position < 0 || library.boardId !== id)
@@ -47,15 +50,31 @@ Item {
         const at = library.placeOf(position)
         notes.select(at, library.placeOf(position + length) - at)
     }
-    function followLink(text: string) { canvas.finish(); library.followLink(text); focusNotes() }
-    function step(direction: int) { canvas.finish(); library.step(direction); focusNotes() }
+    function followLink(text: string) { canvas.finishPictures(); library.followLink(text); focusNotes() }
+    function step(direction: int) { canvas.finishPictures(); library.step(direction); focusNotes() }
     function openLast() { library.openLast(Settings.lastBoard) }
     // Any page, open or not. "" or why it could not be done.
     function rename(id: string, name: string): string { canvas.finish(); return library.rename(id, name) }
-    function duplicate(id: string): string { canvas.finish(); return library.duplicate(id) }
-    function trash(id: string): string { canvas.finish(); return library.trash(id) }
+    function duplicate(id: string): string { canvas.finishPictures(); return library.duplicate(id) }
+    function trash(id: string): string { canvas.finishPictures(); return library.trash(id) }
 
-    onVisibleChanged: if (visible) refocus(); else flush()
+    // Made when first asked for: the dialogs would slow every launch down.
+    property var pictureDialog: null
+    function choosePictures() {
+        if (!library.editable)
+            return
+        canvas.finish()
+        if (!pictureDialog) {
+            pictureDialog = Qt.createQmlObject("import QtQuick.Dialogs\nFileDialog { property string page; fileMode: FileDialog.OpenFiles }", view, "PicturePicker")
+            pictureDialog.title = qsTr("Add pictures")
+            pictureDialog.nameFilters = [qsTr("Pictures") + " (*.png *.jpg *.jpeg *.webp *.gif *.svg *.bmp *.PNG *.JPG *.JPEG *.WEBP *.GIF *.SVG *.BMP)"]
+            pictureDialog.accepted.connect(() => canvas.addPictures(pictureDialog.selectedFiles, pictureDialog.page))
+        }
+        pictureDialog.page = library.boardId // the pictures are for this one, whatever is opened meanwhile
+        pictureDialog.open()
+    }
+
+    onVisibleChanged: if (visible) refocus(); else { canvas.finish(); library.flush() }
 
     Shortcut { enabled: view.enabled; sequence: "Alt+Left"; onActivated: view.step(-1) }
     Shortcut { enabled: view.enabled; sequence: "Alt+Right"; onActivated: view.step(1) }
@@ -92,8 +111,17 @@ Item {
     readonly property real edge: cut * shown
     NumberAnimation { id: turnDrawing; target: surface; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutQuad }
 
+    PictureCatcher {
+        x: notes.x
+        y: notes.y
+        width: notes.width
+        height: notes.height
+        enabled: notes.enabled
+        canvas: surface.canvas
+    }
     WritingArea {
         id: notes
+        pictures: surface.canvas
         x: view.stacked ? 0 : view.edge - view.cut
         y: view.stacked ? view.edge - view.cut : 0
         visible: view.shown > 0
@@ -127,6 +155,8 @@ Item {
             anchors.fill: parent
             canvas.document: library.document
             canvas.pictureFolder: library.pictureFolder
+            canvas.page: library.boardId
+            canvas.onPictureWanted: view.choosePictures()
             canvas.editable: library.editable
             canvas.palette: Theme.boardColors
             canvas.accent: Theme.accent
@@ -146,7 +176,7 @@ Item {
         PointHandler { id: pen } // only watches; hides the hint as soon as a stroke begins
         InkText {
             anchors.centerIn: parent
-            visible: library.document.empty && library.editable && !pen.active && !surface.editingText
+            visible: library.document.empty && library.editable && !surface.canvas.addingPictures && !pen.active && !surface.editingText
             text: qsTr("draw something")
             color: Theme.rule
             font.pixelSize: Theme.px(26)
@@ -162,6 +192,28 @@ Item {
             canvas: surface.canvas
             document: library.document
             visible: library.editable
+            onPictureWanted: view.choosePictures()
+        }
+
+        // Where a picture being dragged will go, also when it is held over the notes.
+        Rectangle {
+            anchors { fill: parent; margins: 6 }
+            visible: opacity > 0
+            opacity: surface.canvas.pictureOver ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+            radius: 12
+            color: "transparent"
+            border { width: 2; color: Theme.accent }
+        }
+        // Only for those that take a moment.
+        InkText {
+            property bool late: false
+            Timer { running: surface.canvas.addingPictures; interval: 400; onTriggered: parent.late = true; onRunningChanged: if (running) parent.late = false }
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 76 }
+            visible: late && surface.canvas.addingPictures
+            text: qsTr("adding a picture…")
+            color: Theme.faint
+            font.pixelSize: Theme.px(17)
         }
 
         IconButton {
@@ -237,26 +289,27 @@ Item {
         anchors { top: parent.top; topMargin: 8; horizontalCenter: parent.horizontalCenter }
         width: Math.min(parent.width - 48, 640)
         height: problemColumn.implicitHeight + 20
-        visible: library.message !== "" || library.linkProblem !== ""
+        visible: problemText.text !== ""
         color: Theme.selection
         radius: 8
         Column {
             id: problemColumn
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 14 }
             InkText {
+                id: problemText
                 width: parent.width
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.px(17)
                 text: library.state === BoardLibrary.SaveFailed
                     ? qsTr("Not saved: %1 Your page is still here.").arg(library.message)
-                    : library.message || library.linkProblem
+                    : library.message || library.linkProblem || surface.canvas.pictureProblem
             }
             Row {
                 spacing: 12
                 TextButton { highlighted: true; visible: library.state === BoardLibrary.Conflict; text: qsTr("keep what I see here"); onClicked: { surface.canvas.finish(); library.keepMine(); view.focusNotes() } }
                 TextButton { highlighted: true; visible: library.state === BoardLibrary.Conflict; text: qsTr("use the file on disk"); onClicked: { surface.canvas.finish(); library.useDisk(); view.focusNotes() } }
                 TextButton { highlighted: true; visible: library.state === BoardLibrary.SaveFailed; text: qsTr("try again"); onClicked: { view.flush(); view.focusNotes() } }
-                TextButton { highlighted: true; visible: library.message === ""; text: qsTr("okay"); onClicked: { library.forgetLinkProblem(); view.focusNotes() } }
+                TextButton { highlighted: true; visible: library.message === ""; text: qsTr("okay"); onClicked: { library.forgetLinkProblem(); surface.canvas.forgetPictureProblem(); view.refocus() } }
             }
         }
     }

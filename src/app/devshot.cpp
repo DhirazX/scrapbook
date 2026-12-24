@@ -2,16 +2,20 @@
 
 #include "common/paths.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QElapsedTimer>
-#include <QImage>
 #include <QDropEvent>
+#include <QFile>
+#include <QGuiApplication>
+#include <QImage>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QUrl>
 #include <QWheelEvent>
 
 // Exported by QtGui for QtTest; takes the same route as real keys, shortcuts included.
@@ -37,21 +41,40 @@ void setUpDevShot(QQuickWindow *window)
             // "click:x:y" and "drag:x1:y1:x2:y2" use the left button, in window pixels, "rclick" the right;
             // "page:x:y:id" drops a page and "pageover:x:y:id" holds it there;
             // "move:x1:y1:x2:y2" only points; "size:w:h" resizes the window.
+            // "file:x:y:path" drops a file and "fileover:x:y:path" holds it there; "clip:path" puts the
+            // content of a picture on the clipboard, "clipfile:path" the file; "close" closes the window.
             const QStringList parts = name.split(u':');
+            if (name == u"close") {
+                window->close();
+                return;
+            }
+            if (parts.size() == 2 && parts[0].startsWith(u"clip")) {
+                auto *data = new QMimeData;
+                QFile file(parts[1]);
+                if (parts[0] == u"clipfile")
+                    data->setUrls({QUrl::fromLocalFile(parts[1])});
+                else if (file.open(QIODevice::ReadOnly))
+                    data->setData(QStringLiteral("image/png"), file.readAll());
+                QGuiApplication::clipboard()->setMimeData(data);
+                return;
+            }
             if (parts.size() == 3 && parts[0] == u"size") {
                 window->resize(parts[1].toInt(), parts[2].toInt());
                 return;
             }
-            if (parts.size() >= 4 && (parts[0] == u"page" || parts[0] == u"pageover")) { // a page, by its id
-                QMimeData page;
-                page.setData(QStringLiteral("application/x-scrapbook-page"), parts[3].toUtf8());
+            if (parts.size() >= 4 && (parts[0].startsWith(u"page") || parts[0].startsWith(u"file"))) {
+                QMimeData dragged;
+                if (parts[0].startsWith(u"page"))
+                    dragged.setData(QStringLiteral("application/x-scrapbook-page"), parts[3].toUtf8());
+                else
+                    dragged.setUrls({QUrl::fromLocalFile(parts[3])});
                 const QPoint at(parts[1].toInt(), parts[2].toInt());
-                QDragEnterEvent enter(at, Qt::CopyAction, &page, Qt::LeftButton, Qt::NoModifier);
+                QDragEnterEvent enter(at, Qt::CopyAction, &dragged, Qt::LeftButton, Qt::NoModifier);
                 QCoreApplication::sendEvent(window, &enter);
-                QDragMoveEvent over(at, Qt::CopyAction, &page, Qt::LeftButton, Qt::NoModifier);
+                QDragMoveEvent over(at, Qt::CopyAction, &dragged, Qt::LeftButton, Qt::NoModifier);
                 QCoreApplication::sendEvent(window, &over);
-                if (parts[0] == u"page") {
-                    QDropEvent drop(at, Qt::CopyAction, &page, Qt::LeftButton, Qt::NoModifier);
+                if (!parts[0].endsWith(u"over")) {
+                    QDropEvent drop(at, Qt::CopyAction, &dragged, Qt::LeftButton, Qt::NoModifier);
                     QCoreApplication::sendEvent(window, &drop);
                 }
                 return;
