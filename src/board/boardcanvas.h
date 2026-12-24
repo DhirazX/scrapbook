@@ -173,6 +173,8 @@ private:
     void addAndSelect(const QList<Element> &elements);
     void copySelection() const;
     void paste();
+    QPointF keptInView(const QRectF &box, QPointF by) const; // so much of a move that nothing leaves the view
+    void addWords(const QString &text, QPointF centre);
     QPointF pasteSpot(); // under the pointer, or in the middle; repeated pastes step aside
     template <typename Change> void restyle(Change change);
 

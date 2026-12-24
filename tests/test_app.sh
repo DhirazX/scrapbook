@@ -492,6 +492,34 @@ printf 'words' > "$work/c.png"
     expect not_a_picture "$(boards nopicture) $(kept nopicture)" "0 0" ) &
 wait
 fi
+# The mouse in the notes of a page, where links lie over the text: a click places the caret,
+# also inside a selection, which it takes away; a link still opens.
+clicks() { # name, keys, expected notes
+    mkdir -p "$work/$1/boards"
+    printf '{\n  "version": 2,\n  "name": "Trip",\n  "notes": "# Trip\\none two three four\\nsecond [[Trip]]",\n  "elements": []\n}\n' > "$work/$1/boards/p.json"
+    printf '[General]\nsidebarOpen=false\nlastBoard=p\n' > "$work/$1/settings.ini"
+    again "$1" "$f,$2,F12,x,$f"
+    expect "$1" "$(sed -n 's/^  "notes": "\(.*\)",$/\1/p' "$work/$1/boards/p.json")" "$3"
+}
+one='# Trip\none two three four\nsecond [[Trip]]'
+clicked='# Trip\none twox three four\nsecond [[Trip]]'
+clicks click_places_caret "click:120:131" "$clicked" &
+clicks click_in_selection "Ctrl+A,F12,click:120:131" "$clicked" &
+clicks click_beside_selection "drag:36:131:90:131,F12,click:120:131" "$clicked" &
+clicks shaky_click_in_selection "Ctrl+A,F12,hold:120:131,pull:122:132,drop:122:132" "$clicked" &
+wait
+clicks dragging_words_keeps_them "drag:36:131:150:131,$f,hold:90:131,pull:110:131,pull:130:135,$f,pull:800:300,drop:800:300,$f,click:200:500" "${one}x" &
+clicks click_below_selection "Ctrl+A,F12,click:200:500" "${one}x" &
+clicks drag_selects "drag:36:131:120:131" '# Trip\nx three four\nsecond [[Trip]]' &
+clicks second_click_in_place "Ctrl+A,F12,hold:120:131,drop:120:131,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,click:120:131" "$clicked" &
+wait
+(   # A click on the name in a link opens its page, which is made if there is none.
+    mkdir -p "$work/clicklink/boards"
+    printf '{\n  "version": 2,\n  "name": "Trip",\n  "notes": "# Trip\\n[[Tent]] here",\n  "elements": []\n}\n' > "$work/clicklink/boards/p.json"
+    printf '[General]\nsidebarOpen=false\nlastBoard=p\n' > "$work/clicklink/settings.ini"
+    again clicklink "$f,click:80:131,$f,$f,y,$f"
+    expect a_click_makes_the_page "$(boards clicklink)" "2" ) &
+wait
 # Tasks. In the journal the boxes of the first two lines are at 290:294 and 290:332.
 long=$(printf 'long words %.0s' $(seq 30))
 # A click ticks, and only that: the caret stays, and one undo takes it back.

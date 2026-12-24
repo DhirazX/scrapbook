@@ -843,6 +843,75 @@ private slots:
         m_canvas->zoomToFit();
         QVERIFY(!m_window->grabWindow().isNull());
     }
+    void nothingIsDraggedOutOfView()
+    {
+        put({box(0, 0, 100, 80, true)});
+        m_canvas->setTool(BoardCanvas::Select);
+        const auto shown = [&] {
+            return QRectF(m_canvas->toBoard({0, 0}), m_canvas->toBoard({m_canvas->width(), m_canvas->height()})).contains(all()[0].bounds());
+        };
+        for (const QPointF to : {QPointF(-3000, 0), QPointF(3000, 0), QPointF(0, -3000), QPointF(0, 3000), QPointF(-900, -900)}) {
+            const QPointF at = m_canvas->toItem(all()[0].bounds().center());
+            const QPointF before = all()[0].pos;
+            drag(at, at + to);
+            QVERIFY(all()[0].pos != before);
+            QVERIFY(shown());
+            QCOMPARE(all()[0].size, QSizeF(100, 80));
+        }
+        // One that is partly outside can come back, and does not jump.
+        put({box(0, 0, 100, 80, true)});
+        m_canvas->setTool(BoardCanvas::Select);
+        Element e = all()[0];
+        e.pos = m_canvas->toBoard({-50, 200});
+        put({e});
+        const double x = all()[0].pos.x();
+        const QPointF at = m_canvas->toItem(e.pos) + QPointF(70, 40);
+        drag(at, at + QPointF(-60, 20));
+        QCOMPARE(all()[0].pos.x(), x);
+        drag(at + QPointF(0, 20), at + QPointF(100, 20));
+        QCOMPARE(all()[0].pos.x(), x + 100);
+    }
+    void wordsFromTheNotes()
+    {
+        put({});
+        const auto drop = [&](const QString &text, QPointF p) {
+            QMimeData data;
+            data.setData("application/x-scrapbook-words", "1");
+            data.setText(text);
+            QDragEnterEvent enter(p.toPoint(), Qt::CopyAction, &data, Qt::LeftButton, {});
+            QCoreApplication::sendEvent(m_window.get(), &enter);
+            QDropEvent event(p, Qt::CopyAction, &data, Qt::LeftButton, {});
+            QCoreApplication::sendEvent(m_window.get(), &event);
+            return event.isAccepted();
+        };
+        QVERIFY(drop("milk\u2029- eggs\n", {400, 300}));
+        QCOMPARE(all().size(), 1);
+        QCOMPARE(all()[0].type, Element::Text);
+        QCOMPARE(all()[0].text, QStringLiteral("milk\n- eggs"));
+        QVERIFY(std::abs(m_canvas->toItem(all()[0].bounds().center()).x() - 400) < 1);
+        QCOMPARE(m_canvas->selectionCount(), 1);
+        QCOMPARE(steps(), 1);
+        // A long line is broken between words, loses none, and stays in view by an edge.
+        const QString text = QStringLiteral("some words to put there ").repeated(12).trimmed();
+        QVERIFY(drop(text, {5, 5}));
+        const Element e = all().last();
+        QVERIFY(e.text.contains(u'\n'));
+        QCOMPARE(QString(e.text).replace(u'\n', u' '), text);
+        const QRectF view(m_canvas->toBoard({0, 0}), m_canvas->toBoard({m_canvas->width(), m_canvas->height()}));
+        QVERIFY(view.contains(e.bounds()));
+        // An address of a file is still only words, and blanks are nothing.
+        const auto count = all().size();
+        drop("  \n ", {400, 300});
+        QCOMPARE(all().size(), count);
+        drop("file:///etc/hostname", {400, 300});
+        QCOMPARE(all().last().text, QStringLiteral("file:///etc/hostname"));
+        // Not on a page that cannot be changed.
+        const auto before = all();
+        m_canvas->setProperty("editable", false);
+        QVERIFY(!drop("no", {400, 300}));
+        QCOMPARE(all(), before);
+        m_canvas->setProperty("editable", true);
+    }
     void picturesNeverChangeThePage()
     {
         QTemporaryDir folder;

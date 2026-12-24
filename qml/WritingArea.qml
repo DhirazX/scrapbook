@@ -154,6 +154,72 @@ Item {
             }
         }
 
+        // Only where text is selected, and only beside a board: dragging it there copies it.
+        // A plain click does what it does anywhere else. All other presses go to the text.
+        MouseArea {
+            id: selected
+            anchors.fill: editor
+            enabled: area.pictures !== null && editor.selectionStart !== editor.selectionEnd
+            preventStealing: true
+            property bool lifted: false
+            property point from
+            function holds(x: real, y: real): bool {
+                const at = editor.positionAt(x, y)
+                if (at < editor.selectionStart || at > editor.selectionEnd)
+                    return false
+                const r = editor.positionToRectangle(at)
+                return y >= r.y && y <= r.y + r.height && Math.abs(x - r.x) <= Theme.writingSize
+                    && !(at === editor.selectionStart && x < r.x) && !(at === editor.selectionEnd && x > r.x)
+            }
+            onPressed: mouse => {
+                lifted = false
+                from = Qt.point(mouse.x, mouse.y)
+                mouse.accepted = mouse.modifiers === Qt.NoModifier && holds(mouse.x, mouse.y)
+            }
+            onPositionChanged: mouse => {
+                if (lifted || Math.hypot(mouse.x - from.x, mouse.y - from.y) < Application.styleHints.startDragDistance)
+                    return
+                lifted = true
+                chip.words = editor.selectedText
+                chip.grabToImage(picture => {
+                    if (!pressed)
+                        return // let go already
+                    chip.Drag.imageSource = picture.url
+                    chip.Drag.mimeData = { "application/x-scrapbook-words": "1", "text/plain": chip.words }
+                    chip.Drag.active = true // returns when it has been dropped
+                    chip.Drag.active = false
+                })
+            }
+            onClicked: mouse => {
+                if (lifted)
+                    return
+                const at = editor.positionAt(mouse.x, mouse.y)
+                editor.forceActiveFocus()
+                editor.deselect()
+                editor.cursorPosition = at
+            }
+        }
+        Rectangle { // what is seen under the pointer meanwhile
+            id: chip
+            property string words
+            visible: false
+            width: Math.min(240, label.implicitWidth + 24)
+            height: 34
+            radius: 8
+            color: Theme.card
+            border.color: Theme.rule
+            Drag.dragType: Drag.Automatic
+            Drag.supportedActions: Qt.CopyAction
+            Drag.hotSpot: Qt.point(12, 17)
+            InkText {
+                id: label
+                anchors { left: parent.left; right: parent.right; margins: 12; verticalCenter: parent.verticalCenter }
+                text: chip.words.slice(0, 80).replace(/\s+/g, " ").trim()
+                elide: Text.ElideRight
+                font.pixelSize: Theme.px(16)
+            }
+        }
+
         // Above the links, for the shape of the pointer.
         TaskBoxes {
             id: boxes

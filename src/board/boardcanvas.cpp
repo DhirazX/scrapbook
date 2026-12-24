@@ -18,7 +18,9 @@
 #include <QSGTextNode>
 #include <QSGTexture>
 #include <QSGVertexColorMaterial>
+#include <QTextBlock>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QTextOption>
 
 #include <algorithm>
@@ -93,6 +95,32 @@ QSizeF measured(const QString &text, double fontSize, const QString &family)
     constexpr double most = 5e6;
     const QSizeF size = QSizeF(doc.idealWidth(), doc.size().height()) * (fontSize / kTextBase);
     return size.boundedTo(QSizeF(most, most));
+}
+
+// Notes have long lines, which would run far off the board as they are.
+QString wrapped(const QString &text, double width, double fontSize, const QString &family)
+{
+    QTextDocument doc;
+    layOut(doc, text, family);
+    doc.setTextWidth(width * kTextBase / fontSize);
+    QTextOption option = doc.defaultTextOption();
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    doc.setDefaultTextOption(option);
+    doc.size(); // lays it out
+    QStringList lines;
+    for (QTextBlock block = doc.begin(); block.isValid(); block = block.next()) {
+        if (block.layout()->lineCount() == 0)
+            lines.append(block.text());
+        for (int i = 0; i < block.layout()->lineCount(); ++i) {
+            const QTextLine line = block.layout()->lineAt(i);
+            QString part = block.text().sliced(line.textStart(), line.textLength());
+            if (i + 1 < block.layout()->lineCount())
+                while (part.endsWith(u' '))
+                    part.chop(1);
+            lines.append(part);
+        }
+    }
+    return lines.join(u'\n');
 }
 
 QPointF snappedEnd(QPointF from, QPointF to, Element::Type type)
@@ -1014,7 +1042,10 @@ void BoardCanvas::mouseMoveEvent(QMouseEvent *event)
 // Brings shapes, moves, resizes and the rubber band up to date with the pointer.
 void BoardCanvas::continueGesture()
 {
-    const QPointF at = toBoard(m_lastItem);
+    // A shape ends at the edge of the board, not somewhere behind what is next to it.
+    const bool toEdge = m_gesture == Shaping || m_gesture == Resizing;
+    const QPointF at = toBoard(!toEdge ? m_lastItem : QPointF(std::clamp(m_lastItem.x(), 0.0, std::max(0.0, width())),
+                                                             std::clamp(m_lastItem.y(), 0.0, std::max(0.0, height()))));
     const QPointF travelled = m_lastItem - m_pressItem;
     const bool shift = m_modifiers & Qt::ShiftModifier;
 
@@ -1039,7 +1070,7 @@ void BoardCanvas::continueGesture()
         QPointF by = at - toBoard(m_pressItem);
         if (shift) // along one axis
             (std::abs(by.x()) > std::abs(by.y()) ? by.ry() : by.rx()) = 0;
-        m_floatOffset = by;
+        m_floatOffset = keptInView(m_boxBefore, by);
         update();
         break;
     }
@@ -1060,6 +1091,16 @@ void BoardCanvas::continueGesture()
     default:
         break;
     }
+}
+
+QPointF BoardCanvas::keptInView(const QRectF &box, QPointF by) const
+{
+    const QPointF gap(kBoxGap / m_zoom, kBoxGap / m_zoom); // room for the frame around it
+    const QPointF first = toBoard({0, 0}) + gap - box.topLeft();
+    const QPointF last = toBoard({width(), height()}) - gap - box.bottomRight();
+    // What is partly outside already, or larger than the view, may stay so, but goes no further.
+    const auto kept = [](double move, double a, double b) { return std::clamp(move, std::min({0.0, a, b}), std::max({0.0, a, b})); };
+    return {kept(by.x(), first.x(), last.x()), kept(by.y(), first.y(), last.y())};
 }
 
 void BoardCanvas::startMoving()
@@ -1441,6 +1482,28 @@ void BoardCanvas::paste()
     for (Element &e : elements)
         e.pos += by;
     addAndSelect(elements);
+}
+
+void BoardCanvas::addWords(const QString &words, QPointF centre)
+{
+    QString text = words;
+    text.replace(QChar::ParagraphSeparator, u'\n').replace(QChar::LineSeparator, u'\n').replace(u'\t', QStringLiteral("    "));
+    while (text.endsWith(u'\n'))
+        text.chop(1);
+    while (text.startsWith(u'\n'))
+        text.remove(0, 1);
+    if (text.trimmed().isEmpty())
+        return;
+    Element e = newElement(Element::Text, {});
+    const double most = std::max(e.fontSize * 6, std::min(e.fontSize * 18, width() / m_zoom * 0.7));
+    e.text = wrapped(text, most, e.fontSize, m_fontFamily);
+    e.size = measured(e.text, e.fontSize, m_fontFamily);
+    e.pos = centre - asPoint(e.size) / 2;
+    // Pushed inside if it was let go near an edge; the beginning matters most.
+    const QPointF gap(kBoxGap / m_zoom, kBoxGap / m_zoom);
+    const QPointF first = toBoard({0, 0}) + gap, last = toBoard({width(), height()}) - gap - asPoint(e.size);
+    e.pos = {std::max(first.x(), std::min(e.pos.x(), last.x())), std::max(first.y(), std::min(e.pos.y(), last.y()))};
+    addAndSelect({e});
 }
 
 QPointF BoardCanvas::pasteSpot()

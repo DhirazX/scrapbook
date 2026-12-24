@@ -22,6 +22,7 @@ namespace scrapbook {
 namespace {
 
 constexpr qint64 kMostBytes = 200LL * 1024 * 1024; // do not even read a film
+const QString kWords = QStringLiteral("application/x-scrapbook-words"); // dragged out of the notes; see WritingArea.qml
 const QString kAnyImage = QStringLiteral("application/x-qt-image"); // Qt offers it in every format it can write
 
 // A picture as it was handed over; exactly one of these is set.
@@ -336,6 +337,12 @@ QMimeData *BoardCanvas::copiedPicture(const Element &e) const
 void BoardCanvas::dragOver(QDropEvent *event)
 {
     const QMimeData &data = *event->mimeData();
+    if (data.hasFormat(kWords)) { // whatever else it may look like
+        event->setDropAction(m_document && m_editable ? Qt::CopyAction : Qt::IgnoreAction);
+        event->setAccepted(m_document && m_editable);
+        setPictureOver(event->isAccepted());
+        return;
+    }
     // A picture in a browser may come as nothing but its address; the drop then says what to do.
     const bool welcome = m_document && m_editable
         && (!localFiles(data).isEmpty() || (offersPicture(data) && !hasWords(data)) || (data.hasHtml() && data.hasUrls()));
@@ -352,6 +359,10 @@ void BoardCanvas::dropAt(QDropEvent *event, QPointF board)
     if (!event->isAccepted())
         return;
     finish();
+    if (event->mimeData()->hasFormat(kWords)) {
+        addWords(event->mimeData()->text(), board);
+        return;
+    }
     if (addFrom(event->mimeData(), board))
         return;
     event->setDropAction(Qt::IgnoreAction);
@@ -376,7 +387,7 @@ void BoardCanvas::dropEvent(QDropEvent *event) { dropAt(event, toBoard(event->po
 void PictureCatcher::dragEnterEvent(QDragEnterEvent *event) { dragMoveEvent(event); }
 void PictureCatcher::dragMoveEvent(QDragMoveEvent *event)
 {
-    if (m_canvas)
+    if (m_canvas && !event->mimeData()->hasFormat(kWords)) // which come from here
         m_canvas->dragOver(event);
     else
         event->ignore();

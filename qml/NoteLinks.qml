@@ -41,6 +41,9 @@ Item {
     // places the caret as usual. Ctrl+click always opens.
     TapHandler {
         id: tap
+        // Of the text itself. On this layer above it, the handler would keep every press from
+        // the text, and no click could place the caret or clear a selection.
+        parent: links.editor
         property int caretBefore: 0
         acceptedButtons: Qt.LeftButton
         gesturePolicy: TapHandler.DragThreshold
