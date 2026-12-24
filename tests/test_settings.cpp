@@ -534,6 +534,23 @@ private slots:
         QCOMPARE(snapshot(at("full")), there);
     }
 
+    void picturesMoveWithTheirPages()
+    {
+        const QString one = "/pictures/" + QString(32, u'1') + ".png", two = "/pictures/" + QString(32, u'2') + ".jpg";
+        put(root() + "/boards/a.json", "{\"a\":1}");
+        put(root() + "/boards" + one, "first");
+        put(root() + "/boards" + two, "second"); // on no page, but maybe on one in the trash
+        put(at("new") + one, "first"); // from an earlier stay
+        const auto before = snapshot(root());
+        QCOMPARE(m_settings->changeBoardsFolder(QUrl::fromLocalFile(at("new"))), QString());
+        QCOMPARE(snapshot(root()), before);
+        QCOMPARE(contents(at("new") + one), QByteArray("first"));
+        QCOMPARE(contents(at("new") + two), QByteArray("second"));
+        put(at("odd") + two, "something else");
+        QVERIFY(!m_settings->changeBoardsFolder(QUrl::fromLocalFile(at("odd"))).isEmpty());
+        QCOMPARE(contents(at("odd") + two), QByteArray("something else"));
+    }
+
     void pathsFollowTheOverride()
     {
         const QByteArray old = qgetenv("SCRAPBOOK_DATA");

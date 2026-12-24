@@ -1,6 +1,7 @@
 #include "app/pagelist.h"
 #include "board/boardlibrary.h"
 #include "board/pagetitle.h"
+#include "board/picturestore.h"
 #include "journal/linktext.h"
 
 #include <QAbstractItemModelTester>
@@ -1101,6 +1102,41 @@ private slots:
         QCOMPARE(m_library->name(), "Plan copy 3");
         QCOMPARE(m_library->rowCount(), 4);
         m_library->notes()->setItem(nullptr);
+    }
+    void picturesOutliveTheirPages()
+    {
+        const QString a = made("Trip"); // also makes the boards folder
+        const PictureStore pictures(m_library->pictureFolder());
+        QImage image(30, 20, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        Element e;
+        e.type = Element::Picture;
+        e.size = image.size();
+        e.picture = pictures.add(image).name;
+        const QString file = pictures.pathOf(e.picture);
+        doc()->add({e});
+        QCOMPARE(m_library->duplicate(a), QString());
+        const QString b = m_library->boardId();
+        QCOMPARE(onDisk(b).board.elements.last().picture, e.picture);
+        // A conflict keeps a copy of the page.
+        change(b, "Theirs");
+        draw();
+        QVERIFY(!m_library->flush());
+        const int before = backups();
+        m_library->useDisk();
+        QCOMPARE(backups(), before + 1);
+        // Thrown away, and taken back out of the trash.
+        QCOMPARE(m_library->trash(a), QString());
+        QCOMPARE(m_library->trash(b), QString());
+        QVERIFY(QFileInfo::exists(file));
+        QVERIFY(QFile::copy(qEnvironmentVariable("XDG_DATA_HOME") + "/Trash/files/" + b + ".json", path(b)));
+        // Without its picture's file the page still opens, and is saved whole.
+        QVERIFY(QFile::remove(file));
+        QVERIFY(m_library->openBoard(b));
+        draw();
+        QVERIFY(m_library->flush());
+        QCOMPARE(onDisk(b).board.elements.size(), 3);
+        QCOMPARE(onDisk(b).board.elements[1].picture, e.picture);
     }
     void duplicatingWhatCannotBe()
     {

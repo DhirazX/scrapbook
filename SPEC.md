@@ -146,6 +146,7 @@ Your data lives outside the project directory, so code changes and git never tou
       entry.md          # photos can sit beside this in v2
   boards/
     <id>.json           # a page: its name, notes and drawing together
+    pictures/           # the pictures on drawings, shared by all pages
   .backups/
     journal/  boards/
 ```
@@ -173,6 +174,8 @@ A page with links that were picked is version 3, with one more line after its no
 ```
 
 **Links go by id, not by name,** since names repeat and change. Renaming a page therefore writes no other file: a page that links to it shows the new name when opened, like a missing title without counting as an edit, and stores it with its next real one. (A link in the title line keeps its text, or the page itself would be renamed.) Two pages of one name linked from one page are told apart by date: `[[Plan]]` and `[[Plan (9 Dec)]]`. A link without an entry, typed by hand or by another program, goes by name: exact spelling first, then ignoring case, and of several the page made last. A link whose page was deleted is just missing, even if another page has its name. Opening pages, following links to pages that exist and finding out what links here write nothing. What links where is collected while the list reads the notes anyway.
+
+**Pictures** are files in `pictures/`, their bytes kept exactly, named after them: the first 32 hex digits of the SHA-256 and the ending of what they really are (png, jpg, gif, bmp, svg; webp if Qt can read it). A page holds only `{"id", "type": "picture", "picture": <file name>, "x", "y", "w", "h"}` and is then version 4, always with lines for notes and links, so that an older app refuses it. A file never changes and the app never deletes one, so undo, copies, backups and pages from the trash always find theirs; changing the boards folder copies them too. A page whose picture file is missing opens and saves as usual. A damaged file is copied to `pictures/.damaged/` and replaced when the same picture is added again. Refused: over 64 megapixels or 100 MB (SVG: 10 MB), whatever does not decode, and SVGs that name other files, since Qt would open them.
 
 List order is drawing order. A page without notes is written as version 1, without the `notes` line, exactly as before notes existed; so older files are never rewritten just by opening them, and an older app refuses a page whose notes or links it would drop. `version` allows later format changes. The app refuses to overwrite a file from a newer version.
 

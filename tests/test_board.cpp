@@ -33,6 +33,10 @@ Element make(Element::Type type, const QString &id = newElementId())
         e.size = {100, 60};
     if (type == Element::Text)
         e.text = QStringLiteral("नमस्ते \"x\"\n\\ 🙂");
+    if (type == Element::Picture) {
+        e.picture = QStringLiteral("0123456789abcdef0123456789abcdef.png");
+        e.seed = 0; // nothing about it is drawn by hand
+    }
     return e;
 }
 
@@ -116,6 +120,9 @@ private slots:
             "{\"id\":\"a\",\"type\":\"text\",\"x\":0,\"y\":0,\"fontSize\":0,\"text\":\"t\"}",
             "{\"id\":\"a\",\"type\":\"text\",\"x\":0,\"y\":0}",
         };
+        QTest::newRow("picture without a name") << QByteArray(R"({"id":"a","type":"picture","x":0,"y":0,"w":5,"h":5})");
+        QTest::newRow("picture elsewhere") << QByteArray(R"({"id":"a","type":"picture","x":0,"y":0,"w":5,"h":5,"picture":"../../x.png"})");
+        QTest::newRow("flat picture") << QByteArray(R"({"id":"a","type":"picture","x":0,"y":0,"w":5,"h":0,"picture":"0123456789abcdef0123456789abcdef.png"})");
         int i = 0;
         for (const char *row : rows)
             QTest::addRow("%d", i++) << QByteArray(row);
@@ -199,6 +206,18 @@ private slots:
         // Nonsense in, the original out.
         const double inf = std::numeric_limits<double>::infinity();
         QCOMPARE(rect.mapped(from, QRectF(0, 0, inf, 1)), rect);
+    }
+
+    void pictureGeometry()
+    {
+        const Element e = make(Element::Picture); // 10,20 to 110,80
+        QCOMPARE(e.bounds(), QRectF(10, 20, 100, 60));
+        QVERIFY(e.hit({60, 50}, 0));
+        QVERIFY(!e.hit({8, 50}, 1)); // no pen, so no pen width
+        QVERIFY(e.hitBySegment({60, -100}, {60, 300}, 0));
+        QCOMPARE(e.mapped(e.bounds(), QRectF(QPointF(110, 80), QPointF(-90, 20))).bounds(), QRectF(-90, 20, 200, 60));
+        // Too small to be written down, so it stays as it was.
+        QCOMPARE(e.mapped(e.bounds(), QRectF(0, 0, 0.004, 0.004)), e);
     }
 
     void documentKeepsOnlyWhatAFileCanHold()
@@ -470,6 +489,74 @@ private slots:
         s.save({"drawn", "n", {make(Element::Rect)}, {}, {{"unused", "id"}}}, {});
         QVERIFY(onDisk("drawn").startsWith("{\n  \"version\": 1,\n  \"name\": \"n\",\n  \"elements\": ["));
     }
+    // As the versions before pictures wrote them, to the byte.
+    void pagesWithoutPicturesAreWrittenAsBefore()
+    {
+        const QByteArray name = ",\n  \"name\": \"n\",\n", notes = "  \"notes\": \"[[C]]\",\n";
+        const QByteArray drawing = "  \"elements\": [\n"
+            "    {\"color\":\"ink\",\"id\":\"a\",\"points\":[0,0,50,0,50,40],\"seed\":4294967295,\"thickness\":1,\"type\":\"stroke\",\"x\":10,\"y\":20},\n"
+            "    {\"color\":\"ink\",\"filled\":false,\"h\":60,\"id\":\"b\",\"seed\":4294967295,\"thickness\":1,\"type\":\"rect\",\"w\":100,\"x\":10,\"y\":20},\n"
+            "    {\"color\":\"ink\",\"h\":60,\"id\":\"c\",\"seed\":4294967295,\"thickness\":1,\"type\":\"arrow\",\"w\":100,\"x\":10,\"y\":20},\n"
+            "    {\"color\":\"ink\",\"fontSize\":28,\"h\":60,\"id\":\"d\",\"seed\":4294967295,\"text\":\"नमस्ते \\\"x\\\"\\n\\\\ 🙂\",\"thickness\":1,\"type\":\"text\",\"w\":100,\"x\":10,\"y\":20}\n"
+            "  ]\n"
+            "}\n";
+        const QByteArray files[] = {"{\n  \"version\": 1" + name + drawing, "{\n  \"version\": 2" + name + notes + drawing,
+                                    "{\n  \"version\": 3" + name + notes + "  \"links\": {\"C\":\"id\"},\n" + drawing};
+        BoardStore s = store();
+        for (const QByteArray &file : files) {
+            write("b", file);
+            const auto loaded = s.load("b");
+            QCOMPARE(loaded.status, ReadResult::Ok);
+            QCOMPARE(s.save(loaded.board, loaded.fingerprint).status, WriteResult::Unchanged);
+        }
+    }
+
+    // No picture file exists here: a page must not depend on it.
+    void pagesWithPictures()
+    {
+        BoardStore s = store();
+        Board board{"b", "n", {make(Element::Picture, "p")}};
+        QByteArray print = s.save(board, {}).fingerprint;
+        QCOMPARE(onDisk("b"), QByteArray("{\n"
+            "  \"version\": 4,\n"
+            "  \"name\": \"n\",\n"
+            "  \"notes\": \"\",\n"
+            "  \"links\": {},\n"
+            "  \"elements\": [\n"
+            "    {\"h\":60,\"id\":\"p\",\"picture\":\"0123456789abcdef0123456789abcdef.png\",\"type\":\"picture\",\"w\":100,\"x\":10,\"y\":20}\n"
+            "  ]\n"
+            "}\n"));
+        QCOMPARE(s.load("b").board.elements, board.elements);
+        board.name = "m";
+        print = s.save(board, print).fingerprint; // uses up the day's ordinary backup
+        board.notes = "see [[C]]";
+        board.links = {{"C", "id"}};
+        print = s.save(board, print).fingerprint;
+        const auto loaded = s.load("b");
+        QCOMPARE(loaded.board.links, board.links);
+        QCOMPARE(loaded.board.notes, board.notes);
+        QCOMPARE(s.save(loaded.board, print).status, WriteResult::Unchanged);
+        QVERIFY(QDir().mkpath(m_dir->filePath("boards/pictures"))); // not a page
+        QCOMPARE(s.list().size(), 1);
+        QCOMPARE(s.list().first().beginning, "see C");
+        QCOMPARE(searchPages(folder().entries, "see", 5, {}).size(), 1);
+
+        // Even few words leave a copy when wiped.
+        const QByteArray precious = onDisk("b");
+        board.notes.clear();
+        print = s.save(board, print).fingerprint;
+        const QDir backups(m_dir->filePath(".backups/boards"));
+        QVERIFY(std::ranges::any_of(backups.entryList(QDir::Files), [&](const QString &f) { return readFile(backups.filePath(f)).data == precious; }));
+        // Without its pictures it is an ordinary page again.
+        board.elements = {make(Element::Rect)};
+        s.save(board, print);
+        QVERIFY(onDisk("b").startsWith("{\n  \"version\": 1,\n"));
+
+        // Listed without reading the drawing.
+        write("c", "{\n  \"version\": 4,\n  \"name\": \"Trip\",\n  \"notes\": \"\",\n  \"links\": {},\n  \"elements\": [oops]\n}\n");
+        QVERIFY(std::ranges::any_of(s.list(), [](const auto &i) { return i.name == "Trip" && i.readable; }));
+    }
+
     void whereLinksByNameLead()
     {
         const auto page = [](const char *id, const char *name, bool readable = true) {
