@@ -53,6 +53,8 @@ class TestEditing : public QObject
     {
         if (key == u"return")
             return handleReturn(cursor);
+        if (key == u"tick")
+            return handleTick(cursor);
         return key == u"tab" ? handleIndent(cursor) : handleOutdent(cursor);
     }
 
@@ -124,6 +126,18 @@ private slots:
         row("outdent orphan", "outdent", "   - a|", "- a|");
         row("outdent top level", "outdent", "- a|", "- a|");
         row("outdent tabs", "outdent", "- a\n\t- b|", "- a\n- b|");
+        row("tab box", "tab", "- [ ] a\n- [x] b|", "- [ ] a\n  - [x] b|");
+        row("outdent box", "outdent", "- [ ] a\n  - [x] b|", "- [ ] a\n- [x] b|");
+
+        row("tick", "tick", "- [ ] milk|", "- [x] milk|");
+        row("untick", "tick", "* [X] mi|lk", "* [ ] mi|lk");
+        row("tick numbered in quote", "tick", "> 1. [ ] a|", "> 1. [x] a|");
+        row("tick before the sign", "tick", "+ [| ] a", "+ [|x] a");
+        row("tick after the sign", "tick", "+ [x|] a", "+ [ |] a");
+        row("tick item", "tick", "  - mi|lk", "  - [ ] mi|lk");
+        row("tick text", "tick", "mi|lk", "- [ ] mi|lk");
+        row("tick nothing", "tick", "a\n|", "a\n- [ ] |");
+        row("tick link", "tick", "- [x](u)|", "- [ ] [x](u)|");
     }
 
     void handled()
@@ -183,6 +197,10 @@ private slots:
         row("tab rule", "tab", "- - -|");
         row("outdent plain", "outdent", "  hello|");
         row("outdent in code", "outdent", "```\n- a\n  - b|\n```");
+        row("tick in code", "tick", "```\n- [ ] a|\n```");
+        row("tick heading", "tick", "# a|");
+        row("tick quote", "tick", "> a|");
+        row("tick rule", "tick", "---|");
     }
 
     void ignored()
@@ -258,6 +276,10 @@ private slots:
         row("quote", "> said", "said", "italic");
         row("bullet", "- tea", "- ", "accent");
         row("done", "- [x] tea", "tea", "faint strike");
+        row("box", "- [ ] tea", "[ ]", "hidden");
+        row("ticked box", "1. [x] tea", "[x]", "hidden");
+        row("box in code", "```\n- [ ] tea", "[ ]", "mono");
+        row("no box", "- [x](http://a.b)", "x", "accent underline");
         row("rule", "- - -", "- - -", "faint");
         row("snake case", "a snake_case_word", "snake_case_word", "plain");
         row("arithmetic", "2 * 3 * 4", "2 * 3 * 4", "plain");
@@ -294,6 +316,8 @@ private slots:
                 found << QStringLiteral("faint");
             if (f.hasProperty(QTextFormat::ForegroundBrush) && f.foreground().color() == QColor(Qt::green))
                 found << QStringLiteral("accent");
+            if (f.hasProperty(QTextFormat::ForegroundBrush) && f.foreground().color().alpha() == 0)
+                found << QStringLiteral("hidden");
             if (f.intProperty(QTextFormat::FontPixelSize) == 32)
                 found << QStringLiteral("size32");
             if (f.fontWeight() == QFont::Bold)
@@ -313,6 +337,25 @@ private slots:
                     QVERIFY2(found.contains(wanted), qPrintable(wanted + u" missing, has: " + found.join(u' ')));
             }
         }
+    }
+
+    void taskBoxes()
+    {
+        const auto start = [](const char *line) {
+            const auto box = taskInLine(QString::fromUtf8(line));
+            return box ? box->start + (box->ticked ? 100 : 0) : -1;
+        };
+        QCOMPARE(start("- [ ] a"), 2);
+        QCOMPARE(start("  12) [x]"), 106);
+        QCOMPARE(start("> - [X] a"), 104);
+        QCOMPARE(start("- [ ]a"), -1);
+        QCOMPARE(start("- [[x]] a"), -1);
+        QCOMPARE(start("- [x](u)"), -1);
+        QCOMPARE(start("[ ] a"), -1);
+
+        QTextDocument doc(QStringLiteral("- [ ] a"));
+        QVERIFY(!toggleTask(&doc, 3)); // only from where the box begins
+        QCOMPARE(doc.toPlainText(), "- [ ] a");
     }
 
     void links_data()

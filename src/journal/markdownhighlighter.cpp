@@ -1,7 +1,9 @@
 #include "journal/markdownhighlighter.h"
 
 #include "journal/linktext.h"
+#include "journal/listediting.h"
 
+#include <QFontMetricsF>
 #include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextDocument>
@@ -41,6 +43,16 @@ void MarkdownHighlighter::rehighlightLinks()
     }
 }
 
+void MarkdownHighlighter::rehighlightTasks()
+{
+    if (!document())
+        return;
+    for (QTextBlock block = document()->begin(); block.isValid(); block = block.next()) {
+        if (block.userState() != InsideFence && taskInLine(block.text()))
+            rehighlightBlock(block);
+    }
+}
+
 // Adds to the formatting already on a range, so bold inside a heading keeps its size.
 void MarkdownHighlighter::merge(qsizetype start, qsizetype length, const QTextCharFormat &extra)
 {
@@ -59,7 +71,7 @@ void MarkdownHighlighter::highlightBlock(const QString &text)
     static const QRegularExpression rule(QStringLiteral(R"(^\s*([-*_])(\s*\1){2,}\s*$)"));
     static const QRegularExpression heading(QStringLiteral(R"(^(#{1,6})\s+)"));
     static const QRegularExpression quote(QStringLiteral(R"(^\s*>\s?)"));
-    static const QRegularExpression list(QStringLiteral(R"(^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?)"));
+    static const QRegularExpression list(QStringLiteral(R"(^\s*([-*+]|\d+[.)])\s+(\[[ xX]\](?:\s+|$))?)"));
 
     QTextCharFormat dim;
     dim.setForeground(m_faint);
@@ -99,6 +111,7 @@ void MarkdownHighlighter::highlightBlock(const QString &text)
         quoted.setFontItalic(true);
         merge(0, text.size(), quoted);
         merge(0, m.capturedLength(0), dim);
+        highlightTask(text);
         highlightInline(text, m.capturedLength(0));
         return;
     }
@@ -106,17 +119,37 @@ void MarkdownHighlighter::highlightBlock(const QString &text)
         QTextCharFormat marker;
         marker.setForeground(m_accent);
         merge(0, m.capturedLength(0), marker);
-        const QString box = m.captured(2);
-        if (box.contains(u'x', Qt::CaseInsensitive)) {
-            QTextCharFormat done;
-            done.setForeground(m_faint);
-            done.setFontStrikeOut(true);
-            merge(m.capturedLength(0), text.size() - m.capturedLength(0), done);
-        }
+        highlightTask(text);
         highlightInline(text, m.capturedLength(0));
         return;
     }
     highlightInline(text, 0);
+}
+
+void MarkdownHighlighter::highlightTask(const QString &text)
+{
+    const auto task = taskInLine(text);
+    if (!task)
+        return;
+    const int end = task->start + TaskBox::length;
+    if (task->ticked) {
+        QTextCharFormat done;
+        done.setForeground(m_faint);
+        done.setFontStrikeOut(true);
+        int from = end;
+        while (from < text.size() && text[from].isSpace())
+            ++from;
+        merge(from, text.size() - from, done);
+    }
+    QFont font = document()->defaultFont();
+    font.setPixelSize(m_baseSize);
+    const qreal natural = QFontMetricsF(font).horizontalAdvance(text.sliced(task->start, TaskBox::length));
+    QTextCharFormat hidden;
+    hidden.setForeground(QColor(Qt::transparent));
+    hidden.setFontItalic(false);
+    hidden.setFontLetterSpacingType(QFont::AbsoluteSpacing);
+    hidden.setFontLetterSpacing((taskWidth() - natural) / TaskBox::length);
+    merge(task->start, TaskBox::length, hidden);
 }
 
 void MarkdownHighlighter::highlightInline(const QString &source, qsizetype from)

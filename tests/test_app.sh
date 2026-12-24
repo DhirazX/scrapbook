@@ -492,4 +492,23 @@ printf 'words' > "$work/c.png"
     expect not_a_picture "$(boards nopicture) $(kept nopicture)" "0 0" ) &
 wait
 fi
+# Tasks. In the journal the boxes of the first two lines are at 290:294 and 290:332.
+long=$(printf 'long words %.0s' $(seq 30))
+# A click ticks, and only that: the caret stays, and one undo takes it back.
+run task_click "$(printf -- '- [ ] one\n- [ ] two')" "click:290:294,F12,a" "$(printf -- '- [x] one\n- [ ] twoa')" &
+run task_undo   "$(printf -- '- [ ] one\n- [ ] two')" "click:290:294,F12,click:290:332,F12,Ctrl+Z" "$(printf -- '- [x] one\n- [ ] two')" &
+run task_twice  "- [ ] one" "hold:290:294,drop:290:294,hold:290:294,drop:290:294,hold:290:294,drop:290:294,F12,b" "- [x] oneb" &
+run task_key    "- [ ] one" "Ctrl+Space,c,Return,d" "$(printf -- '- [x] onec\n- [ ] d')" &
+wait
+run task_code   "$(printf -- '```\n- [ ] one\n```\nx')" "click:290:332,F12,F12" "$(printf -- '```\n- [ ] one\n```\nx')" &
+run task_text   "- [ ] one" "click:311:294,z" "- [ ] zone" &
+run task_wraps  "$(printf -- '- [ ] %s\n- [ ] two' "$long")" "click:290:522,F12,a" "$(printf -- '- [ ] %s\n- [x] twoa' "$long")" &
+# Ticking far away from the caret does not scroll there, or the second click would miss.
+lines=$(seq 60)
+run task_stays  "$(printf -- '- [ ] one\n- [ ] two\n%s' "$lines")" "wheel:600:400:9000,F12,F12,F12,F12,F12,F12,F12,F12,click:290:294,F12,click:290:332,F12,a" \
+    "$(printf -- '- [x] one\n- [x] two\n%sa' "$lines")" &
+(   # On a page too, where links lie over the text.
+    again task "Ctrl+Space,o,n,e,F12,click:62:131,F12,t" --board
+    expect task_in_notes "$(notes task)" "- [x] onet" ) &
+wait
 [ ! -e "$work/failed" ]

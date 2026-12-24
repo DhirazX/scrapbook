@@ -70,6 +70,7 @@ qt_add_qml_module(scrapbook
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/markdowneditor.cpp src/journal/markdowneditor.h
+        src/journal/taskboxes.cpp src/journal/taskboxes.h
         src/app/pagelist.cpp src/app/pagelist.h
         src/app/searchmodel.cpp src/app/searchmodel.h
         src/app/qmltypes.h

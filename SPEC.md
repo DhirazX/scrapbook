@@ -64,6 +64,8 @@ How we get there:
 
 **Lists continue themselves (v1):** Enter in a list item starts the next line with the same marker (`-`, `*`, `+`, the next number, or a fresh `[ ]`), keeping the indentation; quotes continue too. Enter on an empty item removes the marker and ends the list. Enter in the middle of an item splits it. Shift+Enter gives a plain new line. Tab and Shift+Tab indent and outdent list items. Each of these is one undo step, and none apply inside code blocks.
 
+**Tasks are ticked by a click (v1),** in the journal and in page notes: a small hand-drawn box lies over the `[ ]` of a list item, and a click changes that one character to `x` or back, as one undo step. The caret, the keyboard and the scrolling stay where they were. Ctrl+Space does the same on the caret's line, and makes a task of a list item or plain line that is none yet; headings, quotes, rules and code are left alone. What is done is paler and struck through. The brackets stay in the text, only unseen and always as wide as the box (`src/journal/taskboxes.cpp`), so moving, selecting and copying see plain Markdown. Only boxes near what is in view are drawn. Text that cannot be edited cannot be ticked, and nothing in a code block is a box.
+
 **Implementation:** a QML `TextArea` with a C++ `QSyntaxHighlighter` attached to its document. The document text *is* the Markdown, so nothing is converted on save and formatting bugs cannot corrupt an entry.
 
 **Known limits:** markers are dimmed, not hidden, and the highlighter styles characters, not paragraph layout. Headings at larger sizes, dimmed markers and ruled-paper alignment must be proven in Phase 0. If one fails, we revisit this approach before building on it.

@@ -21,12 +21,17 @@ public:
     // Styles [[links]] too, fainter where `exists` says there is no such page.
     void setLinks(std::function<bool(const QString &)> exists) { m_linkExists = std::move(exists); }
     void rehighlightLinks(); // only the lines that have any
+    // The brackets of a task are not seen, because a box is drawn over them, but keep this
+    // much room in every font and ticked or not.
+    int taskWidth() const { return scaled(24); }
+    void rehighlightTasks(); // after the font has changed
 
 protected:
     void highlightBlock(const QString &text) override;
 
 private:
     void merge(qsizetype start, qsizetype length, const QTextCharFormat &extra);
+    void highlightTask(const QString &text);
     void highlightInline(const QString &text, qsizetype from);
 
     int scaled(int pixels) const { return qRound(pixels * m_baseSize / 22.0); }

@@ -28,7 +28,7 @@ Item {
         editor.forceActiveFocus()
     }
 
-    NumberAnimation { id: turning; targets: [editor, top]; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutQuad }
+    NumberAnimation { id: turning; targets: [editor, top, boxes]; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutQuad }
 
     // Read through properties, so a theme change recolours the text.
     readonly property color markerColor: Theme.marker
@@ -58,7 +58,10 @@ Item {
         clip: true
         ScrollBar.vertical: ScrollBar {}
 
+        property bool still: false
         function reveal(r) {
+            if (still)
+                return
             const margin = Theme.lineHeight
             const top = r.y < margin / 2 ? 0 : editor.y + r.y // the first line brings the head along
             const bottom = editor.y + r.y + r.height
@@ -148,6 +151,23 @@ Item {
                 scroller: page
                 onLinkWanted: text => area.linkWanted(text)
                 onPageWanted: id => area.pageWanted(id)
+            }
+        }
+
+        // Above the links, for the shape of the pointer.
+        TaskBoxes {
+            id: boxes
+            anchors.fill: editor
+            markdown: area.markdown
+            viewTop: page.contentY - editor.y
+            viewHeight: page.height
+            lineColor: Theme.faint
+            tickColor: Theme.accent
+            selectionColor: editor.selectionColor
+            onClicked: position => {
+                page.still = true // wherever the caret is, it is not what was clicked
+                area.markdown.toggleTask(position)
+                page.still = false
             }
         }
     }

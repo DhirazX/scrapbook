@@ -79,6 +79,7 @@ Popup {
                     ["Ctrl+T", qsTr("today's journal")],
                     ["Ctrl+D", qsTr("journal calendar")],
                     ["Tab", qsTr("indent a list")],
+                    ["Ctrl+Space", qsTr("task, done, not done")],
                     ["[[", qsTr("link to a page")],
                     ["Ctrl+Enter", qsTr("open the link")],
                     ["# ", qsTr("heading")],
