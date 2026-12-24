@@ -5,6 +5,7 @@ A small, offline app for thinking on Linux, in a handwriting font (or a serif, o
 - **Pages:** notes on the left, a sketchy whiteboard on the right. Make one whenever you have something to work out.
 - **Links:** type `[[` in the notes to link to another page; click a link to go there. Renaming pages never breaks them.
 - **Journal:** one page per day, with live Markdown formatting and a calendar.
+- **Tasks:** `- [ ] milk` gets a box to tick with a click, or with Ctrl+Space.
 - **Sidebar:** every page and the last few days, one click away. Ctrl+B opens and closes it; right-click a page to
   rename, pin, duplicate or throw it away.
 - **Search:** Ctrl+F finds anything in either, from anywhere.

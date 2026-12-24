@@ -23,8 +23,9 @@ namespace {
 
 constexpr int kLooks = 3; // so that boxes under each other are not copies
 
-// Keeps the one texture its children share.
-struct BoxesNode : QSGNode {
+// Keeps the one texture its children share. A transform, though it moves nothing: under a
+// plain node Qt's software renderer does not show children that are added later.
+struct BoxesNode : QSGTransformNode {
     std::unique_ptr<QSGTexture> texture;
 };
 
@@ -239,7 +240,7 @@ QSGNode *TaskBoxes::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     for (const Box &box : std::as_const(m_boxes)) {
         if (box.selected.width() > 0) { // over the brackets, which a selection makes visible
             QSGRectangleNode *cover = window()->createRectangleNode();
-            cover->setRect(box.selected);
+            cover->setRect(box.selected.adjusted(0, 0, 2, 0)); // the last bracket reaches a little further
             cover->setColor(m_selectionColor);
             root->appendChildNode(cover);
         }
@@ -248,7 +249,7 @@ QSGNode *TaskBoxes::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         image->setSourceRect(side * box.look, box.ticked ? side : 0, side, side);
         // Letters stand four fifths down a line; the box sits around their middle.
         const qreal size = side / ratio;
-        image->setRect(whole(box.place.left()), whole(box.place.top() + box.place.height() * 0.8 - size * 0.76), size, size);
+        image->setRect(whole(box.place.left()), whole(box.place.top() + box.place.height() * 0.8 - size * 0.79), size, size);
         root->appendChildNode(image);
     }
     return root;
