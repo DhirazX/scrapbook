@@ -64,6 +64,12 @@ public:
     // The link around a position as {text, start, end, exists}, brackets included; empty if none.
     Q_INVOKABLE QVariantMap linkAt(int position) const;
 
+    // The text it is shown in, for whatever is laid over it; null without an item.
+    QTextDocument *document() const;
+    int taskWidth() const { return m_highlighter.taskWidth(); }
+    // Ticks the task whose box begins there, or takes the tick back; the caret stays.
+    Q_INVOKABLE bool toggleTask(int position);
+
 signals:
     void edited(); // by the user; the text really differs
     void itemChanged();
@@ -79,7 +85,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    QTextDocument *document() const;
+    Q_SLOT void restyleTasks();
     void applyLineHeight();
     void readBack();
     void startLinking();

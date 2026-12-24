@@ -57,6 +57,7 @@ struct Line {
     QString delimiter;
     QString gap;
     bool checkbox = false;
+    int boxStart = 0;
     int contentIndent = 0; // where children of this item have to start
     int prefixLength = 0;  // everything before the content
     bool blank = false;    // nothing after the quote marks
@@ -104,6 +105,8 @@ Line parse(const QString &text)
         line.delimiter = m.captured(4);
         line.gap = m.captured(5);
         line.checkbox = m.capturedLength(6) > 0;
+        if (line.checkbox)
+            line.boxStart = int(line.quote.size() + m.capturedStart(6));
         const int markerEnd = columns(QStringView(rest).first(m.capturedStart(5)));
         const int gapEnd = columns(line.gap, markerEnd);
         // More than four spaces is an indented code block after a one-space gap.
@@ -382,6 +385,54 @@ bool handleIndent(QTextCursor &cursor)
 bool handleOutdent(QTextCursor &cursor)
 {
     return moveItems(cursor, false);
+}
+
+std::optional<TaskBox> taskInLine(const QString &line)
+{
+    if (!line.contains(u'[')) // most lines
+        return std::nullopt;
+    const Line parsed = parse(line);
+    if (!parsed.checkbox)
+        return std::nullopt;
+    return TaskBox{parsed.boxStart, line[parsed.boxStart + 1] != u' '};
+}
+
+bool toggleTask(QTextDocument *document, int position)
+{
+    const QTextBlock block = document->findBlock(position);
+    if (!block.isValid() || insideFence(block))
+        return false;
+    const auto box = taskInLine(block.text());
+    if (!box || block.position() + box->start != position)
+        return false;
+    // The new one goes in behind the old one, so that a caret on either side stays there.
+    QTextCursor edit(document);
+    edit.beginEditBlock();
+    edit.setPosition(position + 2);
+    edit.insertText(box->ticked ? QStringLiteral(" ") : QStringLiteral("x"));
+    edit.setPosition(position + 1);
+    edit.deleteChar();
+    edit.endEditBlock();
+    return true;
+}
+
+bool handleTick(QTextCursor &cursor)
+{
+    const QTextBlock block = cursor.block();
+    if (!block.isValid() || insideFence(block))
+        return false;
+    const QString text = block.text();
+    if (const auto box = taskInLine(text))
+        return toggleTask(cursor.document(), block.position() + box->start);
+    static const QRegularExpression headingOrRule(QStringLiteral(R"(^\s*(#{1,6}(\s|$)|([-*_])(\s*\3){2,}\s*$))"));
+    const Line line = parse(text);
+    if (headingOrRule.matchView(text).hasMatch() || (!line.isItem() && !line.quote.isEmpty()))
+        return false;
+    if (line.isItem())
+        replace(block, line.prefixLength, 0, QStringLiteral("[ ] "));
+    else
+        replace(block, line.indentLength, 0, QStringLiteral("- [ ] "));
+    return true;
 }
 
 }

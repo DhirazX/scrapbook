@@ -51,6 +51,7 @@ void MarkdownEditor::setItem(QQuickItem *item)
         item->installEventFilter(this);
         load(m_text, m_readOnly);
         connect(doc, &QTextDocument::contentsChanged, this, &MarkdownEditor::readBack);
+        connect(item, SIGNAL(fontChanged(QFont)), this, SLOT(restyleTasks()));
         if (m_linkExists)
             connect(item, SIGNAL(cursorPositionChanged()), this, SLOT(followLinking()));
     }
@@ -138,6 +139,18 @@ void MarkdownEditor::restyleLinks()
     const bool wasLoading = std::exchange(m_loading, true); // the text stays the same
     m_highlighter.rehighlightLinks();
     m_loading = wasLoading;
+}
+
+void MarkdownEditor::restyleTasks()
+{
+    const bool wasLoading = std::exchange(m_loading, true); // the text stays the same
+    m_highlighter.rehighlightTasks();
+    m_loading = wasLoading;
+}
+
+bool MarkdownEditor::toggleTask(int position)
+{
+    return document() && !m_item->property("readOnly").toBool() && scrapbook::toggleTask(document(), position);
 }
 
 void MarkdownEditor::startLinking()
@@ -316,6 +329,8 @@ bool MarkdownEditor::eventFilter(QObject *watched, QEvent *event)
         handled = handleIndent(cursor);
     } else if (key->key() == Qt::Key_Backtab) {
         handled = handleOutdent(cursor);
+    } else if (key->key() == Qt::Key_Space && mods == Qt::ControlModifier) {
+        handled = handleTick(cursor);
     }
     if (!handled)
         return QObject::eventFilter(watched, event);
