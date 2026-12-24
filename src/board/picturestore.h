@@ -9,6 +9,8 @@ namespace scrapbook {
 // The picture files that pages show, in one folder shared by all of them. A file is named
 // after its content, so it never changes and the same picture is kept once. Nothing here
 // deletes: undo, copies of pages, backups and the trash may still need a file.
+// If a file no longer holds what its name says and the same picture is added again, the
+// damaged file is copied to ".damaged" in the folder and then replaced by the good one.
 // Safe to use from any thread.
 class PictureStore
 {
