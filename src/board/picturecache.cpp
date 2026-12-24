@@ -197,6 +197,10 @@ std::optional<PictureCache::Ready> PictureCache::take(qint64 most)
 PictureCache::Decoded PictureCache::read(const QString &path, QSizeF size, std::optional<int> level)
 {
     Decoded out;
+    if (!QFileInfo::exists(path)) {
+        out.problem = tr("Picture not found");
+        return out;
+    }
     // Told the format, Qt loads just the plugin for it instead of trying them all.
     QImageReader reader(path, QFileInfo(path).suffix().toLatin1());
     reader.setAutoDetectImageFormat(false);
@@ -211,7 +215,7 @@ PictureCache::Decoded PictureCache::read(const QString &path, QSizeF size, std::
         out.image = reader.read();
     }
     if (out.image.isNull()) {
-        out.problem = QFileInfo::exists(path) ? tr("This picture cannot be shown") : tr("Picture not found");
+        out.problem = tr("This picture cannot be shown");
         return out;
     }
     if (const QColorSpace space = out.image.colorSpace(); space.isValid() && space != QColorSpace(QColorSpace::SRgb)) {
