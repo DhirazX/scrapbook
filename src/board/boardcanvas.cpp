@@ -1,5 +1,6 @@
 #include "board/boardcanvas.h"
 
+#include "board/picturecache.h"
 #include "board/shapes.h"
 
 #include <QClipboard>
@@ -13,7 +14,9 @@
 #include <QPixmap>
 #include <QQuickWindow>
 #include <QSGGeometryNode>
+#include <QSGImageNode>
 #include <QSGTextNode>
+#include <QSGTexture>
 #include <QSGVertexColorMaterial>
 #include <QTextDocument>
 #include <QTextOption>
@@ -21,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <numbers>
 
 namespace scrapbook {
@@ -33,6 +37,7 @@ constexpr double kHandleReach = 8;
 constexpr double kBoxGap = 9;       // more than the reach, so outlines can still be grabbed; pixels between a selection and its box
 constexpr double kBuildBudgetMs = 8;   // first build of a board, per frame
 constexpr double kDetailBudgetMs = 4;  // refining curves after a zoom, per frame
+constexpr qint64 kUploadBudget = 4 << 20; // bytes of pictures per frame, after the first
 // Text is laid out at this pixel size and then scaled, here and in
 // BoardCanvasView.qml, so both always break and space it identically.
 constexpr int kTextBase = 32;
@@ -161,7 +166,51 @@ struct Look {
     QColor fill;
     QString family;
     double detail; // device pixels per board unit
+    // Of a picture only.
+    QSGTexture *texture = nullptr; // none while it is being read
+    bool seeThrough = false;
+    QString problem = {};
 };
+
+// A thin edge around a picture, or with a fill the place where one will be.
+Mesh pictureFrame(const QRectF &r, const QColor &line, const QColor &fill, double detail)
+{
+    Mesh mesh;
+    const auto add = [&](QPointF p, const QColor &c, double alpha) {
+        QSGGeometry::ColoredPoint2D v{};
+        const double a = c.alphaF() * alpha;
+        const auto channel = [&](int value) { return uchar(std::lround(value * a)); };
+        v.set(float(p.x()), float(p.y()), channel(c.red()), channel(c.green()), channel(c.blue()), channel(255));
+        mesh.vertices.push_back(v);
+    };
+    constexpr int steps = 6; // per corner
+    constexpr int count = 4 * (steps + 1);
+    const double pixel = 1 / detail;
+    const double radius = std::min(r.width(), r.height()) * PictureCache::Rounding;
+    const QPointF corners[] = {r.bottomRight() + QPointF(-radius, -radius), r.bottomLeft() + QPointF(radius, -radius),
+                               r.topLeft() + QPointF(radius, radius), r.topRight() + QPointF(-radius, radius)};
+    const bool filled = fill.alpha() > 0;
+    for (int i = 0; i < count; ++i) {
+        const double a = std::numbers::pi / 2 * (i / (steps + 1) + double(i % (steps + 1)) / steps);
+        const QPointF out(std::cos(a), std::sin(a));
+        const QPointF p = corners[i / (steps + 1)] + out * radius;
+        add(p + out * pixel / 2, line, 0);
+        add(p - out * pixel / 2, line, 1);
+        add(p - out * pixel, line, 1);
+        add(p - out * pixel * 2, filled ? fill : line, filled ? 1 : 0);
+    }
+    const auto at = [](int i, int ring) { return quint16((i % count) * 4 + ring); };
+    for (int i = 0; i < count; ++i) {
+        for (int ring = 0; ring < 3; ++ring)
+            for (const quint16 k : {at(i, ring), at(i, ring + 1), at(i + 1, ring),
+                                    at(i, ring + 1), at(i + 1, ring + 1), at(i + 1, ring)})
+                mesh.indices.push_back(k);
+        if (filled && i > 1)
+            for (const quint16 k : {at(0, 3), at(i - 1, 3), at(i, 3)})
+                mesh.indices.push_back(k);
+    }
+    return mesh;
+}
 
 bool drawnAsCurves(const Element &e, double detail) { return e.fontSize * detail > 90; }
 
@@ -174,6 +223,10 @@ public:
     {
         clear(this);
         detail = look.detail;
+        if (e.type == Element::Picture) {
+            buildPicture(window, e, look, batched);
+            return;
+        }
         if (e.type == Element::Text) {
             auto *place = new QSGTransformNode;
             place->setFlag(OwnedByParent);
@@ -212,6 +265,53 @@ public:
     }
 
     double detail = 1;
+
+private:
+    void buildPicture(QQuickWindow *window, const Element &e, const Look &look, bool batched)
+    {
+        const QRectF box = e.bounds();
+        const auto faint = [&](double alpha) {
+            QColor c = look.line;
+            c.setAlphaF(float(c.alphaF() * alpha));
+            return c;
+        };
+        if (look.texture) {
+            QSGImageNode *image = window->createImageNode();
+            image->setFlag(OwnedByParent);
+            image->setTexture(look.texture);
+            image->setRect(box);
+            image->setFiltering(QSGTexture::Linear);
+            image->setMipmapFiltering(QSGTexture::Linear);
+            auto *fade = new QSGOpacityNode;
+            fade->setFlag(OwnedByParent);
+            fade->setOpacity(look.line.alphaF()); // the eraser is on it
+            fade->appendChildNode(image);
+            appendChildNode(fade);
+            if (look.seeThrough)
+                return;
+        }
+        auto *frame = new MeshNode(batched);
+        frame->setMesh(pictureFrame(box, faint(0.2), look.texture ? QColor(Qt::transparent) : faint(0.06), detail));
+        appendChildNode(frame);
+        if (look.texture || look.problem.isEmpty())
+            return;
+        QTextDocument doc;
+        layOut(doc, look.problem, look.family);
+        const QSizeF size(doc.idealWidth(), doc.size().height());
+        const double scale = std::min({16.0 / kTextBase, box.width() * 0.8 / size.width(), box.height() * 0.8 / size.height()});
+        auto *place = new QSGTransformNode;
+        place->setFlag(OwnedByParent);
+        QMatrix4x4 matrix;
+        matrix.translate(float(box.center().x() - size.width() * scale / 2), float(box.center().y() - size.height() * scale / 2));
+        matrix.scale(float(scale));
+        place->setMatrix(matrix);
+        QSGTextNode *text = window->createTextNode();
+        text->setFlag(OwnedByParent);
+        text->setColor(faint(0.6));
+        text->addTextDocument({}, &doc);
+        place->appendChildNode(text);
+        appendChildNode(place);
+    }
 };
 
 struct Entry {
@@ -219,6 +319,11 @@ struct Entry {
     QRectF bounds;
     bool stale = true;
     int stamp = 0;
+};
+
+struct Shown {
+    std::shared_ptr<QSGTexture> texture;
+    bool seeThrough = false;
 };
 
 class CanvasNode : public QSGNode
@@ -260,6 +365,8 @@ public:
     QSGTransformNode floating;
     MeshNode overlay{false};
     QHash<QString, Entry> entries;
+    QHash<QString, Shown> pictures; // by file name; nodes in the scene point at these
+    QList<Element> near;            // pictures in the culled area
     QRectF culled;
     int stamp = 0;
     bool unfinished = false;
@@ -344,6 +451,11 @@ BoardCanvas::BoardCanvas(QQuickItem *parent) : QQuickItem(parent)
         updateCursor();
     });
     connect(this, &BoardCanvas::selectionChanged, this, &QQuickItem::update);
+    connect(this, &BoardCanvas::pictureFolderChanged, this, [this] {
+        m_pictures.reset();
+        m_reset = m_floatChanged = true;
+        update();
+    });
     updateCursor();
 }
 
@@ -557,7 +669,8 @@ void BoardCanvas::setFontFamily(const QString &family)
 
 QColor BoardCanvas::lineColor(const Element &e) const
 {
-    QColor c = e.color < m_palette.size() ? m_palette[e.color] : QColor(0x2f, 0x2a, 0x26);
+    const int color = e.type == Element::Picture ? Element::Ink : e.color;
+    QColor c = color < m_palette.size() ? m_palette[color] : QColor(0x2f, 0x2a, 0x26);
     if (m_fading.contains(e.id))
         c.setAlphaF(c.alphaF() * 0.25f);
     return c;
@@ -1551,6 +1664,8 @@ QSGNode *BoardCanvas::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     if (!root) {
         root = new CanvasNode;
         m_reset = m_floatChanged = true;
+        if (m_pictures)
+            m_pictures->forget(); // the textures went with the old node
     }
     if (std::exchange(m_reset, false)) {
         root->dropAll();
@@ -1560,7 +1675,17 @@ QSGNode *BoardCanvas::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     const QList<Element> &elements = m_document ? m_document->elements() : none;
     const double dpr = window()->effectiveDevicePixelRatio();
     const double detail = m_detail * dpr;
-    const auto look = [&](const Element &e) { return Look{lineColor(e), fillColor(e), m_fontFamily, detail}; };
+    const auto look = [&](const Element &e) {
+        Look out{lineColor(e), fillColor(e), m_fontFamily, detail};
+        if (e.type == Element::Picture) {
+            const Shown shown = root->pictures.value(e.picture);
+            out.texture = shown.texture.get();
+            out.seeThrough = shown.seeThrough;
+            if (m_pictures)
+                out.problem = m_pictures->problem(e.picture);
+        }
+        return out;
+    };
     QElapsedTimer timer;
     timer.start();
     const auto ms = [&] { return double(timer.nsecsElapsed()) / 1e6; };
@@ -1577,6 +1702,32 @@ QSGNode *BoardCanvas::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         m_orderChanged = m_floatChanged = true;
     }
 
+    // Pictures that were read since the last frame. The textures they replace must live until
+    // the nodes that show them have been built again below.
+    std::vector<std::shared_ptr<QSGTexture>> replaced;
+    if (!m_pictures) {
+        for (const Shown &shown : std::as_const(root->pictures))
+            replaced.push_back(shown.texture);
+        root->pictures.clear();
+    } else if (m_pictures->hasReady()) {
+        QSet<QString> changed;
+        qint64 most = std::numeric_limits<qint64>::max();
+        while (auto ready = m_pictures->take(most)) {
+            changed.insert(ready->name);
+            if (ready->image.isNull())
+                continue; // it turned out to have a problem
+            Shown &shown = root->pictures[ready->name];
+            replaced.push_back(shown.texture);
+            shown = {std::shared_ptr<QSGTexture>(window()->createTextureFromImage(ready->image, QQuickWindow::TextureHasMipmaps)),
+                     ready->seeThrough};
+            most = std::min(most, kUploadBudget) - ready->image.sizeInBytes();
+        }
+        for (const Element &e : std::as_const(root->near))
+            if (changed.contains(e.picture))
+                m_touched.insert(e.id);
+        m_orderChanged = m_floatChanged = true;
+    }
+
     // Cull to an area larger than the view, so small pans change nothing.
     const QRectF view(toBoard({0, 0}), toBoard({width(), height()}));
     const bool moved = !root->culled.contains(view) || root->culled.width() > view.width() * 4;
@@ -1588,6 +1739,7 @@ QSGNode *BoardCanvas::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
             if (const auto it = root->entries.find(id); it != root->entries.end())
                 it->stale = true;
         ++root->stamp;
+        root->near.clear();
         QSGNode *next = nullptr;
         for (auto it = elements.crbegin(); it != elements.crend(); ++it) {
             const Element &e = *it;
@@ -1598,9 +1750,16 @@ QSGNode *BoardCanvas::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
                 const double pad = e.type == Element::Text ? e.fontSize / 4 : e.strokeWidth() + 8;
                 entry.bounds = e.bounds().adjusted(-pad, -pad, pad, pad);
             }
-            if (m_hidden.contains(e.id) || !touch(root->culled, entry.bounds)) {
-                if (entry.node && entry.node->parent())
+            const bool near = touch(root->culled, entry.bounds);
+            if (near && e.type == Element::Picture)
+                root->near.append(e);
+            if (m_hidden.contains(e.id) || !near) {
+                if (entry.node && e.type == Element::Picture) {
+                    root->drop(entry); // or it would point at a texture that may go
+                    entry.stale = true;
+                } else if (entry.node && entry.node->parent()) {
                     root->scene.removeChildNode(entry.node);
+                }
                 continue;
             }
             if (!entry.node || entry.stale) {
@@ -1665,6 +1824,25 @@ QSGNode *BoardCanvas::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     if (shift != root->floating.matrix())
         root->floating.setMatrix(shift);
 
+    if (m_pictures) {
+        QList<PictureCache::Want> wants, later;
+        for (const Element &e : std::as_const(m_floating))
+            if (e.type == Element::Picture)
+                wants.append({e.picture, e.size * m_zoom * dpr});
+        for (const Element &e : std::as_const(root->near))
+            (touch(view, e.bounds()) ? wants : later).append({e.picture, e.size * detail});
+        m_pictures->want(wants + later);
+        root->pictures.removeIf([&](auto it) { return !m_pictures->holds(it.key()); }); // no node shows these
+    } else if (!root->near.isEmpty()) {
+        QMetaObject::invokeMethod(this, [this] { // it belongs to the interface thread
+            if (!m_pictures) {
+                m_pictures = std::make_unique<PictureCache>(m_pictureFolder);
+                connect(m_pictures.get(), &PictureCache::changed, this, &QQuickItem::update);
+            }
+            update();
+        }, Qt::QueuedConnection);
+    }
+
     // Selection, handles and rubber band, always one pixel thin.
     OverlayMesh overlay{{}, 1 / dpr};
     const auto toItemRect = [&](const QRectF &r) { return QRectF(toItem(r.topLeft()), toItem(r.bottomRight())); };
@@ -1692,7 +1870,7 @@ QSGNode *BoardCanvas::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         || !root->overlay.geometry())
         root->overlay.setMesh(overlay.mesh);
 
-    if (unfinished)
+    if (unfinished || (m_pictures && m_pictures->hasReady()))
         QMetaObject::invokeMethod(this, [this] { update(); }, Qt::QueuedConnection);
     return root;
 }

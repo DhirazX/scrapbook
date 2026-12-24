@@ -11,6 +11,7 @@
 #include <QQuickView>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QWheelEvent>
 
@@ -665,6 +666,30 @@ private slots:
         m_canvas->selectAll();
         m_canvas->zoomToFit();
         QVERIFY(!m_window->grabWindow().isNull());
+    }
+    void picturesNeverChangeThePage()
+    {
+        QTemporaryDir folder;
+        QList<Element> pictures;
+        for (int i = 0; i < 2; ++i) {
+            Element e = box(i * 150, 0);
+            e.type = Element::Picture;
+            e.picture = QString::number(i).repeated(32) + QStringLiteral(".png");
+            pictures.append(e);
+        }
+        QImage red(300, 240, QImage::Format_RGB32);
+        red.fill(Qt::red);
+        QVERIFY(red.save(folder.filePath(pictures[0].picture))); // the other one is missing
+        m_canvas->setProperty("pictureFolder", folder.path());
+        put(pictures);
+        m_canvas->zoomToFit();
+        const QPoint at = m_canvas->toItem({50, 40}).toPoint();
+        QTRY_COMPARE(m_window->grabWindow().pixelColor(at), QColor(Qt::red));
+        drag(at, at + QPoint(0, 60));
+        m_doc->undo();
+        m_canvas->setProperty("pictureFolder", QStringLiteral("/no-such-folder"));
+        QTRY_VERIFY(m_window->grabWindow().pixelColor(at) != QColor(Qt::red));
+        QCOMPARE(all(), pictures);
     }
 
     // The real QML editor, laid over the real canvas.

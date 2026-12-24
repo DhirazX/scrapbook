@@ -48,6 +48,7 @@ add_library(scrapbook_core STATIC
     src/board/boardstore.cpp src/board/boardstore.h
     src/board/shapes.cpp src/board/shapes.h
     src/board/picturestore.cpp src/board/picturestore.h
+    src/board/picturecache.cpp src/board/picturecache.h
     src/board/pagetitle.cpp src/board/pagetitle.h
     src/board/pagelinks.cpp src/board/pagelinks.h
     src/board/pagesearch.cpp src/board/pagesearch.h
@@ -81,7 +82,7 @@ target_link_libraries(scrapbook PRIVATE
 target_include_directories(scrapbook PRIVATE src/journal src/app src/board)
 
 enable_testing()
-foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board picturestore boardlibrary boardcanvas fonts)
+foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board picturestore boardlibrary boardcanvas picturecache fonts)
     qt_add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
     add_test(NAME ${name} COMMAND test_${name})
