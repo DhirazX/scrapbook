@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Shapes
 
 // Writing, both or whiteboard: a small strip that hangs under the top bar. Out of the way it
 // goes up behind the bar, and the tab that then sticks out brings it down again.
@@ -15,7 +16,7 @@ Item {
     function tuck() { leaving.stop(); down = false }
 
     width: body.width + 8
-    height: body.height + 24
+    height: body.height + 36
     clip: true // at the edge of the bar
 
     Timer { id: leaving; interval: 260; onTriggered: strip.down = false } // the choice is seen first
@@ -31,8 +32,8 @@ Item {
         AbstractButton {
             id: tab
             anchors { horizontalCenter: parent.horizontalCenter; top: body.bottom; topMargin: -1 }
-            width: 58
-            height: 17
+            width: 84
+            height: 24
             focusPolicy: Qt.NoFocus
             enabled: !strip.down
             opacity: strip.down ? 0 : 1
@@ -45,44 +46,53 @@ Item {
                 color: tab.hovered ? Theme.selection : Theme.card
                 border.color: Theme.rule
                 topLeftRadius: 0; topRightRadius: 0
-                bottomLeftRadius: 9; bottomRightRadius: 9
+                bottomLeftRadius: 12; bottomRightRadius: 12
             }
             contentItem: Item {
-                SketchIcon { anchors.centerIn: parent; name: "right"; rotation: 90; size: 13; strokeWidth: 1.5; color: tab.hovered ? Theme.accent : Theme.faint }
-                Rectangle { visible: strip.more; x: parent.width - 14; anchors.verticalCenter: parent.verticalCenter; width: 5; height: 5; radius: 2.5; color: Theme.accent }
+                SketchIcon { anchors.centerIn: parent; name: "right"; rotation: 90; size: 18; strokeWidth: 1.7; color: tab.hovered ? Theme.accent : Theme.faint }
+                Rectangle { visible: strip.more; x: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: Theme.accent }
             }
         }
 
         Rectangle {
             id: body
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 7
-            width: choices.width + 6
-            height: choices.height + 6
-            radius: height / 2
+            y: 10
+            width: choices.width + 16
+            height: choices.height + 10
+            radius: 12 // like the tools of the drawing
             color: Theme.card
             border.color: Theme.rule
             MouseArea { anchors.fill: parent } // a near miss is not a stroke on the drawing
 
-            Rectangle { // slides to what is picked
+            Shape { // a pen stroke under what is picked; it slides along
+                id: under
                 readonly property Item at: choices.children[strip.shown === Settings.WritingOnly ? 0 : strip.shown === Settings.Both ? 1 : 2]
-                x: choices.x + at.x
-                y: choices.y
-                width: at.width
-                height: choices.height
-                radius: height / 2
-                color: Theme.selection
-                Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                property real long: at.width - 20
+                x: choices.x + at.x + 10
+                y: choices.y + choices.height - 7
+                preferredRendererType: Shape.CurveRenderer
+                Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+                Behavior on long { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+                ShapePath {
+                    id: stroke
+                    readonly property real w: under.long
+                    strokeColor: Theme.accent
+                    strokeWidth: 2.2
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    startX: 0; startY: 2.2
+                    PathCubic { control1X: stroke.w * 0.3; control1Y: -0.6; control2X: stroke.w * 0.62; control2Y: 3.6; x: stroke.w; y: 0.8 }
+                }
             }
             Row {
                 id: choices
-                x: 3; y: 3
+                x: 8; y: 4
                 component Side: AbstractButton {
                     id: side
                     required property int sides
-                    leftPadding: 11; rightPadding: 11
-                    topPadding: 3; bottomPadding: 3
+                    leftPadding: 13; rightPadding: 13
+                    topPadding: 4; bottomPadding: 7
                     focusPolicy: Qt.NoFocus
                     enabled: strip.down
                     Accessible.name: text
@@ -90,8 +100,9 @@ Item {
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     contentItem: InkText {
                         text: side.text
-                        font.pixelSize: Theme.px(15)
-                        color: strip.shown === side.sides || side.hovered ? Theme.accent : Theme.faint
+                        font.pixelSize: Theme.px(20)
+                        color: strip.shown === side.sides ? Theme.ink : side.hovered ? Theme.accent : Theme.faint
+                        Behavior on color { ColorAnimation { duration: 150 } }
                     }
                 }
                 Side { sides: Settings.WritingOnly; text: qsTr("writing") }

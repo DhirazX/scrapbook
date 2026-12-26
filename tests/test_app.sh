@@ -530,17 +530,17 @@ wait
     again sides "$f,Ctrl+\\,F12,Ctrl+\\,$f,a,p,drag:800:300:1000:420,$f"
     expect one_key_goes_through_all "$(setting sides writingOnly)-$(setting sides drawingOnly) $(elements sides)" "-board3 5" ) &
 (   three alone; printf '[General]\nlastBoard=board3\nsidebarOpen=false\nwritingOnly=board3\n' > "$work/alone/settings.ini"
-    again alone "$f,x,$f,click:620:64,$f,click:604:80,$f,y,drag:800:300:1000:420,$f"
+    again alone "$f,x,$f,click:1069:67,$f,click:1047:88,$f,y,drag:800:300:1000:420,$f"
     expect the_switch_brings_it_back "$(setting alone writingOnly) $(elements alone) $(notes alone)" " 4 xy" ) &
 (   three threeway; printf '[General]\nlastBoard=board3\nsidebarOpen=false\n' > "$work/threeway/settings.ini"
-    again threeway "$f,click:683:80,$f,$f,p,drag:200:300:400:420,$f,click:620:64,$f,click:541:80,$f,z,$f"
+    again threeway "$f,click:1150:88,$f,$f,p,drag:200:300:400:420,$f,click:1069:67,$f,click:966:88,$f,z,$f"
     expect the_switch_picks_either "$(setting threeway writingOnly)-$(setting threeway drawingOnly) $(elements threeway) $(notes threeway)" "board3- 4 z" ) &
 (   # Once something is done on the page the switch is out of the way, and takes no clicks.
     three tuckclick; printf '[General]\nlastBoard=board3\nsidebarOpen=false\nwritingOnly=board3\n' > "$work/tuckclick/settings.ini"
-    again tuckclick "$f,click:300:500,$f,click:604:80,$f"
+    again tuckclick "$f,click:300:500,$f,click:1047:88,$f"
     expect a_click_puts_the_switch_away "$(setting tuckclick writingOnly)" "board3" ) &
 (   three tuckstroke; printf '[General]\nlastBoard=board3\nsidebarOpen=false\n' > "$work/tuckstroke/settings.ini"
-    again tuckstroke "$f,drag:800:300:1000:420,$f,click:541:80,$f"
+    again tuckstroke "$f,drag:800:300:1000:420,$f,click:966:88,$f"
     expect a_stroke_puts_the_switch_away "$(setting tuckstroke writingOnly)" "" ) &
 (   three push; printf '[General]\nlastBoard=board3\nsidebarOpen=false\n' > "$work/push/settings.ini"
     again push "$f,drag:496:400:1225:400,$f,x"

@@ -315,7 +315,7 @@ Item {
     PointHandler { parent: surface.canvas; onActiveChanged: if (active) strip.tuck() }
     SidesSwitch {
         id: strip
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+        anchors { top: parent.top; right: parent.right; rightMargin: 12 }
         visible: problemText.text === ""
         shown: view.shownSides
         more: view.boardHidden && !library.document.empty
