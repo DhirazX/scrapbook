@@ -75,7 +75,8 @@ Popup {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 background: Rectangle {
                     radius: 7
-                    color: row.ListView.isCurrentItem ? Theme.selection : row.hovered ? Theme.paper : "transparent"
+                    color: row.ListView.isCurrentItem ? Theme.selection : row.hovered ? Theme.paper : Qt.alpha(Theme.paper, 0)
+                    Behavior on color { ColorAnimation { duration: 110 } }
                 }
                 contentItem: Item {
                     SketchIcon {

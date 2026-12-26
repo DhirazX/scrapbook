@@ -118,6 +118,7 @@ FocusScope {
         property bool marked: false // by the keyboard
         radius: 8
         color: open ? Theme.selection : Qt.alpha(Theme.ink, lit || marked ? 0.06 : 0)
+        Behavior on color { ColorAnimation { duration: 140 } }
         border.width: marked ? 1 : 0
         border.color: Theme.faint
     }

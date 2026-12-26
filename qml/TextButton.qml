@@ -13,6 +13,7 @@ AbstractButton {
         font: button.font
         elide: Text.ElideRight
         color: button.highlighted || button.hovered || button.visualFocus ? Theme.accent : Theme.faint
+        Behavior on color { ColorAnimation { duration: 150 } }
         opacity: button.enabled ? 1 : 0.5
     }
     HoverHandler { cursorShape: Qt.PointingHandCursor }

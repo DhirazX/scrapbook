@@ -54,6 +54,7 @@ Item {
                 }
                 font.pixelSize: Theme.px(Math.max(18, Math.min(24, head.height * 0.11)))
                 color: title.hovered ? Theme.accent : Theme.faint
+                Behavior on color { ColorAnimation { duration: 150 } }
             }
         }
     }

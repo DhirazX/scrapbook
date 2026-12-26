@@ -16,7 +16,7 @@ Item {
     function tuck() { leaving.stop(); down = false }
 
     width: body.width + 8
-    height: body.height + 36
+    height: body.height + 42
     clip: true // at the edge of the bar
 
     Timer { id: leaving; interval: 260; onTriggered: strip.down = false } // the choice is seen first
@@ -27,13 +27,19 @@ Item {
         height: parent.height
         // The tab is fixed to the strip, so it is seen to go where it can be fetched from.
         y: strip.down ? 0 : -(body.y + body.height)
-        Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.InOutCubic } }
+        Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.InOutCubic } }
 
         AbstractButton {
             id: tab
-            anchors { horizontalCenter: parent.horizontalCenter; top: body.bottom; topMargin: -1 }
-            width: 84
-            height: 24
+            anchors { right: body.right; rightMargin: 14; top: body.bottom; topMargin: -1 } // under "pages" and "journal"
+            width: 92
+            height: 24 + 5 * near
+            // Pointed at, it comes out a little further and warms up; one number moves all of it.
+            property real near: hovered && enabled ? 1 : 0
+            Behavior on near { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            scale: pressed ? 0.96 : 1
+            transformOrigin: Item.Top
+            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
             focusPolicy: Qt.NoFocus
             enabled: !strip.down
             opacity: strip.down ? 0 : 1
@@ -43,13 +49,13 @@ Item {
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             Hint { text: qsTr("writing, both or whiteboard (Ctrl+\\)"); wanted: tab.enabled }
             background: Rectangle {
-                color: tab.hovered ? Theme.selection : Theme.card
-                border.color: Theme.rule
+                color: Qt.tint(Theme.card, Qt.alpha(Theme.accent, 0.1 * tab.near))
+                border.color: Qt.tint(Theme.rule, Qt.alpha(Theme.accent, 0.45 * tab.near))
                 topLeftRadius: 0; topRightRadius: 0
                 bottomLeftRadius: 12; bottomRightRadius: 12
             }
             contentItem: Item {
-                SketchIcon { anchors.centerIn: parent; name: "right"; rotation: 90; size: 18; strokeWidth: 1.7; color: tab.hovered ? Theme.accent : Theme.faint }
+                SketchIcon { anchors { centerIn: parent; verticalCenterOffset: 1.5 * tab.near } name: "right"; rotation: 90; size: 18; strokeWidth: 1.7; color: tab.hovered ? Theme.accent : Theme.faint }
                 Rectangle { visible: strip.more; x: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: Theme.accent }
             }
         }

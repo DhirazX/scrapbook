@@ -99,6 +99,7 @@ Rectangle {
                     Rectangle {
                         anchors.centerIn: parent
                         width: swatch.hovered ? 16 : 14
+                        Behavior on width { NumberAnimation { duration: 120 } }
                         height: width; radius: width / 2
                         color: Theme.boardColors[swatch.index]
                     }
@@ -127,6 +128,7 @@ Rectangle {
                         rotation: -14
                         antialiasing: true
                         color: weight.active ? Theme.accent : weight.hovered ? Theme.ink : Theme.faint
+                        Behavior on color { ColorAnimation { duration: 150 } }
                     }
                 }
             }

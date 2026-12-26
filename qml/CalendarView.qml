@@ -321,6 +321,7 @@ FocusScope {
                             text: cell.number
                             font.pixelSize: Theme.px(Math.max(14, Math.min(26, view.cellHeight * 0.4)))
                             color: cell.open && view.hovered === cell.dayKey ? Theme.accent : cell.open ? Theme.ink : Theme.faint
+                            Behavior on color { ColorAnimation { duration: 150 } }
                             opacity: cell.open ? 1 : 0.45
                         }
                         Rectangle {
@@ -383,6 +384,7 @@ FocusScope {
                         y: view.small ? 3 : 6
                         text: Qt.locale().standaloneMonthName(monthButton.index, Locale.ShortFormat).slice(0, 3).toLowerCase()
                         color: monthButton.hovered || monthButton.visualFocus ? Theme.accent : monthButton.current ? Theme.ink : Theme.faint
+                        Behavior on color { ColorAnimation { duration: 150 } }
                         opacity: monthButton.enabled ? 1 : 0.4
                         font.pixelSize: Theme.px(view.small ? 13 : 16)
                         font.underline: monthButton.visualFocus

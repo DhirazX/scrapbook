@@ -96,6 +96,7 @@ FocusScope {
             text: word.name
             font.pixelSize: Theme.px(20)
             color: word.active ? Theme.accent : word.hovered ? Theme.ink : Theme.faint
+            Behavior on color { ColorAnimation { duration: 150 } }
         }
     }
 
@@ -256,6 +257,7 @@ FocusScope {
                             color: Theme.paper
                             border.width: sheet.active ? 2 : 1
                             border.color: sheet.active ? Theme.accent : sheet.hovered ? Theme.faint : Theme.rule
+                            Behavior on border.color { ColorAnimation { duration: 150 } }
                         }
                         contentItem: Item {
                             readonly property color pencil: Theme.marker
@@ -312,6 +314,7 @@ FocusScope {
                             color: Theme.card
                             border.width: face.active ? 2 : 1
                             border.color: face.active ? Theme.accent : face.hovered ? Theme.faint : Theme.rule
+                            Behavior on border.color { ColorAnimation { duration: 150 } }
                         }
                         // Each in its own font, on shared baselines.
                         contentItem: Item {
@@ -327,6 +330,7 @@ FocusScope {
                                 text: face.name
                                 font { family: Fonts.preview(face.index); pixelSize: [17, 17, 15][face.index] }
                                 color: face.active ? Theme.accent : face.hovered ? Theme.ink : Theme.faint
+                                Behavior on color { ColorAnimation { duration: 150 } }
                             }
                         }
                     }
@@ -355,6 +359,7 @@ FocusScope {
                                 text: "a"
                                 font.pixelSize: [17, 23, 30][letter.index]
                                 color: letter.active ? Theme.accent : letter.hovered ? Theme.ink : Theme.faint
+                                Behavior on color { ColorAnimation { duration: 150 } }
                             }
                         }
                     }
@@ -379,6 +384,7 @@ FocusScope {
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: dot.hovered && !dot.active ? 18 : 16
+                                Behavior on width { NumberAnimation { duration: 120 } }
                                 height: width; radius: width / 2
                                 color: Theme.accentOf(dot.index)
                             }
