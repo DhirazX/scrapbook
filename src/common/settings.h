@@ -30,7 +30,9 @@ class Settings : public QObject
     Q_PROPERTY(StartOn startOn READ startOn WRITE setStartOn NOTIFY startOnChanged)
     // Remembered by the app, not shown: the page last open, and the notes' share of the window.
     Q_PROPERTY(double notesShare READ notesShare WRITE setNotesShare NOTIFY notesShareChanged)
-    Q_PROPERTY(bool notesHidden READ notesHidden WRITE setNotesHidden NOTIFY notesHiddenChanged)
+    // Ids of the pages that show only one of their halves. No page is in both.
+    Q_PROPERTY(QStringList writingOnly READ writingOnly NOTIFY sidesChanged)
+    Q_PROPERTY(QStringList drawingOnly READ drawingOnly NOTIFY sidesChanged)
     Q_PROPERTY(bool sidebarOpen READ sidebarOpen WRITE setSidebarOpen NOTIFY sidebarOpenChanged)
     Q_PROPERTY(QStringList pinnedPages READ pinnedPages NOTIFY pinnedPagesChanged)
     Q_PROPERTY(QString lastBoard READ lastBoard WRITE setLastBoard NOTIFY lastChanged)
@@ -50,6 +52,8 @@ public:
     enum Accent { Rust, Moss, Ocean, Plum };
     Q_ENUM(Accent)
 
+    enum Sides { Both, WritingOnly, DrawingOnly };
+    Q_ENUM(Sides)
     enum StartOn { LastUsed /* page */, StartJournal, StartBoard /* a new page */ };
     Q_ENUM(StartOn)
 
@@ -71,8 +75,10 @@ public:
     void setStartOn(StartOn start);
     double notesShare() const { return m_notesShare; }
     void setNotesShare(double share);
-    bool notesHidden() const { return m_notesHidden; }
-    void setNotesHidden(bool hidden);
+    QStringList writingOnly() const { return m_writingOnly; }
+    QStringList drawingOnly() const { return m_drawingOnly; }
+    Q_INVOKABLE scrapbook::Settings::Sides sidesOf(const QString &page) const;
+    Q_INVOKABLE void setSides(const QString &page, scrapbook::Settings::Sides sides);
     bool sidebarOpen() const { return m_sidebarOpen; }
     void setSidebarOpen(bool open);
     // Ids of pages kept at the top of the list, here so that pinning never touches a page's
@@ -110,7 +116,7 @@ signals:
     void startOnChanged();
     void lastChanged();
     void notesShareChanged();
-    void notesHiddenChanged();
+    void sidesChanged();
     void sidebarOpenChanged();
     void pinnedPagesChanged();
     void journalFolderChanged();
@@ -126,7 +132,7 @@ private:
     Accent m_accent = Rust;
     StartOn m_startOn = LastUsed;
     double m_notesShare = 0.4;
-    bool m_notesHidden = false;
+    QStringList m_writingOnly, m_drawingOnly;
     bool m_sidebarOpen = true;
     QStringList m_pinnedPages;
     QString m_lastBoard;

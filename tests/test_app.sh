@@ -302,7 +302,7 @@ wait
 (   # A narrow window starts uncovered, whatever the setting; covered, the page gets no keys or clicks.
     three narrow; printf '[General]\nsidebarOpen=true\n' > "$work/narrow/settings.ini"
     again narrow "size:800:800,$f,x,Ctrl+B,$f,y,Ctrl+\\,Alt+Left,drag:500:600:700:700,$f,z,$f,Ctrl+B,$f,w,Escape,q"
-    expect narrow_is_not_covered "$(notes narrow) $(elements narrow) $(setting narrow notesHidden)$(setting narrow lastBoard)" "xzq 3 board3"
+    expect narrow_is_not_covered "$(notes narrow) $(elements narrow) $(setting narrow drawingOnly)$(setting narrow lastBoard)" "xzq 3 board3"
     expect narrow_keeps_the_setting "$(setting narrow sidebarOpen)" "true"
     again narrow "size:800:800,$f,Ctrl+B,$f,click:100:220,$f,k,drag:500:600:700:700"
     expect narrow_closes_after_a_pick "$(setting narrow lastBoard) $(elements narrow) $(grep -c '\\nk"' "$work/narrow/boards/board2.json")" "board2 4 1" ) &
@@ -519,6 +519,22 @@ wait
     printf '[General]\nsidebarOpen=false\nlastBoard=p\n' > "$work/clicklink/settings.ini"
     again clicklink "$f,click:80:131,$f,$f,y,$f"
     expect a_click_makes_the_page "$(boards clicklink)" "2" ) &
+wait
+# Only the writing, or only the drawing, page by page.
+(   three sides; before=$(cksum < "$work/sides/boards/board3.json")
+    printf '[General]\nlastBoard=board3\nsidebarOpen=false\n' > "$work/sides/settings.ini"
+    again sides "$f,Ctrl+Shift+D,$f,drag:800:300:1000:420,$f,Alt+Left,$f,drag:800:300:1000:420,$f"
+    expect hidden_board_takes_no_strokes "$([ "$before" = "$(cksum < "$work/sides/boards/board3.json")" ] && echo same) $(setting sides writingOnly)" "same board3"
+    expect others_keep_their_board "$(elements sides)" "4"
+    sed -i "s/^lastBoard=.*/lastBoard=board3/" "$work/sides/settings.ini" # these names tell no date, so the order changed
+    again sides "$f,Ctrl+\\,$f,a,p,drag:800:300:1000:420,$f"
+    expect hiding_one_shows_the_other "$(setting sides writingOnly)-$(setting sides drawingOnly) $(elements sides)" "-board3 5" ) &
+(   three alone; printf '[General]\nlastBoard=board3\nsidebarOpen=false\nwritingOnly=board3\n' > "$work/alone/settings.ini"
+    again alone "$f,x,click:1218:80,$f,y,drag:800:300:1000:420,$f"
+    expect a_button_brings_it_back "$(setting alone writingOnly) $(elements alone) $(notes alone)" " 4 xy" ) &
+(   three push; printf '[General]\nlastBoard=board3\nsidebarOpen=false\n' > "$work/push/settings.ini"
+    again push "$f,drag:496:400:1225:400,$f,x"
+    expect pushed_out_of_sight "$(setting push writingOnly) $(notes push)" "board3 x" ) &
 wait
 # Tasks. In the journal the boxes of the first two lines are at 290:294 and 290:332.
 long=$(printf 'long words %.0s' $(seq 30))

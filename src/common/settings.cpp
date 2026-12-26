@@ -34,7 +34,9 @@ const QString kWritingFont = QStringLiteral("writingFont");
 const QString kTextSize = QStringLiteral("textSize");
 const QString kAccent = QStringLiteral("accent");
 const QString kStartOn = QStringLiteral("startOn");
-const QString kNotesHidden = QStringLiteral("notesHidden");
+const QString kNotesHidden = QStringLiteral("notesHidden"); // of older versions, for all pages at once
+const QString kWritingOnly = QStringLiteral("writingOnly");
+const QString kDrawingOnly = QStringLiteral("drawingOnly");
 const QString kSidebarOpen = QStringLiteral("sidebarOpen");
 const QString kPinnedPages = QStringLiteral("pinnedPages");
 const QString kNotesShare = QStringLiteral("notesShare");
@@ -613,7 +615,6 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     m_textSize = readEnum(m_file, kTextSize, Medium);
     m_accent = readEnum(m_file, kAccent, Rust);
     m_startOn = readEnum(m_file, kStartOn, LastUsed);
-    m_notesHidden = m_file.value(kNotesHidden).toString() == QStringLiteral("true");
     m_sidebarOpen = m_file.value(kSidebarOpen).toString() != QStringLiteral("false");
     m_pinnedPages = m_file.value(kPinnedPages).toStringList();
     m_pinnedPages.removeAll(QString());
@@ -622,6 +623,15 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     const double share = m_file.value(kNotesShare).toDouble(&isNumber);
     m_notesShare = isNumber && share >= kLeastShare && share <= kMostShare ? share : kUsualShare;
     m_lastBoard = m_file.value(kLastBoard).toString();
+    m_writingOnly = m_file.value(kWritingOnly).toStringList();
+    m_drawingOnly = m_file.value(kDrawingOnly).toStringList();
+    if (m_file.value(kNotesHidden).toString() == QStringLiteral("true"))
+        m_drawingOnly.append(m_lastBoard); // the page it was last seen on
+    for (QStringList *pages : {&m_writingOnly, &m_drawingOnly}) {
+        pages->removeAll(QString());
+        pages->removeDuplicates();
+    }
+    m_drawingOnly.removeIf([this](const QString &id) { return m_writingOnly.contains(id); });
     m_journalFolder = readFolder(m_file, kJournalFolder);
     m_boardsFolder = readFolder(m_file, kBoardsFolder);
 
@@ -637,6 +647,10 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
             persist(file, kBoardsFolder, m_boardsFolder);
         if (!m_pinnedPages.isEmpty())
             persist(file, kPinnedPages, m_pinnedPages);
+        if (!m_writingOnly.isEmpty())
+            persist(file, kWritingOnly, m_writingOnly);
+        if (!m_drawingOnly.isEmpty())
+            persist(file, kDrawingOnly, m_drawingOnly);
         persistEnum(file, kColorMode, m_colorMode);
         persistEnum(file, kPaperStyle, m_paperStyle);
         persistEnum(file, kWritingFont, m_writingFont);
@@ -715,13 +729,27 @@ void Settings::setNotesShare(double share)
     emit notesShareChanged();
 }
 
-void Settings::setNotesHidden(bool hidden)
+Settings::Sides Settings::sidesOf(const QString &page) const
 {
-    if (m_notesHidden == hidden)
+    return m_writingOnly.contains(page) ? WritingOnly : m_drawingOnly.contains(page) ? DrawingOnly : Both;
+}
+
+void Settings::setSides(const QString &page, Sides sides)
+{
+    if (page.isEmpty() || sidesOf(page) == sides)
         return;
-    m_notesHidden = hidden;
-    persist(m_file.fileName(), kNotesHidden, hidden);
-    emit notesHiddenChanged();
+    m_writingOnly.removeAll(page);
+    m_drawingOnly.removeAll(page);
+    if (sides == WritingOnly)
+        m_writingOnly.append(page);
+    else if (sides == DrawingOnly)
+        m_drawingOnly.append(page);
+    const auto kept = [](const QStringList &pages) { return pages.isEmpty() ? QVariant() : QVariant(pages); };
+    persist(m_file.fileName(), kWritingOnly, kept(m_writingOnly));
+    persist(m_file.fileName(), kDrawingOnly, kept(m_drawingOnly));
+    if (m_file.contains(kNotesHidden))
+        persist(m_file.fileName(), kNotesHidden, QVariant());
+    emit sidesChanged();
 }
 
 void Settings::setSidebarOpen(bool open)

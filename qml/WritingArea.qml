@@ -17,6 +17,7 @@ Item {
     readonly property bool headGone: headHeight > 0 && page.contentY > headHeight * 0.75
     property BoardLibrary library: null // whose pages the text can link to, if any
     property BoardCanvas pictures: null // where a picture pasted here goes, if anywhere
+    property bool besideBoard: false // which selected text can be dragged to
     signal linkWanted(string text)
     signal pageWanted(string id)
     signal typed() // the user pressed a key that writes
@@ -159,7 +160,7 @@ Item {
         MouseArea {
             id: selected
             anchors.fill: editor
-            enabled: area.pictures !== null && editor.selectionStart !== editor.selectionEnd
+            enabled: area.besideBoard && editor.selectionStart !== editor.selectionEnd
             preventStealing: true
             property bool lifted: false
             property point from

@@ -26,13 +26,26 @@ Item {
             notes.editor.forceActiveFocus()
     }
     function toggleNotes() {
-        canvas.finish()
-        Settings.notesHidden = !Settings.notesHidden
+        showSides(notesHidden ? Settings.Both : Settings.DrawingOnly)
         focusNotes()
     }
+    function toggleBoard() {
+        showSides(boardHidden ? Settings.Both : Settings.WritingOnly)
+        focusNotes()
+    }
+    // Each page remembers what it shows. Never nothing: hiding one half brings the other back.
+    readonly property bool notesHidden: Settings.drawingOnly.includes(library.boardId)
+    readonly property bool boardHidden: Settings.writingOnly.includes(library.boardId)
+    function showSides(sides: int) {
+        canvas.finish()
+        sliding.restart()
+        Settings.setSides(library.boardId, sides)
+    }
+    // A picture pasted or dropped into the writing must not vanish out of sight.
+    Connections { target: surface.canvas; function onPicturesChanged() { if (surface.canvas.addingPictures && view.boardHidden) view.showSides(Settings.Both) } }
     // Back to whichever side was in use, after a popup.
     property bool drawingLast: false
-    function refocus() { if (visible && enabled && drawingLast) canvas.forceActiveFocus(); else focusNotes() }
+    function refocus() { if (visible && enabled && drawingLast && !boardHidden) canvas.forceActiveFocus(); else focusNotes() }
     Connections { target: notes.editor; function onActiveFocusChanged() { if (notes.editor.activeFocus) view.drawingLast = false } }
     Connections { target: surface.canvas; function onActiveFocusChanged() { if (surface.canvas.activeFocus) view.drawingLast = true } }
     function newPage() {
@@ -44,9 +57,15 @@ Item {
     function openPage(id: string) { canvas.finishPictures(); library.openBoard(id); focusNotes() }
     function show(id: string, position: int, length: int) {
         openPage(id)
-        if (position < 0 || library.boardId !== id)
+        if (library.boardId !== id)
             return
-        Settings.notesHidden = false
+        if (position < 0) {
+            if (length > 0 && boardHidden) // found on the drawing
+                showSides(Settings.Both)
+            return
+        }
+        if (notesHidden)
+            showSides(Settings.Both)
         const at = library.placeOf(position)
         notes.select(at, library.placeOf(position + length) - at)
     }
@@ -55,7 +74,7 @@ Item {
     function openLast() { library.openLast(Settings.lastBoard) }
     // Any page, open or not. "" or why it could not be done.
     function rename(id: string, name: string): string { canvas.finish(); return library.rename(id, name) }
-    function duplicate(id: string): string { canvas.finishPictures(); return library.duplicate(id) }
+    function duplicate(id: string): string { canvas.finishPictures(); const sides = Settings.sidesOf(id), problem = library.duplicate(id); if (problem === "") Settings.setSides(library.boardId, sides); return problem }
     function trash(id: string): string { canvas.finishPictures(); return library.trash(id) }
 
     // Made when first asked for: the dialogs would slow every launch down.
@@ -79,6 +98,7 @@ Item {
     Shortcut { enabled: view.enabled; sequence: "Alt+Left"; onActivated: view.step(-1) }
     Shortcut { enabled: view.enabled; sequence: "Alt+Right"; onActivated: view.step(1) }
     Shortcut { enabled: view.enabled; sequence: "Ctrl+\\"; onActivated: view.toggleNotes() }
+    Shortcut { enabled: view.enabled; sequence: "Ctrl+Shift+D"; onActivated: view.toggleBoard() }
     Shortcut { enabled: view.enabled; sequences: [StandardKey.Save]; onActivated: view.save() }
 
     BoardLibrary {
@@ -106,9 +126,14 @@ Item {
     readonly property real cut: Math.round(Math.max(stacked ? 120 : 220, Math.min(along - (stacked ? 160 : 260), along * (dragged >= 0 ? dragged : Settings.notesShare))))
     property real dragged: -1 // where the divider is while it is being dragged
     // Hiding slides the writing out as it is; reflowing it on the way would look restless.
-    property real shown: Settings.notesHidden ? 0 : 1
-    Behavior on shown { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
+    // Turning to a page that shows something else does not slide.
+    Timer { id: sliding; interval: 50 }
+    property real shown: notesHidden ? 0 : 1
+    Behavior on shown { enabled: sliding.running; NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
+    property real boardShown: boardHidden ? 0 : 1
+    Behavior on boardShown { enabled: sliding.running; NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
     readonly property real edge: cut * shown
+    readonly property real drawingAt: edge + shown + (along - edge) * (1 - boardShown)
     NumberAnimation { id: turnDrawing; target: surface; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutQuad }
 
     PictureCatcher {
@@ -122,17 +147,20 @@ Item {
     WritingArea {
         id: notes
         pictures: surface.canvas
+        besideBoard: !view.boardHidden
+        // Takes the whole page at once, under the drawing that slides away.
+        readonly property real size: view.boardHidden ? view.along : view.cut
         x: view.stacked ? 0 : view.edge - view.cut
         y: view.stacked ? view.edge - view.cut : 0
         visible: view.shown > 0
-        enabled: !Settings.notesHidden
+        enabled: !view.notesHidden
         opacity: view.shown
-        width: view.stacked ? view.width : view.cut
-        height: view.stacked ? view.cut : view.height
+        width: view.stacked ? view.width : size
+        height: view.stacked ? size : view.height
         clip: true
         markdown: library.notes
         placeholder: qsTr("Think out loud…")
-        sideMargin: 32
+        sideMargin: view.boardHidden ? 52 : 32
         titled: true
         library: view.library
         onLinkWanted: text => view.followLink(text)
@@ -142,14 +170,17 @@ Item {
 
     Item {
         id: drawing
-        x: view.stacked ? 0 : view.edge + view.shown
-        y: view.stacked ? view.edge + view.shown : 0
-        width: view.width - x
-        height: view.height - y
+        x: view.stacked ? 0 : view.drawingAt
+        y: view.stacked ? view.drawingAt : 0
+        width: view.stacked ? view.width : view.width - view.edge - view.shown
+        height: view.stacked ? view.height - view.edge - view.shown : view.height
+        visible: view.boardShown > 0
+        enabled: !view.boardHidden
         clip: true
         onWidthChanged: view.resized()
         onHeightChanged: view.resized()
 
+        Rectangle { anchors.fill: parent; visible: view.boardShown < 1; color: Theme.paper } // over the writing
         BoardCanvasView {
             id: surface
             anchors.fill: parent
@@ -218,11 +249,28 @@ Item {
 
         IconButton {
             anchors { left: parent.left; top: parent.top; margins: 8 }
-            icon.name: Settings.notesHidden ? "shownotes" : "hidenotes"
+            icon.name: view.notesHidden ? "shownotes" : "hidenotes"
             iconSize: 24
             rotation: view.stacked ? 90 : 0
-            text: Settings.notesHidden ? qsTr("Show the writing (Ctrl+\\)") : qsTr("Hide the writing (Ctrl+\\)")
+            text: view.notesHidden ? qsTr("Show the writing (Ctrl+\\)") : qsTr("Hide the writing (Ctrl+\\)")
             onClicked: view.toggleNotes()
+        }
+    }
+
+    // The same for the drawing, at the other corner; it stays there to bring the drawing back.
+    IconButton {
+        anchors { right: parent.right; margins: 8 }
+        y: (view.stacked && !view.boardHidden ? drawing.y : 0) + 8
+        icon.name: view.boardHidden ? "shownotes" : "hidenotes"
+        iconSize: 24
+        rotation: view.stacked ? 270 : 180
+        text: view.boardHidden ? qsTr("Show the whiteboard (Ctrl+Shift+D)") : qsTr("Hide the whiteboard (Ctrl+Shift+D)")
+        onClicked: view.toggleBoard()
+        Rectangle { // there is something on it
+            visible: view.boardHidden && !library.document.empty
+            x: 6; y: parent.height - height - 6
+            width: 6; height: 6; radius: 3
+            color: Theme.accent
         }
     }
 
@@ -230,9 +278,9 @@ Item {
     Item {
         id: divider
         readonly property bool lit: grip.containsMouse || grip.pressed
-        visible: view.shown > 0
-        x: view.stacked ? 0 : view.edge - 5
-        y: view.stacked ? view.edge - 5 : 0
+        visible: view.shown > 0 && view.boardShown > 0
+        x: view.stacked ? 0 : view.drawingAt - 6
+        y: view.stacked ? view.drawingAt - 6 : 0
         width: view.stacked ? view.width : 11
         height: view.stacked ? 11 : view.height
         Rectangle {
@@ -248,7 +296,7 @@ Item {
             id: grip
             property real grabbedAt: 0 // so that it does not jump to the pointer
             anchors.fill: parent
-            enabled: !Settings.notesHidden
+            enabled: !view.notesHidden && !view.boardHidden
             hoverEnabled: true
             preventStealing: true
             cursorShape: view.stacked ? Qt.SplitVCursor : Qt.SplitHCursor
@@ -266,6 +314,8 @@ Item {
                     return
                 if (view.dragged * view.along < (view.stacked ? 60 : 120))
                     view.toggleNotes() // pushed all the way: out of sight
+                else if (view.dragged * view.along > view.along - (view.stacked ? 60 : 120))
+                    view.toggleBoard()
                 else
                     Settings.notesShare = view.dragged
                 view.dragged = -1

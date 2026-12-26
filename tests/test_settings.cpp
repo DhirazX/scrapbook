@@ -173,6 +173,35 @@ private slots:
         QVERIFY(m_settings->pinnedPages().isEmpty());
     }
 
+    void eachPageKeepsItsSides()
+    {
+        QSignalSpy spy(m_settings.get(), &Settings::sidesChanged);
+        m_settings->setSides("a, b", Settings::WritingOnly);
+        m_settings->setSides("c", Settings::DrawingOnly);
+        m_settings->setSides("c", Settings::DrawingOnly);
+        m_settings->setSides("", Settings::DrawingOnly);
+        QCOMPARE(spy.count(), 2);
+        open();
+        QCOMPARE(m_settings->sidesOf("a, b"), Settings::WritingOnly);
+        QCOMPARE(m_settings->sidesOf("c"), Settings::DrawingOnly);
+        QCOMPARE(m_settings->sidesOf("d"), Settings::Both);
+        m_settings->setSides("c", Settings::WritingOnly); // never both
+        m_settings->setSides("a, b", Settings::Both);
+        open();
+        QCOMPARE(m_settings->writingOnly(), QStringList{"c"});
+        QVERIFY(m_settings->drawingOnly().isEmpty());
+    }
+
+    void hiddenWritingOfOlderVersions()
+    {
+        put(file(), "[General]\nnotesHidden=true\nlastBoard=p\n");
+        open();
+        QCOMPARE(m_settings->drawingOnly(), QStringList{"p"});
+        m_settings->setSides("p", Settings::Both);
+        open(); // and does not come back
+        QCOMPARE(m_settings->sidesOf("p"), Settings::Both);
+    }
+
     void pinsSurviveADamagedFile()
     {
         put(file(), "[General]\npinnedPages=a, b, a\n\x01\x02 nonsense \xff\n");

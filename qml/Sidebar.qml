@@ -88,8 +88,10 @@ FocusScope {
             return
         lastTrash = Date.now()
         problem = page.trash(id)
-        if (problem === "")
+        if (problem === "") {
             Settings.setPinned(id, false)
+            Settings.setSides(id, Settings.Both)
+        }
     }
 
     onTodayChanged: if (renaming === "") pages.update() // else after that, or the name being typed would go
