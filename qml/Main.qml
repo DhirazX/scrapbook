@@ -345,6 +345,43 @@ ApplicationWindow {
             id: sections
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             spacing: 4
+            // What the page shows. One choice, so one thing to press.
+            Rectangle {
+                id: sides
+                anchors.verticalCenter: parent.verticalCenter
+                visible: window.section === Main.Pages && window.page !== null
+                width: choices.width + 4
+                height: choices.height + 4
+                radius: 9
+                color: "transparent"
+                border.color: Theme.rule
+                component Side: IconButton {
+                    required property int shows
+                    padding: 3
+                    leftPadding: 6
+                    rightPadding: 6
+                    iconSize: 20
+                    highlighted: window.page !== null && window.page.shownSides === shows
+                    onClicked: window.page.choose(shows)
+                    background: Rectangle { radius: 7; color: Theme.selection; visible: parent.highlighted }
+                }
+                Row {
+                    id: choices
+                    anchors.centerIn: parent
+                    Side { shows: Settings.WritingOnly; icon.name: "writing"; text: qsTr("Only the writing (Ctrl+\\)") }
+                    Side { shows: Settings.Both; icon.name: "page"; text: qsTr("Writing and whiteboard (Ctrl+\\)") }
+                    Side {
+                        shows: Settings.DrawingOnly; icon.name: "drawing"; text: qsTr("Only the whiteboard (Ctrl+\\)")
+                        Rectangle { // there is something on the hidden whiteboard
+                            visible: window.page !== null && window.page.boardHidden && !window.page.library.document.empty
+                            x: parent.width - width - 2; y: 2
+                            width: 6; height: 6; radius: 3
+                            color: Theme.accent
+                        }
+                    }
+                }
+            }
+            Item { visible: sides.visible; width: nav.roomy ? 8 : 0; height: 1 }
             TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("pages"); tip: qsTr("Ctrl+1"); highlighted: window.section === Main.Pages; onClicked: window.go(Main.Pages) }
             TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+2"); highlighted: window.section === Main.Journal || window.section === Main.Calendar; onClicked: window.go(Main.Journal) }
             IconButton {

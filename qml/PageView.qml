@@ -25,17 +25,17 @@ Item {
         else
             notes.editor.forceActiveFocus()
     }
-    function toggleNotes() {
-        showSides(notesHidden ? Settings.Both : Settings.DrawingOnly)
+    function choose(sides: int) {
+        if (sides !== shownSides)
+            showSides(sides)
         focusNotes()
     }
-    function toggleBoard() {
-        showSides(boardHidden ? Settings.Both : Settings.WritingOnly)
-        focusNotes()
-    }
-    // Each page remembers what it shows. Never nothing: hiding one half brings the other back.
+    // As they stand in the switch at the top: the writing, both, the whiteboard.
+    function chooseNext() { choose(boardHidden ? Settings.Both : notesHidden ? Settings.WritingOnly : Settings.DrawingOnly) }
+    // Each page remembers what it shows.
     readonly property bool notesHidden: Settings.drawingOnly.includes(library.boardId)
     readonly property bool boardHidden: Settings.writingOnly.includes(library.boardId)
+    readonly property int shownSides: boardHidden ? Settings.WritingOnly : notesHidden ? Settings.DrawingOnly : Settings.Both
     function showSides(sides: int) {
         canvas.finish()
         sliding.restart()
@@ -97,8 +97,7 @@ Item {
 
     Shortcut { enabled: view.enabled; sequence: "Alt+Left"; onActivated: view.step(-1) }
     Shortcut { enabled: view.enabled; sequence: "Alt+Right"; onActivated: view.step(1) }
-    Shortcut { enabled: view.enabled; sequence: "Ctrl+\\"; onActivated: view.toggleNotes() }
-    Shortcut { enabled: view.enabled; sequence: "Ctrl+Shift+D"; onActivated: view.toggleBoard() }
+    Shortcut { enabled: view.enabled; sequence: "Ctrl+\\"; onActivated: view.chooseNext() }
     Shortcut { enabled: view.enabled; sequences: [StandardKey.Save]; onActivated: view.save() }
 
     BoardLibrary {
@@ -246,32 +245,6 @@ Item {
             color: Theme.faint
             font.pixelSize: Theme.px(17)
         }
-
-        IconButton {
-            anchors { left: parent.left; top: parent.top; margins: 8 }
-            icon.name: view.notesHidden ? "shownotes" : "hidenotes"
-            iconSize: 24
-            rotation: view.stacked ? 90 : 0
-            text: view.notesHidden ? qsTr("Show the writing (Ctrl+\\)") : qsTr("Hide the writing (Ctrl+\\)")
-            onClicked: view.toggleNotes()
-        }
-    }
-
-    // The same for the drawing, at the other corner; it stays there to bring the drawing back.
-    IconButton {
-        anchors { right: parent.right; margins: 8 }
-        y: (view.stacked && !view.boardHidden ? drawing.y : 0) + 8
-        icon.name: view.boardHidden ? "shownotes" : "hidenotes"
-        iconSize: 24
-        rotation: view.stacked ? 270 : 180
-        text: view.boardHidden ? qsTr("Show the whiteboard (Ctrl+Shift+D)") : qsTr("Hide the whiteboard (Ctrl+Shift+D)")
-        onClicked: view.toggleBoard()
-        Rectangle { // there is something on it
-            visible: view.boardHidden && !library.document.empty
-            x: 6; y: parent.height - height - 6
-            width: 6; height: 6; radius: 3
-            color: Theme.accent
-        }
     }
 
     // Between them, to drag; a double click puts it back.
@@ -313,9 +286,9 @@ Item {
                 if (putBack.running || view.dragged < 0)
                     return
                 if (view.dragged * view.along < (view.stacked ? 60 : 120))
-                    view.toggleNotes() // pushed all the way: out of sight
+                    view.choose(Settings.DrawingOnly) // pushed all the way: out of sight
                 else if (view.dragged * view.along > view.along - (view.stacked ? 60 : 120))
-                    view.toggleBoard()
+                    view.choose(Settings.WritingOnly)
                 else
                     Settings.notesShare = view.dragged
                 view.dragged = -1

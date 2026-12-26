@@ -523,15 +523,18 @@ wait
 # Only the writing, or only the drawing, page by page.
 (   three sides; before=$(cksum < "$work/sides/boards/board3.json")
     printf '[General]\nlastBoard=board3\nsidebarOpen=false\n' > "$work/sides/settings.ini"
-    again sides "$f,Ctrl+Shift+D,$f,drag:800:300:1000:420,$f,Alt+Left,$f,drag:800:300:1000:420,$f"
+    again sides "$f,Ctrl+\\,F12,Ctrl+\\,$f,drag:800:300:1000:420,$f,Alt+Left,$f,drag:800:300:1000:420,$f"
     expect hidden_board_takes_no_strokes "$([ "$before" = "$(cksum < "$work/sides/boards/board3.json")" ] && echo same) $(setting sides writingOnly)" "same board3"
     expect others_keep_their_board "$(elements sides)" "4"
     sed -i "s/^lastBoard=.*/lastBoard=board3/" "$work/sides/settings.ini" # these names tell no date, so the order changed
-    again sides "$f,Ctrl+\\,$f,a,p,drag:800:300:1000:420,$f"
-    expect hiding_one_shows_the_other "$(setting sides writingOnly)-$(setting sides drawingOnly) $(elements sides)" "-board3 5" ) &
+    again sides "$f,Ctrl+\\,F12,Ctrl+\\,$f,a,p,drag:800:300:1000:420,$f"
+    expect one_key_goes_through_all "$(setting sides writingOnly)-$(setting sides drawingOnly) $(elements sides)" "-board3 5" ) &
 (   three alone; printf '[General]\nlastBoard=board3\nsidebarOpen=false\nwritingOnly=board3\n' > "$work/alone/settings.ini"
-    again alone "$f,x,click:1218:80,$f,y,drag:800:300:1000:420,$f"
-    expect a_button_brings_it_back "$(setting alone writingOnly) $(elements alone) $(notes alone)" " 4 xy" ) &
+    again alone "$f,x,click:1024:29,$f,y,drag:800:300:1000:420,$f"
+    expect the_switch_brings_it_back "$(setting alone writingOnly) $(elements alone) $(notes alone)" " 4 xy" ) &
+(   three threeway; printf '[General]\nlastBoard=board3\nsidebarOpen=false\n' > "$work/threeway/settings.ini"
+    again threeway "$f,click:1057:29,$f,click:1057:29,$f,p,drag:200:300:400:420,$f,click:992:29,$f,z,$f"
+    expect the_switch_picks_either "$(setting threeway writingOnly)-$(setting threeway drawingOnly) $(elements threeway) $(notes threeway)" "board3- 4 z" ) &
 (   three push; printf '[General]\nlastBoard=board3\nsidebarOpen=false\n' > "$work/push/settings.ini"
     again push "$f,drag:496:400:1225:400,$f,x"
     expect pushed_out_of_sight "$(setting push writingOnly) $(notes push)" "board3 x" ) &
