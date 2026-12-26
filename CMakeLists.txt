@@ -66,7 +66,7 @@ qt_add_qml_module(scrapbook
     QML_FILES
         qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/NoteLinks.qml qml/LinkPicker.qml qml/Hint.qml qml/PopIn.qml
         qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/Sidebar.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
-        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/PaperDrawn.qml qml/PaperFibres.qml qml/JournalTitle.qml qml/SettingsView.qml qml/ShortcutsPanel.qml
+        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/PaperDrawn.qml qml/PaperFibres.qml qml/JournalTitle.qml qml/SettingsView.qml qml/ShortcutsPanel.qml qml/SidesSwitch.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/markdowneditor.cpp src/journal/markdowneditor.h

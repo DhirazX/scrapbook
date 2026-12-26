@@ -110,6 +110,7 @@ Item {
                     turnDrawing.restart()
                 }
                 view.shownPage = boardId
+                strip.drop()
                 settling.restart()
                 Qt.callLater(surface.canvas.zoomToFit)
             }
@@ -163,6 +164,7 @@ Item {
         titled: true
         library: view.library
         onLinkWanted: text => view.followLink(text)
+        onTyped: strip.tuck()
         onPageWanted: id => view.openPage(id)
         Component.onCompleted: library.notes.item = editor
     }
@@ -305,6 +307,19 @@ Item {
                 onFinished: { Settings.notesShare = 0.4; view.dragged = -1 }
             }
         }
+    }
+
+    // There when a page is opened, and out of the way once something is done on it.
+    // The handlers belong to the text and the drawing: these keep presses from what is behind them.
+    PointHandler { parent: notes.editor; onActiveChanged: if (active) strip.tuck() }
+    PointHandler { parent: surface.canvas; onActiveChanged: if (active) strip.tuck() }
+    SidesSwitch {
+        id: strip
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+        visible: problemText.text === ""
+        shown: view.shownSides
+        more: view.boardHidden && !library.document.empty
+        onPicked: sides => view.choose(sides)
     }
 
     // Problems with saving stay visible until they are dealt with.
