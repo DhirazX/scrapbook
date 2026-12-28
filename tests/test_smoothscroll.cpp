@@ -9,6 +9,10 @@
 #include <memory>
 #include <set>
 
+// Exported by QtGui for QtTest; takes the same route as real scrolling.
+Q_GUI_EXPORT void qt_handleWheelEvent(QWindow *window, const QPointF &local, const QPointF &global, QPoint pixelDelta,
+                                      QPoint angleDelta, Qt::KeyboardModifiers mods, Qt::ScrollPhase phase);
+
 using namespace scrapbook;
 
 class TestSmoothScroll : public QObject
@@ -89,9 +93,21 @@ private slots:
         QTRY_VERIFY(y() > 350);
         QTest::qWait(2500);
         const qreal rest = y();
-        QVERIFY2(rest < 700, qPrintable(QString::number(rest)));
+        QVERIFY2(rest < 800, qPrintable(QString::number(rest)));
         QTest::qWait(100);
         QCOMPARE(y(), rest);
+    }
+    void glidesOnTheRealRoute() // where Qt sends the begin and the end twice
+    {
+        const QPointF at(100, 100), global = view->mapToGlobal(at);
+        qt_handleWheelEvent(view.get(), at, global, {}, {}, {}, Qt::ScrollBegin);
+        for (int i = 0; i < 10; ++i) {
+            qt_handleWheelEvent(view.get(), at, global, {0, -10}, {0, -120}, {}, Qt::ScrollUpdate);
+            QTest::qWait(10);
+        }
+        qt_handleWheelEvent(view.get(), at, global, {}, {}, {}, Qt::ScrollEnd);
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(y() > 350);
     }
     void restingFingersDoNotGlide()
     {

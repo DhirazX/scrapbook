@@ -54,6 +54,7 @@ private:
     qreal m_speed = 0; // pixels per second
     qreal m_pull = 0;  // how quickly the target is reached, per second
     int m_then = 0;
+    bool m_touched = false; // fingers are on the touchpad
 };
 
 }

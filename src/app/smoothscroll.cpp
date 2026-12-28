@@ -12,7 +12,7 @@ namespace {
 constexpr qreal notch = 130;       // pixels for one step of a wheel
 constexpr qreal fingers = 1.5;     // the page moves this much further than the fingers
 constexpr qreal wheelPull = 20;    // there in about a quarter of a second
-constexpr qreal glidePull = 3.2;   // runs out in about a second
+constexpr qreal glidePull = 2.5;   // runs out in a second or two
 constexpr qreal slowest = 60;      // pixels per second; let go slower than this, it stays put
 constexpr qreal fastest = 7000;
 constexpr quint64 lately = 100;    // milliseconds that count for the speed of the fingers
@@ -82,6 +82,10 @@ bool SmoothScroll::wheel(QWheelEvent *event)
         return true;
     }
 
+    // Qt sends the end twice when neither direction moved; the second must not stop the glide.
+    if (ended && !m_touched)
+        return true;
+    m_touched = !ended;
     halt();
     if (event->phase() == Qt::ScrollBegin)
         m_moved.clear();
@@ -144,8 +148,10 @@ void SmoothScroll::updateCurrentTime(int now)
     m_y = m_target + (away + push * time) * fade;
     m_speed = (m_speed - m_pull * push * time) * fade;
     const bool past = m_y < top() || m_y > bottom();
-    const bool there = std::abs(m_y - m_target) < 0.5 && std::abs(m_speed) < 20;
-    m_y = there ? m_target : std::clamp(m_y, top(), bottom());
+    const bool arrived = std::abs(m_y - m_target) < 0.5 && std::abs(m_speed) < 20;
+    // A glide rests where it is once it is this slow, or its end would be a crawl.
+    const bool there = arrived || (m_pull == glidePull && std::abs(m_speed) < 15);
+    m_y = arrived ? m_target : std::clamp(m_y, top(), bottom());
     place(m_y);
     showBar();
     if (past || there)
