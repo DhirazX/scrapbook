@@ -75,6 +75,7 @@ void MarkdownHighlighter::highlightBlock(const QString &text)
 
     QTextCharFormat dim;
     dim.setForeground(m_faint);
+    dim.setProperty(MarkerProperty, true);
     QTextCharFormat code;
     code.setFontFamilies({QStringLiteral("monospace")});
     code.setProperty(QTextFormat::FontPixelSize, scaled(18));
@@ -165,6 +166,7 @@ void MarkdownHighlighter::highlightInline(const QString &source, qsizetype from)
     QString text = source;
     QTextCharFormat dim;
     dim.setForeground(m_faint);
+    dim.setProperty(MarkerProperty, true);
 
     const auto apply = [&](const QRegularExpression &re, const QTextCharFormat &style, bool blankAll) {
         QList<std::pair<qsizetype, qsizetype>> blanks;

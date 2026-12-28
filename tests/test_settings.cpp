@@ -152,6 +152,32 @@ private slots:
         QCOMPARE(m_settings->accent(), Settings::Plum);
     }
 
+    void writingZoomGoesInStepsAndStops()
+    {
+        QCOMPARE(m_settings->writingZoom(), 100);
+        QVERIFY(m_settings->zoomWriting(1));
+        open();
+        QCOMPARE(m_settings->writingZoom(), 110);
+        while (m_settings->zoomWriting(1)) {}
+        QCOMPARE(m_settings->writingZoom(), 140);
+        while (m_settings->zoomWriting(-1)) {}
+        QCOMPARE(m_settings->writingZoom(), 80);
+        QVERIFY(m_settings->zoomWriting(0));
+        QCOMPARE(m_settings->writingZoom(), 100);
+        QVERIFY(!m_settings->zoomWriting(0));
+    }
+
+    void exportFolderIsKept()
+    {
+        QVERIFY(m_settings->exportFolderIsDefault());
+        QVERIFY(QDir::isAbsolutePath(m_settings->exportFolder()));
+        m_settings->setExportFolder("not/absolute");
+        QVERIFY(m_settings->exportFolderIsDefault());
+        m_settings->setExportFolder("/tmp/somewhere/");
+        open();
+        QCOMPARE(m_settings->exportFolder(), QString("/tmp/somewhere"));
+    }
+
     void sidebarAndPinsAreKept()
     {
         QVERIFY(m_settings->sidebarOpen()); // on the very first run

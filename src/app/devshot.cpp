@@ -79,10 +79,11 @@ void setUpDevShot(QQuickWindow *window)
                 }
                 return;
             }
-            if (parts.size() == 4 && parts[0] == u"wheel") { // "wheel:x:y:delta", down when negative
+            // "wheel:x:y:delta", down when negative; "zoom:x:y:delta" with Ctrl held
+            if (parts.size() == 4 && (parts[0] == u"wheel" || parts[0] == u"zoom")) {
                 const QPointF p(parts[1].toDouble(), parts[2].toDouble());
                 QWheelEvent event(p, window->mapToGlobal(p), {}, QPoint(0, parts[3].toInt()), Qt::NoButton,
-                                  Qt::NoModifier, Qt::NoScrollPhase, false);
+                                  parts[0] == u"zoom" ? Qt::ControlModifier : Qt::NoModifier, Qt::NoScrollPhase, false);
                 QCoreApplication::sendEvent(window, &event);
                 return;
             }

@@ -22,6 +22,7 @@ FocusScope {
     signal searchWanted()
     signal calendarWanted()
     signal settingsWanted()
+    signal exportWanted(string id)
     signal finished() // done here; the keyboard belongs to the page again
     signal pageDragged() // out of the list
 
@@ -419,6 +420,7 @@ FocusScope {
             Choice { icon.name: "pencil"; text: qsTr("rename"); enabled: choices.about.readable; onTriggered: choices.chosen = bar.rename }
             Choice { icon.name: "pin"; text: choices.about.pinned ? qsTr("unpin") : qsTr("pin"); enabled: !choices.about.fresh; onTriggered: { const to = !choices.about.pinned; choices.chosen = id => bar.pin(id, to) } }
             Choice { icon.name: "copy"; text: qsTr("duplicate"); enabled: choices.about.readable && !choices.about.fresh; onTriggered: choices.chosen = bar.duplicate }
+            Choice { icon.name: "share"; text: qsTr("export"); enabled: choices.about.readable; onTriggered: choices.chosen = bar.exportWanted }
             Choice { icon.name: "trash"; text: qsTr("move to trash"); onTriggered: choices.chosen = bar.trash }
         }
     }

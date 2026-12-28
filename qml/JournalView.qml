@@ -10,6 +10,7 @@ Item {
     readonly property alias controller: journal
     readonly property alias titleGone: writing.headGone // scrolled away
     signal calendarWanted()
+    function writtenText(): string { return writing.editor.text }
     function focusEditor() { if (visible && enabled) writing.editor.forceActiveFocus() }
     function show(day: string, position: int, length: int) {
         if (journal.open(day) && position >= 0)

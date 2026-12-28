@@ -565,4 +565,42 @@ run task_stays  "$(printf -- '- [ ] one\n- [ ] two\n%s' "$lines")" "wheel:600:40
     again task "Ctrl+Space,o,n,e,F12,click:62:131,F12,t" --board
     expect task_in_notes "$(notes task)" "- [x] onet" ) &
 wait
+# Exporting. The files go to a folder of the test's own.
+sends() { # name, more settings
+    mkdir -p "$work/$1/out"
+    printf '[General]\nsidebarOpen=false\nexportFolder=%s\n%s' "$work/$1/out" "$2" > "$work/$1/settings.ini"
+}
+sent() { (cd "$work/$1/out" && find . -type f | sort | tr '\n' ' '); }
+half=F12,F12,F12,F12,F12,F12,F12,F12,F12,F12
+(   # Both halves, twice: the second does not replace the first.
+    sends exportboth; again exportboth "h,i,drag:700:300:900:420,$half,click:300:131,Ctrl+E,$f,Return,$half,Return,$f,Ctrl+E,$f,Return,$half,Return,F12,y" --board
+    expect export_never_replaces "$(ls "$work/exportboth/out" | wc -l) $(head -qc 4 "$work"/exportboth/out/*.pdf)" "2 %PDF%PDF"
+    # The keyboard is back in the writing, and exporting is no edit of its own.
+    expect export_gives_keys_back "$(notes exportboth)" "hiy" ) &
+(   sends exportmd; again exportmd "h,i,$half,Ctrl+E,$f,click:615:372,$f,Return,$half" --board
+    expect export_only_writing "$(sent exportmd | sed 's/ [^ ]*\././')$(tail -qn 1 "$work"/exportmd/out/*.md)" "$(sent exportmd | sed 's/ [^ ]*\././')hi" ) &
+(   # From the sidebar, another page than the open one; that one is opened.
+    three exportrow; mkdir -p "$work/exportrow/out"
+    printf '[General]\nlastBoard=board3\nsidebarOpen=true\nexportFolder=%s\n' "$work/exportrow/out" > "$work/exportrow/settings.ini"
+    before=$(state exportrow)
+    again exportrow "$f,rclick:100:220,$f,click:150:348,$f,Return,$half,Return"
+    expect export_from_the_sidebar "$(ls "$work/exportrow/out" | wc -l) $(setting exportrow lastBoard) $(state exportrow)" "1 board2 $before" ) &
+(   # The writing of an empty page is only its title: there is nothing to export.
+    sends exportnone; again exportnone "Ctrl+E,$f,Return,$half,Escape,F12,x" --board
+    expect export_nothing "$(sent exportnone)$(notes exportnone)" "x" ) &
+(   sends exportday; mkdir -p "$work/exportday/journal/$day"; printf 'dear' > "$work/exportday/journal/$day/entry.md"
+    again exportday "$f,Ctrl+E,$f,Return,$half,Return,F12,s" --journal
+    expect export_a_day "$(sent exportday)$(cat "$work/exportday/journal/$day/entry.md")" "./$day.pdf dears" ) &
+wait
+# Zooming the writing: keys while it has the keyboard, or Ctrl and the wheel over it.
+(   again zoomkeys "a,Ctrl+=,Ctrl++,b" --board
+    expect zoom_with_keys "$(setting zoomkeys writingZoom) $(notes zoomkeys)" "125 ab" ) &
+(   again zoomback "a,Ctrl+-,Ctrl+-,Ctrl+-,Ctrl+0,b" --board
+    expect zoom_back "$(setting zoomback writingZoom) $(notes zoomback)" "100 ab" ) &
+(   again zoomwheel "a,zoom:200:400:120,zoom:200:400:40,zoom:200:400:40,b" --board
+    expect zoom_with_wheel "$(setting zoomwheel writingZoom) $(notes zoomwheel)" "110 ab" ) &
+(   # The whiteboard zooms by itself.
+    again zoomboard "drag:700:300:900:420,F12,Ctrl+=,zoom:800:400:120,F12" --board
+    expect zoom_board_alone "$(setting zoomboard writingZoom)" "" ) &
+wait
 [ ! -e "$work/failed" ]

@@ -9,6 +9,8 @@ A small, offline app for thinking on Linux, in a handwriting font (or a serif, o
 - **Tasks:** `- [ ] milk` gets a box to tick with a click, or with Ctrl+Space.
 - **Sidebar:** every page and the last few days, one click away. Ctrl+B opens and closes it; right-click a page to
   rename, pin, duplicate or throw it away.
+- **Export:** Ctrl+E makes a PDF, picture, Markdown, plain text or SVG of the writing, the whiteboard or both.
+- **Zoom:** Ctrl and + or - make the writing, or the whiteboard, larger or smaller.
 - **Search:** Ctrl+F finds anything in either, from anywhere.
 
 Everything saves by itself, to plain files on your computer.

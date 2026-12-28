@@ -29,6 +29,23 @@ Item {
         editor.forceActiveFocus()
     }
 
+    // A step larger (1), smaller (-1) or back to normal (0), with what is being read staying put.
+    function zoom(direction: int) {
+        const caret = editor.cursorRectangle
+        const seen = caret.y + editor.y + caret.height > page.contentY && caret.y + editor.y < page.contentY + page.height
+        const at = editor.activeFocus && seen ? editor.cursorPosition : editor.positionAt(0, page.contentY - editor.y + 1)
+        const before = editor.positionToRectangle(at).y - page.contentY
+        page.still = true
+        const top = page.contentY
+        if (Settings.zoomWriting(direction) && top > 0)
+            page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, editor.positionToRectangle(at).y - before))
+        page.still = false
+        badge.flash()
+    }
+    Shortcut { enabled: editor.activeFocus; sequences: ["Ctrl++", "Ctrl+=", "Ctrl+Shift+="]; onActivated: area.zoom(1) }
+    Shortcut { enabled: editor.activeFocus; sequences: ["Ctrl+-", "Ctrl+_"]; onActivated: area.zoom(-1) }
+    Shortcut { enabled: editor.activeFocus; sequence: "Ctrl+0"; onActivated: area.zoom(0) }
+
     NumberAnimation { id: turning; targets: [editor, top, boxes]; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutQuad }
 
     // Read through properties, so a theme change recolours the text.
@@ -237,6 +254,56 @@ Item {
                 area.markdown.toggleTask(position)
                 page.still = false
             }
+        }
+    }
+
+    // Over everything, so that these come before scrolling. All else goes through.
+    Item {
+        anchors.fill: parent
+        WheelHandler {
+            property real turned: 0
+            acceptedModifiers: Qt.ControlModifier
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            target: null
+            onWheel: event => {
+                // A touchpad sends many small ones; a step is as much as one notch of a wheel.
+                const by = event.angleDelta.y
+                turned = by * turned < 0 ? by : turned + by
+                if (Math.abs(turned) < 120)
+                    return
+                area.zoom(turned > 0 ? 1 : -1)
+                turned = 0
+            }
+        }
+        PinchHandler {
+            property real from: 1
+            target: null
+            onActiveChanged: from = 1
+            onActiveScaleChanged: {
+                if (activeScale > from * 1.15 || activeScale < from / 1.15) {
+                    area.zoom(activeScale > from ? 1 : -1)
+                    from = activeScale
+                }
+            }
+        }
+    }
+    Rectangle {
+        id: badge
+        function flash() { fading.restart() }
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
+        width: percent.implicitWidth + 26
+        height: percent.implicitHeight + 10
+        radius: 10
+        color: Theme.card
+        border.color: Theme.rule
+        opacity: 0
+        visible: opacity > 0
+        InkText { id: percent; anchors.centerIn: parent; text: Settings.writingZoom + "%"; font.pixelSize: Theme.px(18) }
+        SequentialAnimation {
+            id: fading
+            PropertyAction { target: badge; property: "opacity"; value: 1 }
+            PauseAnimation { duration: 800 }
+            NumberAnimation { target: badge; property: "opacity"; to: 0; duration: 260; easing.type: Easing.InQuad }
         }
     }
 }

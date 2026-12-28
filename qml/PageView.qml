@@ -15,6 +15,12 @@ Item {
     }
     // Saves, half-typed text included, without interrupting anything.
     function save() { surface.syncDraft(); library.flush() }
+    // For the export panel, with everything half done finished first.
+    function subject(): var {
+        canvas.finishPictures()
+        return { name: library.name, notes: notes.editor.text, document: library.document, pictureFolder: library.pictureFolder, day: false,
+                 what: boardHidden ? Exporter.Writing : notesHidden ? Exporter.Drawing : Exporter.Both }
+    }
     function refresh() { surface.syncDraft(); library.refresh() }
     // The writing, or the drawing while the writing is hidden: hidden things never get keys.
     function focusNotes() {

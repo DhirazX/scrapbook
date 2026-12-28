@@ -52,6 +52,10 @@ add_library(scrapbook_core STATIC
     src/board/pagetitle.cpp src/board/pagetitle.h
     src/board/pagelinks.cpp src/board/pagelinks.h
     src/board/pagesearch.cpp src/board/pagesearch.h
+    src/board/boardtext.h
+    src/export/drawing.cpp src/export/drawing.h
+    src/export/writing.cpp src/export/writing.h
+    src/export/exportfile.cpp src/export/exportfile.h
 )
 target_include_directories(scrapbook_core PUBLIC src)
 target_compile_definitions(scrapbook_core PRIVATE
@@ -66,7 +70,7 @@ qt_add_qml_module(scrapbook
     QML_FILES
         qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/NoteLinks.qml qml/LinkPicker.qml qml/Hint.qml qml/PopIn.qml
         qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/Sidebar.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
-        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/PaperDrawn.qml qml/PaperFibres.qml qml/JournalTitle.qml qml/SettingsView.qml qml/ShortcutsPanel.qml qml/SidesSwitch.qml
+        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/PaperDrawn.qml qml/PaperFibres.qml qml/JournalTitle.qml qml/SettingsView.qml qml/ShortcutsPanel.qml qml/SidesSwitch.qml qml/ExportPanel.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/markdowneditor.cpp src/journal/markdowneditor.h
@@ -74,6 +78,7 @@ qt_add_qml_module(scrapbook
         src/app/pagelist.cpp src/app/pagelist.h
         src/app/searchmodel.cpp src/app/searchmodel.h
         src/app/smoothscroll.cpp src/app/smoothscroll.h
+        src/app/exporter.cpp src/app/exporter.h
         src/app/qmltypes.h
         src/board/boardlibrary.cpp src/board/boardlibrary.h src/board/librarylinks.cpp
         src/board/boardcanvas.cpp src/board/boardcanvas.h src/board/boardpictures.cpp
@@ -84,7 +89,7 @@ target_link_libraries(scrapbook PRIVATE
 target_include_directories(scrapbook PRIVATE src/journal src/app src/board)
 
 enable_testing()
-foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board picturestore boardlibrary boardcanvas picturecache fonts smoothscroll)
+foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board picturestore boardlibrary boardcanvas picturecache fonts smoothscroll export)
     qt_add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
     add_test(NAME ${name} COMMAND test_${name})

@@ -79,7 +79,7 @@ ApplicationWindow {
     // Asked for on the command line, by this launch or a later one.
     function run(command: string) {
         // Or a popup would stay on top, with the keys going to the page behind it.
-        for (const panel of [search, shortcuts, unsaved]) {
+        for (const panel of [search, shortcuts, exporting, unsaved]) {
             if (panel.item)
                 panel.item.close()
         }
@@ -145,6 +145,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+P"; onActivated: window.openSidebar(true) }
     Shortcut { sequence: "F2"; enabled: window.section === Main.Pages && nameButton.enabled && !sidebar.activeFocus; onActivated: nameField.begin() }
     Shortcut { sequences: [StandardKey.Find, "Ctrl+K"]; onActivated: window.openSearch() }
+    Shortcut { sequence: "Ctrl+E"; enabled: window.exportable; onActivated: window.openExport() }
     Shortcut { sequence: "Ctrl+,"; onActivated: window.openSettings() }
     Shortcut { sequences: ["F1", "Ctrl+/"]; onActivated: { window.uncover(); shortcuts.show() } }
 
@@ -345,6 +346,13 @@ ApplicationWindow {
             id: sections
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             spacing: 4
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: window.exportable
+                icon.name: "share"; iconSize: 21
+                text: qsTr("Export (Ctrl+E)")
+                onClicked: window.openExport()
+            }
             TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("pages"); tip: qsTr("Ctrl+1"); highlighted: window.section === Main.Pages; onClicked: window.go(Main.Pages) }
             TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+2"); highlighted: window.section === Main.Journal || window.section === Main.Calendar; onClicked: window.go(Main.Journal) }
             IconButton {
@@ -475,6 +483,7 @@ ApplicationWindow {
                 onSearchWanted: window.openSearch()
                 onCalendarWanted: window.go(Main.Calendar)
                 onSettingsWanted: window.openSettings()
+                onExportWanted: id => { window.go(Main.Pages); window.page.openPage(id); if (window.page.library.boardId === id) window.openExport() }
                 onFinished: if (window.covered) window.closeSidebar(); else window.focusPage()
                 onPageDragged: window.uncover() // to where it can be dropped
             }
@@ -523,6 +532,16 @@ ApplicationWindow {
         search.show()
     }
 
+    readonly property bool exportable: section === Main.Pages ? page !== null && page.library.editable
+        : section === Main.Journal && journal.controller.state !== JournalController.Unreadable
+    function openExport() {
+        uncover()
+        const day = journal.controller
+        exporting.active = true
+        exporting.item.show(section === Main.Pages ? page.subject()
+            : { name: day.day, notes: "# " + day.title + "\n\n" + journal.writtenText(), document: null, pictureFolder: "", day: true, what: Exporter.Writing })
+    }
+
     // Built the first time they are opened, to keep startup fast.
     component Panel: Loader {
         active: false
@@ -543,6 +562,14 @@ ApplicationWindow {
     Panel {
         id: shortcuts
         sourceComponent: ShortcutsPanel {
+            parent: window.contentItem
+            onClosed: window.focusPage()
+        }
+    }
+
+    Panel {
+        id: exporting
+        sourceComponent: ExportPanel {
             parent: window.contentItem
             onClosed: window.focusPage()
         }

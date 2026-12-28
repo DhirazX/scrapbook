@@ -1,5 +1,6 @@
 #include "board/boardcanvas.h"
 
+#include "board/boardtext.h"
 #include "board/picturecache.h"
 #include "board/shapes.h"
 
@@ -40,9 +41,6 @@ constexpr double kBoxGap = 9;       // more than the reach, so outlines can stil
 constexpr double kBuildBudgetMs = 8;   // first build of a board, per frame
 constexpr double kDetailBudgetMs = 4;  // refining curves after a zoom, per frame
 constexpr qint64 kUploadBudget = 4 << 20; // bytes of pictures per frame, after the first
-// Text is laid out at this pixel size and then scaled, here and in
-// BoardCanvasView.qml, so both always break and space it identically.
-constexpr int kTextBase = 32;
 const QString kMimeType = QStringLiteral("application/x-scrapbook-elements+json");
 
 QPointF asPoint(QSizeF s) { return {s.width(), s.height()}; }
@@ -71,20 +69,6 @@ QRectF boundsOf(const QList<Element> &elements)
     for (const Element &e : elements)
         box = joined(box, e.bounds());
     return box;
-}
-
-void layOut(QTextDocument &doc, const QString &text, const QString &family)
-{
-    doc.setUndoRedoEnabled(false);
-    doc.setDocumentMargin(0);
-    QFont font = family.isEmpty() ? QGuiApplication::font() : QFont(family);
-    font.setPixelSize(kTextBase);
-    doc.setDefaultFont(font);
-    QTextOption option;
-    option.setWrapMode(QTextOption::NoWrap);
-    option.setUseDesignMetrics(true);
-    doc.setDefaultTextOption(option);
-    doc.setPlainText(text);
 }
 
 QSizeF measured(const QString &text, double fontSize, const QString &family)

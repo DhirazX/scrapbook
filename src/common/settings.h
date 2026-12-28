@@ -36,6 +36,8 @@ class Settings : public QObject
     Q_PROPERTY(bool sidebarOpen READ sidebarOpen WRITE setSidebarOpen NOTIFY sidebarOpenChanged)
     Q_PROPERTY(QStringList pinnedPages READ pinnedPages NOTIFY pinnedPagesChanged)
     Q_PROPERTY(QString lastBoard READ lastBoard WRITE setLastBoard NOTIFY lastChanged)
+    Q_PROPERTY(QString exportFolder READ exportFolder WRITE setExportFolder NOTIFY exportFolderChanged) // absolute
+    Q_PROPERTY(int writingZoom READ writingZoom NOTIFY writingZoomChanged) // percent, on top of textSize
     Q_PROPERTY(QString notice READ notice CONSTANT)
     Q_PROPERTY(bool journalFolderIsDefault READ journalFolderIsDefault NOTIFY journalFolderChanged)
     Q_PROPERTY(bool boardsFolderIsDefault READ boardsFolderIsDefault NOTIFY boardsFolderChanged)
@@ -89,6 +91,15 @@ public:
     QString lastBoard() const { return m_lastBoard; }
     void setLastBoard(const QString &id);
 
+    QString exportFolder() const; // the documents folder unless another was chosen
+    void setExportFolder(const QString &folder);
+    bool exportFolderIsDefault() const { return m_exportFolder.isEmpty(); }
+    // Small steps, and none so far that lines stop looking like handwriting on a page.
+    static inline const QList<int> zoomSteps{80, 90, 100, 110, 125, 140};
+    int writingZoom() const { return m_writingZoom; }
+    // One step larger (1) or smaller (-1), or back to normal (0). False if nothing changed.
+    Q_INVOKABLE bool zoomWriting(int direction);
+
     DataFolder journal() const;
     DataFolder boards() const;
     QString journalFolder() const { return journal().entries; } // absolute
@@ -121,6 +132,8 @@ signals:
     void pinnedPagesChanged();
     void journalFolderChanged();
     void boardsFolderChanged();
+    void exportFolderChanged();
+    void writingZoomChanged();
 
 private:
     QSettings m_file;
@@ -138,6 +151,8 @@ private:
     QString m_lastBoard;
     QString m_journalFolder; // empty = default
     QString m_boardsFolder;
+    QString m_exportFolder; // empty = documents
+    int m_writingZoom = 100;
     bool m_usedExisting = false;
     QString m_notice;
 };

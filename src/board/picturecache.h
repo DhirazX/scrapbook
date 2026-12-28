@@ -50,6 +50,9 @@ public:
     // How much of a corner is rounded off, as a part of the shorter side.
     static constexpr double Rounding = 0.012;
 
+    // As it looks on a board, for `size` pixels; null if it cannot be shown. From any thread.
+    static QImage readNow(const QString &path, QSizeF size) { return read(path, size, {}).image; }
+
 signals:
     void changed(); // something is ready or turned out to have a problem
 

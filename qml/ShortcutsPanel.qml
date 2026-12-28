@@ -61,6 +61,7 @@ Popup {
                 rows: [
                     ["Ctrl+F", qsTr("search everything")],
                     ["Ctrl+N", qsTr("new page")],
+                    ["Ctrl+E", qsTr("export")],
                     ["Ctrl+B", qsTr("open or close the sidebar")],
                     ["Ctrl+P", qsTr("pages in the sidebar")],
                     ["F2", qsTr("rename the page")],
@@ -83,6 +84,8 @@ Popup {
                     ["Ctrl+Space", qsTr("task, done, not done")],
                     ["[[", qsTr("link to a page")],
                     ["Ctrl+Enter", qsTr("open the link")],
+                    ["Ctrl + / -", qsTr("larger, smaller")],
+                    ["Ctrl+0", qsTr("normal size")],
                     ["# ", qsTr("heading")],
                     ["- ", qsTr("list")],
                     ["**text**", qsTr("bold")],

@@ -6,6 +6,9 @@
 
 namespace scrapbook {
 
+// Set on characters that only say how the text should look, such as ** and #.
+constexpr int MarkerProperty = 0x100000 + 71; // QTextFormat::UserProperty and up
+
 // Block state used by the highlighter and by list editing to spot code blocks.
 enum MarkdownBlockState { NormalBlock = 0, InsideFence = 1 };
 

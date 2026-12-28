@@ -22,6 +22,8 @@ struct Mesh {
 // several meshes when one would pass 65,535 vertices.
 std::vector<Mesh> tessellate(const Element &element, const QColor &line, const QColor &fill, double scale);
 
+// A smooth curve through the points, fine enough for `scale` device pixels per unit.
+Path flatten(const Path &source, double scale);
 // Fewer points for the same line, within `tolerance`.
 Path simplified(const Path &path, double tolerance);
 

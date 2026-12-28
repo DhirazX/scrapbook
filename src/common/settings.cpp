@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QMetaEnum>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <array>
@@ -43,6 +44,8 @@ const QString kNotesShare = QStringLiteral("notesShare");
 constexpr double kLeastShare = 0.2, kMostShare = 0.8, kUsualShare = 0.4;
 const QString kLastBoard = QStringLiteral("lastBoard");
 const QString kJournalFolder = QStringLiteral("journalFolder");
+const QString kExportFolder = QStringLiteral("exportFolder");
+const QString kWritingZoom = QStringLiteral("writingZoom");
 const QString kBoardsFolder = QStringLiteral("boardsFolder");
 
 // Where files wait inside the new folder until all of them are copied and checked.
@@ -634,6 +637,9 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     m_drawingOnly.removeIf([this](const QString &id) { return m_writingOnly.contains(id); });
     m_journalFolder = readFolder(m_file, kJournalFolder);
     m_boardsFolder = readFolder(m_file, kBoardsFolder);
+    m_exportFolder = readFolder(m_file, kExportFolder);
+    if (const int zoom = m_file.value(kWritingZoom).toInt(); zoomSteps.contains(zoom))
+        m_writingZoom = zoom;
 
     // Keep a damaged file for reference, and start a clean one with what was readable.
     // We never write an empty file, so one means its contents were lost.
@@ -784,6 +790,35 @@ void Settings::setLastBoard(const QString &id)
     m_lastBoard = id;
     persist(m_file.fileName(), kLastBoard, id);
     emit lastChanged();
+}
+
+QString Settings::exportFolder() const
+{
+    if (!m_exportFolder.isEmpty())
+        return m_exportFolder;
+    const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    return documents.isEmpty() ? QDir::homePath() : documents;
+}
+
+void Settings::setExportFolder(const QString &folder)
+{
+    if (!QDir::isAbsolutePath(folder) || folder == exportFolder())
+        return;
+    m_exportFolder = QDir::cleanPath(folder);
+    persist(m_file.fileName(), kExportFolder, m_exportFolder);
+    emit exportFolderChanged();
+}
+
+bool Settings::zoomWriting(int direction)
+{
+    const qsizetype at = zoomSteps.indexOf(m_writingZoom);
+    const int next = direction == 0 ? 100 : zoomSteps[qBound(0, at + direction, zoomSteps.size() - 1)];
+    if (next == m_writingZoom)
+        return false;
+    m_writingZoom = next;
+    persist(m_file.fileName(), kWritingZoom, next);
+    emit writingZoomChanged();
+    return true;
 }
 
 DataFolder Settings::journal() const

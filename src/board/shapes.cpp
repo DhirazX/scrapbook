@@ -15,34 +15,6 @@ double dot(QPointF a, QPointF b) { return a.x() * b.x() + a.y() * b.y(); }
 QPointF unit(QPointF p) { const double l = length(p); return l > 1e-9 ? p / l : QPointF(1, 0); }
 QPointF normal(QPointF d) { return {-d.y(), d.x()}; }
 
-// Catmull-Rom through the points, sampled so the error stays under ~0.2 px.
-Path flatten(const Path &source, double scale)
-{
-    Path pts;
-    for (size_t i = 0; i < source.size(); ++i) {
-        const bool last = i + 1 == source.size();
-        if (pts.empty() || length(source[i] - pts.back()) * scale > 0.8)
-            pts.push_back(source[i]);
-        else if (last && pts.size() > 1)
-            pts.back() = source[i];
-    }
-    if (pts.size() < 3)
-        return pts;
-    Path out{pts.front()};
-    for (size_t i = 0; i + 1 < pts.size(); ++i) {
-        const QPointF p0 = pts[i ? i - 1 : 0], p1 = pts[i], p2 = pts[i + 1];
-        const QPointF p3 = pts[std::min(i + 2, pts.size() - 1)];
-        const QPointF c1 = p1 + (p2 - p0) / 6, c2 = p2 - (p3 - p1) / 6;
-        const double bend = std::max(length(p1 - 2 * c1 + c2), length(c1 - 2 * c2 + p2)) * 6 * scale;
-        const int n = std::clamp(int(std::ceil(std::sqrt(bend / (8 * 0.2)))), 1, 24);
-        for (int s = 1; s <= n; ++s) {
-            const double t = double(s) / n, u = 1 - t;
-            out.push_back(u * u * u * p1 + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * p2);
-        }
-    }
-    return out;
-}
-
 struct Builder {
     std::vector<Mesh> &meshes;
     double inner, outer, radiusPx;
@@ -163,6 +135,34 @@ void sketchyLine(std::vector<Path> &out, QPointF a, QPointF b, QRandomGenerator 
 
 constexpr size_t kLongestRun = 12000; // rows in one ribbon, 4 vertices each
 
+}
+
+// Catmull-Rom through the points, sampled so the error stays under ~0.2 px.
+Path flatten(const Path &source, double scale)
+{
+    Path pts;
+    for (size_t i = 0; i < source.size(); ++i) {
+        const bool last = i + 1 == source.size();
+        if (pts.empty() || length(source[i] - pts.back()) * scale > 0.8)
+            pts.push_back(source[i]);
+        else if (last && pts.size() > 1)
+            pts.back() = source[i];
+    }
+    if (pts.size() < 3)
+        return pts;
+    Path out{pts.front()};
+    for (size_t i = 0; i + 1 < pts.size(); ++i) {
+        const QPointF p0 = pts[i ? i - 1 : 0], p1 = pts[i], p2 = pts[i + 1];
+        const QPointF p3 = pts[std::min(i + 2, pts.size() - 1)];
+        const QPointF c1 = p1 + (p2 - p0) / 6, c2 = p2 - (p3 - p1) / 6;
+        const double bend = std::max(length(p1 - 2 * c1 + c2), length(c1 - 2 * c2 + p2)) * 6 * scale;
+        const int n = std::clamp(int(std::ceil(std::sqrt(bend / (8 * 0.2)))), 1, 24);
+        for (int s = 1; s <= n; ++s) {
+            const double t = double(s) / n, u = 1 - t;
+            out.push_back(u * u * u * p1 + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * p2);
+        }
+    }
+    return out;
 }
 
 // Ramer-Douglas-Peucker, iterative.
