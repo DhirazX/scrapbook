@@ -346,12 +346,16 @@ ApplicationWindow {
             id: sections
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             spacing: 4
-            IconButton {
+            Loader {
                 anchors.verticalCenter: parent.verticalCenter
+                active: window.drawn
                 visible: window.exportable
-                icon.name: "share"; iconSize: 21
-                text: qsTr("Export (Ctrl+E)")
-                onClicked: window.openExport()
+                width: 33 // from the start, or a long name in the middle would move
+                sourceComponent: IconButton {
+                    icon.name: "share"; iconSize: 21
+                    text: qsTr("Export (Ctrl+E)")
+                    onClicked: window.openExport()
+                }
             }
             TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("pages"); tip: qsTr("Ctrl+1"); highlighted: window.section === Main.Pages; onClicked: window.go(Main.Pages) }
             TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+2"); highlighted: window.section === Main.Journal || window.section === Main.Calendar; onClicked: window.go(Main.Journal) }

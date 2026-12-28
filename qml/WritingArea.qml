@@ -40,7 +40,8 @@ Item {
         if (Settings.zoomWriting(direction) && top > 0)
             page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, editor.positionToRectangle(at).y - before))
         page.still = false
-        badge.flash()
+        if (zooming.item)
+            zooming.item.flash()
     }
     Shortcut { enabled: editor.activeFocus; sequences: ["Ctrl++", "Ctrl+=", "Ctrl+Shift+="]; onActivated: area.zoom(1) }
     Shortcut { enabled: editor.activeFocus; sequences: ["Ctrl+-", "Ctrl+_"]; onActivated: area.zoom(-1) }
@@ -156,7 +157,7 @@ Item {
 
         // Made once the page is on screen, to keep startup fast.
         property bool drawn: false
-        Connections { target: area.library && !page.drawn ? area.Window.window : null; function onFrameSwapped() { page.drawn = true } }
+        Connections { target: !page.drawn ? area.Window.window : null; function onFrameSwapped() { page.drawn = true } }
         Loader {
             id: pageLinks
             active: area.library !== null && page.drawn
@@ -258,52 +259,57 @@ Item {
     }
 
     // Over everything, so that these come before scrolling. All else goes through.
-    Item {
+    // Made once the page is on screen, too.
+    Loader {
+        id: zooming
         anchors.fill: parent
-        WheelHandler {
-            property real turned: 0
-            acceptedModifiers: Qt.ControlModifier
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            target: null
-            onWheel: event => {
-                // A touchpad sends many small ones; a step is as much as one notch of a wheel.
-                const by = event.angleDelta.y
-                turned = by * turned < 0 ? by : turned + by
-                if (Math.abs(turned) < 120)
-                    return
-                area.zoom(turned > 0 ? 1 : -1)
-                turned = 0
-            }
-        }
-        PinchHandler {
-            property real from: 1
-            target: null
-            onActiveChanged: from = 1
-            onActiveScaleChanged: {
-                if (activeScale > from * 1.15 || activeScale < from / 1.15) {
-                    area.zoom(activeScale > from ? 1 : -1)
-                    from = activeScale
+        active: page.drawn
+        sourceComponent: Item {
+            function flash() { fading.restart() }
+            WheelHandler {
+                property real turned: 0
+                acceptedModifiers: Qt.ControlModifier
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                target: null
+                onWheel: event => {
+                    // A touchpad sends many small ones; a step is as much as one notch of a wheel.
+                    const by = event.angleDelta.y
+                    turned = by * turned < 0 ? by : turned + by
+                    if (Math.abs(turned) < 120)
+                        return
+                    area.zoom(turned > 0 ? 1 : -1)
+                    turned = 0
                 }
             }
-        }
-    }
-    Rectangle {
-        id: badge
-        function flash() { fading.restart() }
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
-        width: percent.implicitWidth + 26
-        height: percent.implicitHeight + 10
-        radius: 10
-        color: Theme.card
-        border.color: Theme.rule
-        opacity: 0
-        visible: opacity > 0
-        InkText { id: percent; anchors.centerIn: parent; text: Settings.writingZoom + "%"; font.pixelSize: Theme.px(18) }
-        SequentialAnimation {
-            id: fading
-            PropertyAction { target: badge; property: "opacity"; value: 1 }
-            PauseAnimation { duration: 800 }
-            NumberAnimation { target: badge; property: "opacity"; to: 0; duration: 260; easing.type: Easing.InQuad }
+            PinchHandler {
+                property real from: 1
+                target: null
+                onActiveChanged: from = 1
+                onActiveScaleChanged: {
+                    if (activeScale > from * 1.15 || activeScale < from / 1.15) {
+                        area.zoom(activeScale > from ? 1 : -1)
+                        from = activeScale
+                    }
+                }
+            }
+            Rectangle {
+                id: badge
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
+                width: percent.implicitWidth + 26
+                height: percent.implicitHeight + 10
+                radius: 10
+                color: Theme.card
+                border.color: Theme.rule
+                opacity: 0
+                visible: opacity > 0
+                InkText { id: percent; anchors.centerIn: parent; text: Settings.writingZoom + "%"; font.pixelSize: Theme.px(18) }
+                SequentialAnimation {
+                    id: fading
+                    PropertyAction { target: badge; property: "opacity"; value: 1 }
+                    PauseAnimation { duration: 800 }
+                    NumberAnimation { target: badge; property: "opacity"; to: 0; duration: 260; easing.type: Easing.InQuad }
+                }
+            }
         }
     }
 }
