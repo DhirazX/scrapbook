@@ -89,6 +89,8 @@ How we get there:
 
 **The day** stands at the top of the journal's sheet, large, with a pen stroke under it, and takes about a quarter of the height; the writing starts below. It scrolls with the text. The header shows the date only once the large one is out of sight.
 
+**Scrolling is soft everywhere** (`src/app/smoothscroll.cpp`). The page follows the fingers on a touchpad, one and a half times as far, and glides on when they let go quickly; the steps of a wheel, about three and a half lines each, run together into one movement. A click stops it, and so does anything else that moves the page. On the whiteboard scrolling still moves or zooms the board directly.
+
 **The logo,** the word included, is always handwritten, whatever the font.
 
 **Changing a folder never deletes anything.** If the new folder has no entries, existing ones are copied there, compared, and only then does the app switch; the old folder is left as it was. If the new folder already has entries, the app just uses them and merges nothing. If a chosen folder is missing later (an unplugged drive, say), the app says so instead of starting an empty journal there.

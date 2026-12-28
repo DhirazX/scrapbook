@@ -46,6 +46,7 @@ Popup {
         Keys.onDownPressed: contentY = Math.max(0, Math.min(contentHeight - height, contentY + 40))
         Keys.onUpPressed: contentY = Math.max(0, contentY - 40)
         ScrollBar.vertical: ScrollBar { policy: scroller.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+        SmoothScroll { flick: scroller; bar: scroller.ScrollBar.vertical }
 
         Flow {
             id: groups

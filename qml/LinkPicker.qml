@@ -61,6 +61,7 @@ Popup {
             boundsBehavior: Flickable.StopAtBounds
             highlightMoveDuration: 0
             ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            SmoothScroll { flick: list; bar: list.ScrollBar.vertical }
 
             delegate: AbstractButton {
                 id: row

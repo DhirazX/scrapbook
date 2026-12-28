@@ -192,6 +192,7 @@ FocusScope {
         interactive: contentHeight > height
         clip: interactive
         ScrollBar.vertical: ScrollBar { policy: scroller.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+        SmoothScroll { flick: scroller; bar: scroller.ScrollBar.vertical }
 
         // Tabbing must not leave the focused control out of sight.
         readonly property Item focused: panel.visible && panel.Window.window ? panel.Window.window.activeFocusItem : null

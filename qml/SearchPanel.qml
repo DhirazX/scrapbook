@@ -72,6 +72,7 @@ Popup {
             boundsBehavior: Flickable.StopAtBounds
             highlightMoveDuration: 0
             ScrollBar.vertical: ScrollBar {}
+            SmoothScroll { flick: list; bar: list.ScrollBar.vertical }
             Connections {
                 target: results
                 function onBusyChanged() {

@@ -58,6 +58,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ScrollBar.vertical: ScrollBar {}
+        SmoothScroll { flick: page; bar: page.ScrollBar.vertical }
 
         property bool still: false
         function reveal(r) {

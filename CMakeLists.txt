@@ -73,6 +73,7 @@ qt_add_qml_module(scrapbook
         src/journal/taskboxes.cpp src/journal/taskboxes.h
         src/app/pagelist.cpp src/app/pagelist.h
         src/app/searchmodel.cpp src/app/searchmodel.h
+        src/app/smoothscroll.cpp src/app/smoothscroll.h
         src/app/qmltypes.h
         src/board/boardlibrary.cpp src/board/boardlibrary.h src/board/librarylinks.cpp
         src/board/boardcanvas.cpp src/board/boardcanvas.h src/board/boardpictures.cpp
@@ -83,7 +84,7 @@ target_link_libraries(scrapbook PRIVATE
 target_include_directories(scrapbook PRIVATE src/journal src/app src/board)
 
 enable_testing()
-foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board picturestore boardlibrary boardcanvas picturecache fonts)
+foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board picturestore boardlibrary boardcanvas picturecache fonts smoothscroll)
     qt_add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
     add_test(NAME ${name} COMMAND test_${name})
@@ -103,6 +104,8 @@ target_sources(test_boardcanvas PRIVATE
     src/board/boardcanvas.cpp src/board/boardcanvas.h src/board/boardpictures.cpp)
 target_link_libraries(test_boardcanvas PRIVATE Qt6::Concurrent Qt6::Quick)
 target_link_libraries(test_fonts PRIVATE scrapbook_common)
+target_sources(test_smoothscroll PRIVATE src/app/smoothscroll.cpp src/app/smoothscroll.h)
+target_link_libraries(test_smoothscroll PRIVATE Qt6::Quick)
 
 # Presses real keys in the whole app. Dev builds only, since it needs the dev hook.
 if(NOT SCRAPBOOK_REAL_DATA)

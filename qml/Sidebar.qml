@@ -197,6 +197,7 @@ FocusScope {
         // "yesterday" would stay above a page that was just written on.
         section.delegate: Heading { text: section }
         ScrollBar.vertical: ScrollBar {}
+        SmoothScroll { flick: list; bar: list.ScrollBar.vertical }
 
         function enter(first: bool) {
             if (count === 0) {
