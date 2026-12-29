@@ -53,6 +53,18 @@ void drawBox(QPainter &painter, int look, bool ticked, const QColor &line, const
     painter.drawPath(hook);
 }
 
+// One loose dot of the pen, on the same sheet.
+void drawBullet(QPainter &painter, int look, const QColor &color)
+{
+    painter.save();
+    painter.translate(12, 12);
+    painter.rotate(50.0 * look);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawEllipse(QPointF(0, 0), 3.1, 2.7);
+    painter.restore();
+}
+
 }
 
 TaskBoxes::TaskBoxes(QQuickItem *parent) : QQuickItem(parent)
@@ -152,51 +164,81 @@ void TaskBoxes::itemChange(ItemChange change, const ItemChangeData &data)
 void TaskBoxes::updatePolish()
 {
     QList<Box> boxes;
+    QList<Mark> marks;
     m_from = m_viewTop - m_viewHeight;
     m_to = m_viewTop + 2 * m_viewHeight;
     if (m_item && m_document && m_viewHeight > 0) {
         const auto *layout = m_document->documentLayout();
-        const int selectionStart = m_item->property("selectionStart").toInt();
-        const int selectionEnd = m_item->property("selectionEnd").toInt();
         const int first = layout->hitTest(QPointF(0, std::max(0.0, m_from)), Qt::FuzzyHit);
         for (QTextBlock block = m_document->findBlock(std::max(0, first)); block.isValid(); block = block.next()) {
-            const auto task = block.userState() == InsideFence ? std::nullopt : taskInLine(block.text());
-            if (!task) {
-                if (layout->blockBoundingRect(block).top() > m_to)
-                    break;
-                continue;
+            const QString text = block.text();
+            const bool code = block.userState() == InsideFence;
+            const auto task = code ? std::nullopt : taskInLine(text);
+            const SignSpan sign = code ? SignSpan{} : signInLine(text);
+            const QRectF whole = layout->blockBoundingRect(block);
+            if (whole.top() > m_to)
+                break;
+            // A rule that the caret is on shows how it is written.
+            if (sign.sign != LineSign::None && !(sign.sign == LineSign::Rule && m_markdown->showsSigns(block.position()))) {
+                const int from = block.position() + sign.start, to = from + sign.length;
+                Mark mark;
+                mark.sign = sign.sign;
+                mark.place = rectAt(from);
+                mark.look = block.blockNumber() % kLooks;
+                if (sign.sign == LineSign::Rule) {
+                    mark.place.setRight(m_item->width());
+                } else {
+                    mark.place.setRight(rectAt(to).left());
+                    if (sign.sign == LineSign::Quote)
+                        mark.place.setHeight(whole.height()); // beside every line of it
+                    else
+                        mark.selected = selectedPart(mark.place, from, to);
+                }
+                mark.drawn = !task || sign.sign != LineSign::Bullet; // a box is enough
+                if (mark.drawn || mark.selected.width() > 0)
+                    marks.append(mark);
             }
+            if (!task)
+                continue;
             const int position = block.position() + task->start;
-            const auto rectAt = [this](int at) {
-                QRectF rect;
-                QMetaObject::invokeMethod(m_item, "positionToRectangle", qReturnArg(rect), at);
-                return rect;
-            };
             Box box;
             box.place = rectAt(position);
-            if (box.place.top() > m_to)
-                break;
             box.place.setWidth(m_markdown->taskWidth());
-            const int from = std::max(position, selectionStart), to = std::min(position + TaskBox::length, selectionEnd);
-            if (from < to) {
-                box.selected = box.place;
-                box.selected.setLeft(rectAt(from).left());
-                box.selected.setRight(rectAt(to).left());
-            }
+            box.selected = selectedPart(box.place, position, position + TaskBox::length);
             box.position = position;
             box.look = block.blockNumber() % kLooks;
             box.ticked = task->ticked;
             boxes.append(box);
         }
     }
-    if (boxes != m_boxes) {
+    if (boxes != m_boxes || marks != m_marks) {
         m_boxes = std::move(boxes);
+        m_marks = std::move(marks);
         update();
     }
-    if (m_imageOld && !m_boxes.isEmpty()) {
+    if (m_imageOld && !(m_boxes.isEmpty() && m_marks.isEmpty())) {
         drawImage();
         update();
     }
+}
+
+QRectF TaskBoxes::rectAt(int position) const
+{
+    QRectF rect;
+    QMetaObject::invokeMethod(m_item, "positionToRectangle", qReturnArg(rect), position);
+    return rect;
+}
+
+QRectF TaskBoxes::selectedPart(const QRectF &place, int from, int to) const
+{
+    from = std::max(from, m_item->property("selectionStart").toInt());
+    to = std::min(to, m_item->property("selectionEnd").toInt());
+    if (from >= to)
+        return {};
+    QRectF part = place;
+    part.setLeft(rectAt(from).left());
+    part.setRight(rectAt(to).left());
+    return part;
 }
 
 void TaskBoxes::drawImage()
@@ -205,7 +247,7 @@ void TaskBoxes::drawImage()
     m_textureOld = true;
     const qreal ratio = window() ? window()->effectiveDevicePixelRatio() : 1;
     const int side = int(std::ceil(m_markdown->taskWidth() * ratio)); // in real pixels
-    m_image = QImage(side * kLooks, side * 2, QImage::Format_ARGB32_Premultiplied);
+    m_image = QImage(side * kLooks, side * 3, QImage::Format_ARGB32_Premultiplied);
     m_image.fill(Qt::transparent);
     QPainter painter(&m_image);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -216,13 +258,17 @@ void TaskBoxes::drawImage()
             painter.scale(side / 24.0, side / 24.0);
             drawBox(painter, look, ticked, m_lineColor, m_tickColor);
         }
+        painter.resetTransform();
+        painter.translate(side * look, side * 2);
+        painter.scale(side / 24.0, side / 24.0);
+        drawBullet(painter, look, m_tickColor);
     }
 }
 
 QSGNode *TaskBoxes::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
     auto *root = static_cast<BoxesNode *>(old);
-    if (m_boxes.isEmpty()) {
+    if (m_boxes.isEmpty() && m_marks.isEmpty()) {
         delete root;
         return nullptr;
     }
@@ -235,15 +281,39 @@ QSGNode *TaskBoxes::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         m_textureOld = false;
     }
     const qreal ratio = window()->effectiveDevicePixelRatio();
-    const int side = m_image.height() / 2;
+    const int side = m_image.height() / 3;
     const auto whole = [ratio](qreal at) { return std::round(at * ratio) / ratio; }; // or it would blur
-    for (const Box &box : std::as_const(m_boxes)) {
-        if (box.selected.width() > 0) { // over the brackets, which a selection makes visible
-            QSGRectangleNode *cover = window()->createRectangleNode();
-            cover->setRect(box.selected.adjusted(0, 0, 2, 0)); // the last bracket reaches a little further
-            cover->setColor(m_selectionColor);
-            root->appendChildNode(cover);
+    const auto fill = [&](const QRectF &rect, const QColor &color) {
+        QSGRectangleNode *node = window()->createRectangleNode();
+        node->setRect(rect);
+        node->setColor(color);
+        root->appendChildNode(node);
+    };
+    QColor faded = m_lineColor;
+    faded.setAlphaF(0.55f);
+    for (const Mark &mark : std::as_const(m_marks)) {
+        if (mark.selected.width() > 0) // over the sign, which a selection makes visible
+            fill(mark.selected, m_selectionColor);
+        if (!mark.drawn)
+            continue;
+        const qreal middle = mark.place.top() + mark.place.height() * 0.5;
+        if (mark.sign == LineSign::Quote) {
+            fill({whole(mark.place.left() - 13), whole(mark.place.top() + 5), 3, mark.place.height() - 8}, m_tickColor);
+        } else if (mark.sign == LineSign::Rule) {
+            fill({whole(mark.place.left()), whole(middle), mark.place.width(), 2}, faded);
+        } else {
+            QSGImageNode *image = window()->createImageNode();
+            image->setTexture(root->texture.get());
+            image->setSourceRect(side * mark.look, side * 2, side, side);
+            const qreal size = side / ratio;
+            // Around the middle of the small letters.
+            image->setRect(whole(mark.place.center().x() - size / 2), whole(mark.place.top() + mark.place.height() * 0.8 - size * 0.76), size, size);
+            root->appendChildNode(image);
         }
+    }
+    for (const Box &box : std::as_const(m_boxes)) {
+        if (box.selected.width() > 0) // over the brackets, which a selection makes visible
+            fill(box.selected.adjusted(0, 0, 2, 0), m_selectionColor); // the last bracket reaches a little further
         QSGImageNode *image = window()->createImageNode();
         image->setTexture(root->texture.get());
         image->setSourceRect(side * box.look, box.ticked ? side : 0, side, side);

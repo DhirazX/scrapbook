@@ -1,3 +1,4 @@
+#include <QFontMetricsF>
 #include "journal/linktext.h"
 #include "journal/listediting.h"
 #include "journal/markdownhighlighter.h"
@@ -254,6 +255,106 @@ private slots:
         QVERIFY(handleReturn(e.cursor));
         QCOMPARE(e.doc.blockCount(), 2);
         QCOMPARE(e.cursor.block().text(), QStringLiteral("- "));
+    }
+
+    // Live: signs take no room, but for those around the caret.
+    void signsHide_data()
+    {
+        QTest::addColumn<QString>("text"); // | is the caret
+        QTest::addColumn<QString>("seen");
+        const auto row = [](const char *name, const char *text, const char *seen) {
+            QTest::newRow(name) << QString::fromUtf8(text) << QString::fromUtf8(seen);
+        };
+        row("heading", "## Title|", "Title");
+        row("heading begun", "## |", "## ");
+        row("heading at its start", "## |Title", "## Title");
+        row("bold", "a **b** c|", "a b c");
+        row("in bold", "a **b|** *c*", "a **b** c");
+        row("beside bold", "a **b**| *c*", "a **b** c");
+        row("in both", "**bold *b|oth* x**", "**bold *both* x**");
+        row("code", "a `*b*` |", "a *b* ");
+        row("link", "[words](http://a.b) |", "words ");
+        row("in link", "[wor|ds](http://a.b)", "[words](http://a.b)");
+        row("strike", "~~a~~ |", "a ");
+        row("quote", "> said|", "said");
+        row("rule", "---\n|", "");
+        row("on a rule", "--|-", "---");
+        row("fence", "```sh\n# x\n```\n|", "\n# x\n");
+        row("no signs", "2 * 3 * 4 snake_case_x|", "2 * 3 * 4 snake_case_x");
+        row("no caret", "# **a**", "a");
+    }
+    void signsHide()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, seen);
+        const int caret = int(text.indexOf(u'|'));
+        text.remove(u'|');
+        QTextDocument doc(text);
+        MarkdownHighlighter highlighter;
+        highlighter.setLive(true);
+        highlighter.setDocument(&doc);
+        highlighter.rehighlight();
+        const auto visible = [&] {
+            QString found;
+            for (QTextBlock block = doc.begin(); block.isValid(); block = block.next()) {
+                QString line = block.text();
+                for (const auto &range : block.layout()->formats()) {
+                    if (range.format.intProperty(QTextFormat::FontPixelSize) == 1) {
+                        for (int i = range.start; i < range.start + range.length; ++i)
+                            line[i] = QChar(0);
+                    }
+                }
+                found += line.remove(QChar(0)) + u'\n';
+            }
+            return found.chopped(1);
+        };
+        highlighter.setCaret(caret);
+        QCOMPARE(visible().trimmed(), seen.trimmed());
+        const QString once = visible();
+        highlighter.setCaret(-1); // and back
+        highlighter.setCaret(caret);
+        QCOMPARE(visible(), once);
+        QCOMPARE(doc.toPlainText(), text);
+        for (QTextBlock block = doc.begin(); block.isValid(); block = block.next()) { // no room is left behind
+            const QString line = block.text();
+            for (const auto &range : block.layout()->formats()) {
+                if (range.format.intProperty(QTextFormat::FontPixelSize) != 1)
+                    continue;
+                QFont font = doc.defaultFont();
+                font = range.format.font().resolve(font);
+                QVERIFY(std::abs(QFontMetricsF(font).horizontalAdvance(line.sliced(range.start, range.length))) < 0.6 * range.length);
+            }
+        }
+    }
+
+    void webLinks_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QStringList>("found"); // what shows, and where it leads
+        const auto row = [](const char *name, const char *text, const QStringList &found) {
+            QTest::newRow(name) << QString::fromUtf8(text) << found;
+        };
+        row("bare", "see https://a.b/c_d_e.", {"https://a.b/c_d_e", "https://a.b/c_d_e"});
+        row("www", "www.a.org, yes", {"www.a.org", "https://www.a.org"});
+        row("named", "[me](https://a.b) x", {"me", "https://a.b"});
+        row("named www", "[me](www.a.b)", {"me", "https://www.a.b"});
+        row("mail", "[me](mailto:a@b.c)", {"me", "mailto:a@b.c"});
+        row("brackets", "(https://a.b/x_(y)) z", {"https://a.b/x_(y)", "https://a.b/x_(y)"});
+        row("bold", "**https://a.b**", {"https://a.b", "https://a.b"});
+        row("two", "https://a.b [c](http://d.e)", {"https://a.b", "https://a.b", "c", "http://d.e"});
+        row("in code", "`https://a.b`", {});
+        row("files", "[x](file:///etc/passwd) [y](javascript:alert) file:///etc/x", {});
+        row("elsewhere", "[x](notes.md) a: b", {});
+        row("nothing after", "https:// www. http://", {});
+    }
+    void webLinks()
+    {
+        QFETCH(QString, text);
+        QFETCH(QStringList, found);
+        QStringList got;
+        for (const WebSpan &span : webLinksInLine(text))
+            got << text.sliced(span.from, span.to - span.from) << QString::fromLatin1(span.url.toEncoded());
+        QCOMPARE(got, found);
     }
 
     void highlighting_data()

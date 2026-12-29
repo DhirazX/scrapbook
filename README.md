@@ -5,10 +5,14 @@ A small, offline app for thinking on Linux, in a handwriting font (or a serif, o
 - **Pages:** notes on the left, a sketchy whiteboard on the right. Make one whenever you have something to work out.
 - **Pictures:** paste or drop them onto the whiteboard, or press I to choose files.
 - **Links:** type `[[` in the notes to link to another page; click a link to go there. Renaming pages never breaks them.
-- **Journal:** one page per day, with live Markdown formatting and a calendar.
+- **Journal:** one page per day, and a calendar.
+- **Markdown, without the signs:** type `## ` and what follows is a heading; the signs only show where you edit them.
+  Links to the web open with a click.
+- **Your own files:** Ctrl+O, or `scrapbook notes.md`, edits a `.md` or `.txt` where it is. It can become a page any time.
 - **Tasks:** `- [ ] milk` gets a box to tick with a click, or with Ctrl+Space.
 - **Sidebar:** every page and the last few days, one click away. Ctrl+B opens and closes it; right-click a page to
   rename, pin, duplicate or throw it away.
+- **From words to drawing:** select words in the notes and drag them onto the whiteboard.
 - **Export:** Ctrl+E makes a PDF, picture, Markdown, plain text or SVG of the writing, the whiteboard or both.
 - **Zoom:** Ctrl and + or - make the writing, or the whiteboard, larger or smaller.
 - **Search:** Ctrl+F finds anything in either, from anywhere.

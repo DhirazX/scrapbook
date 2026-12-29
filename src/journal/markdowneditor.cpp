@@ -15,7 +15,7 @@
 
 namespace scrapbook {
 
-MarkdownEditor::MarkdownEditor(QObject *parent) : QObject(parent) {}
+MarkdownEditor::MarkdownEditor(QObject *parent) : QObject(parent) { m_highlighter.setLive(true); }
 
 MarkdownEditor::~MarkdownEditor()
 {
@@ -52,6 +52,8 @@ void MarkdownEditor::setItem(QQuickItem *item)
         load(m_text, m_readOnly);
         connect(doc, &QTextDocument::contentsChanged, this, &MarkdownEditor::readBack);
         connect(item, SIGNAL(fontChanged(QFont)), this, SLOT(restyleTasks()));
+        connect(item, SIGNAL(cursorPositionChanged()), this, SLOT(followCaret()));
+        connect(item, SIGNAL(activeFocusChanged(bool)), this, SLOT(followCaret()));
         if (m_linkExists)
             connect(item, SIGNAL(cursorPositionChanged()), this, SLOT(followLinking()));
     }
@@ -94,6 +96,7 @@ void MarkdownEditor::load(const QString &text, bool readOnly)
     applyLineHeight(); // and forget the previous text's undo history
     m_item->setProperty("cursorPosition", doc->characterCount() - 1);
     m_item->setProperty("readOnly", readOnly);
+    followCaret();
     // As the editor holds it, so only real edits count as changes.
     m_text = doc->toRawText();
     m_text.replace(QChar::ParagraphSeparator, u'\n');
@@ -138,6 +141,16 @@ void MarkdownEditor::restyleLinks()
 {
     const bool wasLoading = std::exchange(m_loading, true); // the text stays the same
     m_highlighter.rehighlightLinks();
+    m_loading = wasLoading;
+}
+
+void MarkdownEditor::followCaret()
+{
+    // Not while the mouse is down: words would slide away under it and end up selected.
+    if (!m_item || m_pressed)
+        return;
+    const bool wasLoading = std::exchange(m_loading, true); // the text stays the same
+    m_highlighter.setCaret(m_item->hasActiveFocus() && !m_readOnly ? caret() : -1);
     m_loading = wasLoading;
 }
 
@@ -207,16 +220,25 @@ void MarkdownEditor::endLinking()
 QVariantMap MarkdownEditor::linkAt(int position) const
 {
     const QTextDocument *doc = document();
-    if (!doc || !m_linkExists)
+    if (!doc)
         return {};
     const QTextBlock block = doc->findBlock(position);
     if (!block.isValid() || block.userState() == InsideFence)
+        return {};
+    const int at = position - block.position();
+    for (const WebSpan &span : webLinksInLine(block.text())) {
+        if (at >= span.start && at <= span.end && (!m_plain || span.bare()))
+            return {{QStringLiteral("url"), QString::fromLatin1(span.url.toEncoded())},
+                    {QStringLiteral("start"), int(block.position() + span.start)}, {QStringLiteral("end"), int(block.position() + span.end)},
+                    {QStringLiteral("from"), int(block.position() + span.from)}, {QStringLiteral("to"), int(block.position() + span.to)}};
+    }
+    if (!m_linkExists)
         return {};
     for (const LinkSpan &span : linksInLine(block.text())) {
         const auto start = block.position() + span.outerStart(), end = block.position() + span.outerEnd();
         if (position >= start && position <= end)
             return {{QStringLiteral("text"), span.text}, {QStringLiteral("start"), int(start)},
-                    {QStringLiteral("end"), int(end)}, {QStringLiteral("exists"), m_linkExists(span.text)}};
+                    {QStringLiteral("end"), int(end)}, {QStringLiteral("from"), int(start + 2)}, {QStringLiteral("to"), int(end - 2)}, {QStringLiteral("exists"), m_linkExists(span.text)}};
     }
     return {};
 }
@@ -229,7 +251,10 @@ bool MarkdownEditor::handleLinkKey(const QKeyEvent &key)
         const QVariantMap link = linkAt(caret());
         if (link.isEmpty())
             return false;
-        emit linkFollowed(link[QStringLiteral("text")].toString());
+        if (link.contains(QStringLiteral("url")))
+            emit webFollowed(link[QStringLiteral("url")].toString());
+        else
+            emit linkFollowed(link[QStringLiteral("text")].toString());
         return true;
     }
     if (!linking() || mods != Qt::NoModifier)
@@ -275,6 +300,14 @@ void MarkdownEditor::setTextSize(int size)
     emit metricsChanged();
 }
 
+void MarkdownEditor::setPlain(bool plain)
+{
+    m_plain = plain;
+    const bool wasLoading = std::exchange(m_loading, true); // the text stays the same
+    m_highlighter.setPlain(plain);
+    m_loading = wasLoading;
+}
+
 void MarkdownEditor::setColors(const QColor &faint, const QColor &accent)
 {
     m_highlighter.setColors(faint, accent);
@@ -298,12 +331,18 @@ void MarkdownEditor::applyLineHeight()
 
 bool MarkdownEditor::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_item && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease
+                              || event->type() == QEvent::UngrabMouse)) {
+        m_pressed = event->type() == QEvent::MouseButtonPress;
+        if (!m_pressed) // once the text has dealt with it
+            QMetaObject::invokeMethod(this, &MarkdownEditor::followCaret, Qt::QueuedConnection);
+    }
     if (watched != m_item || event->type() != QEvent::KeyPress
         || m_item->property("readOnly").toBool())
         return QObject::eventFilter(watched, event);
 
     const auto *key = static_cast<QKeyEvent *>(event);
-    if (m_linkExists && handleLinkKey(*key))
+    if (handleLinkKey(*key))
         return true;
     const auto mods = key->modifiers() & ~Qt::KeypadModifier;
     const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
@@ -316,7 +355,9 @@ bool MarkdownEditor::eventFilter(QObject *watched, QEvent *event)
     cursor.setPosition(caret, QTextCursor::KeepAnchor);
 
     bool handled = false;
-    if (enter && mods == Qt::NoModifier) {
+    if (m_plain && !(enter && mods == Qt::ShiftModifier)) {
+        return QObject::eventFilter(watched, event);
+    } else if (enter && mods == Qt::NoModifier) {
         handled = handleReturn(cursor);
     } else if (enter && mods == Qt::ShiftModifier) {
         // By default this would insert U+2028, which is not a line break in Markdown.

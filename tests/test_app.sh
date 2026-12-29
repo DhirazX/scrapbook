@@ -592,6 +592,36 @@ half=F12,F12,F12,F12,F12,F12,F12,F12,F12,F12
     again exportday "$f,Ctrl+E,$f,Return,$half,Return,F12,s" --journal
     expect export_a_day "$(sent exportday)$(cat "$work/exportday/journal/$day/entry.md")" "./$day.pdf dears" ) &
 wait
+# Text files from elsewhere.
+opens() { # name, file, content, keys
+    mkdir -p "$work/$1"; printf "$3" > "$work/$1/$2"
+    again "$1" "$4" "$work/$1/$2"
+}
+(   opens filemd list.md '# A\n\n- one' "$f,Ctrl+End,Return,t,w,o"
+    expect file_is_edited_in_place "$(cat "$work/filemd/list.md")$(boards filemd)" "$(printf '# A\n\n- one\n- two0')" ) &
+(   opens filetxt list.txt '# A\r\n- one\r\n' "$f,Down,End,Return,x,F12,Ctrl+1,$f,p"
+    expect txt_stays_txt "$(od -An -c "$work/filetxt/list.txt" | tr -d ' \n')$(notes filetxt)" '#A\r\n-one\r\nx\r\np' ) &
+(   # The whiteboard needs a page: Escape stays, Return makes one and leaves the file alone.
+    opens fileask list.txt 'one' "$f,Ctrl+\\,$f,Escape,$f,x,Ctrl+\\,$f,Return,$f,$f,y,drag:800:300:900:420,$f"
+    expect file_becomes_a_page "$(cat "$work/fileask/list.txt") $(sed -n 's/^  "\(name\|notes\)": "\(.*\)",$/\2/p' "$work"/fileask/boards/*.json | tr '\n' ' ')$(elements fileask)" 'xone list # list\nxoney 1' ) &
+(   opens fileclose a.md 'one' "$f,x,Ctrl+W,$f,y"
+    expect file_closes "$(cat "$work/fileclose/a.md") $(notes fileclose)" "xone y" ) &
+wait
+(   # A second launch hands the file over to the window that is open, here with an odd name.
+    mkdir -p "$work/filetwo"; printf 'one' > "$work/filetwo/a b%20 ñ.md"; settle "$work/filetwo"
+    { sleep 2; cd "$work/filetwo" && SCRAPBOOK_DATA=$work/filetwo timeout 10 "$app" "a b%20 ñ.md"; } &
+    again filetwo "$(printf 'F12,%.0s' $(seq 80))x"; wait
+    expect file_reaches_the_open_window "$(cat "$work/filetwo/a b%20 ñ.md")" "xone" ) &
+(   opens filebad b.txt 'caf\351' "$f,x,Ctrl+W,$f,y"
+    expect file_not_text_is_left "$(od -An -c "$work/filebad/b.txt" | tr -d ' \n') $(notes filebad)" 'caf351 y' ) &
+# Links to the web open with a click, but not while they are being edited.
+(   opens weblink a.md 'x\n\nhttps://a.b/c and [words](https://d.e)' "$f,click:310:169,$f,click:500:300,$f,click:500:169,$f"
+    expect web_links_open "$(tr '\n' ' ' < "$work/weblink/shot.png.opened")$(cat "$work/weblink/a.md" | wc -l)" "https://a.b/c https://d.e 2" ) &
+(   opens webkey a.md 'https://a.b/c' "$f,Right,Right,Ctrl+Return,F12,click:310:93,$f,y"
+    expect web_link_by_keys "$(cat "$work/webkey/shot.png.opened") $(grep -c y "$work/webkey/a.md")" "https://a.b/c 1" ) &
+(   again wide "a,$f" --board; printf '[General]\nwritingWidth=Full\nsidebarOpen=false\n' > "$work/wide/settings.ini"
+    again wide "$f,$f,b"; expect full_width "$(notes wide) $(setting wide writingWidth)" "ab Full" ) &
+wait
 # Zooming the writing: keys while it has the keyboard, or Ctrl and the wheel over it.
 (   again zoomkeys "a,Ctrl+=,Ctrl++,b" --board
     expect zoom_with_keys "$(setting zoomkeys writingZoom) $(notes zoomkeys)" "125 ab" ) &

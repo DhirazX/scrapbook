@@ -386,6 +386,25 @@ QString BoardLibrary::duplicate(const QString &id)
     return {};
 }
 
+QString BoardLibrary::newPageFrom(const QString &name, const QString &notes)
+{
+    if (!flush())
+        return m_message.isEmpty() ? tr("The page that is open could not be saved.") : m_message;
+    Board page{BoardStore::newId(), titleOf(notes), {}, notes, {}};
+    if (page.name.isEmpty()) {
+        const Titled agreed = titled(name.simplified().left(200), notes);
+        page.name = agreed.name;
+        page.notes = agreed.notes;
+    }
+    // Expects no file, so it can never land on top of another page.
+    const WriteResult result = m_store.save(page, {});
+    relist();
+    if (result.status != WriteResult::Saved)
+        return result.error.isEmpty() ? tr("The page could not be saved.") : result.error;
+    openBoard(page.id);
+    return {};
+}
+
 void BoardLibrary::onEdited()
 {
     if (m_loading || m_state == Unreadable || m_state == Conflict)

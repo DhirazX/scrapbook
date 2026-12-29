@@ -24,6 +24,7 @@ class Settings : public QObject
     Q_PROPERTY(PaperStyle paperStyle READ paperStyle WRITE setPaperStyle NOTIFY paperStyleChanged)
     Q_PROPERTY(WritingFont writingFont READ writingFont WRITE setWritingFont NOTIFY writingFontChanged)
     Q_PROPERTY(TextSize textSize READ textSize WRITE setTextSize NOTIFY textSizeChanged)
+    Q_PROPERTY(WritingWidth writingWidth READ writingWidth WRITE setWritingWidth NOTIFY writingWidthChanged)
     Q_PROPERTY(Accent accent READ accent WRITE setAccent NOTIFY accentChanged)
     Q_PROPERTY(QString journalFolder READ journalFolder NOTIFY journalFolderChanged)
     Q_PROPERTY(QString boardsFolder READ boardsFolder NOTIFY boardsFolderChanged)
@@ -51,6 +52,8 @@ public:
     Q_ENUM(WritingFont)
     enum TextSize { Small, Medium, Large }; // default Medium
     Q_ENUM(TextSize)
+    enum WritingWidth { Normal, Wide, Full }; // of the lines, where there is room
+    Q_ENUM(WritingWidth)
     enum Accent { Rust, Moss, Ocean, Plum };
     Q_ENUM(Accent)
 
@@ -70,6 +73,8 @@ public:
     void setWritingFont(WritingFont font);
     TextSize textSize() const { return m_textSize; }
     void setTextSize(TextSize size);
+    WritingWidth writingWidth() const { return m_writingWidth; }
+    void setWritingWidth(WritingWidth width);
     Accent accent() const { return m_accent; }
     void setAccent(Accent accent);
 
@@ -102,6 +107,7 @@ public:
 
     DataFolder journal() const;
     DataFolder boards() const;
+    QString fileBackups() const { return m_root + QStringLiteral("/.backups/files"); } // of files opened from elsewhere
     QString journalFolder() const { return journal().entries; } // absolute
     QString boardsFolder() const { return boards().entries; }
     bool journalFolderIsDefault() const { return m_journalFolder.isEmpty(); }
@@ -123,6 +129,7 @@ signals:
     void paperStyleChanged();
     void writingFontChanged();
     void textSizeChanged();
+    void writingWidthChanged();
     void accentChanged();
     void startOnChanged();
     void lastChanged();
@@ -142,6 +149,7 @@ private:
     PaperStyle m_paperStyle = Ruled;
     WritingFont m_writingFont = Handwriting;
     TextSize m_textSize = Medium;
+    WritingWidth m_writingWidth = Normal;
     Accent m_accent = Rust;
     StartOn m_startOn = LastUsed;
     double m_notesShare = 0.4;

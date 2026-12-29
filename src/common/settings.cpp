@@ -33,6 +33,7 @@ const QString kColorMode = QStringLiteral("colorMode");
 const QString kPaperStyle = QStringLiteral("paperStyle");
 const QString kWritingFont = QStringLiteral("writingFont");
 const QString kTextSize = QStringLiteral("textSize");
+const QString kWritingWidth = QStringLiteral("writingWidth");
 const QString kAccent = QStringLiteral("accent");
 const QString kStartOn = QStringLiteral("startOn");
 const QString kNotesHidden = QStringLiteral("notesHidden"); // of older versions, for all pages at once
@@ -616,6 +617,7 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     m_paperStyle = readEnum(m_file, kPaperStyle, Ruled);
     m_writingFont = readEnum(m_file, kWritingFont, Handwriting);
     m_textSize = readEnum(m_file, kTextSize, Medium);
+    m_writingWidth = readEnum(m_file, kWritingWidth, Normal);
     m_accent = readEnum(m_file, kAccent, Rust);
     m_startOn = readEnum(m_file, kStartOn, LastUsed);
     m_sidebarOpen = m_file.value(kSidebarOpen).toString() != QStringLiteral("false");
@@ -703,6 +705,15 @@ void Settings::setTextSize(TextSize size)
     m_textSize = size;
     persistEnum(m_file.fileName(), kTextSize, size);
     emit textSizeChanged();
+}
+
+void Settings::setWritingWidth(WritingWidth width)
+{
+    if (m_writingWidth == width || !isKnown(width))
+        return;
+    m_writingWidth = width;
+    persistEnum(m_file.fileName(), kWritingWidth, width);
+    emit writingWidthChanged();
 }
 
 void Settings::setAccent(Accent accent)

@@ -17,7 +17,7 @@ Priorities, in order: opens instantly and feels fast; handwritten-looking text; 
 |---|---|
 | Stack | C++20, Qt 6.11 (QML / Qt Quick), CMake + Ninja |
 | Handwriting | A handwriting font (Excalifont), not ink recognition or stylus writing |
-| Editor | Live formatting: styled as you type, Markdown markers stay visible but dimmed |
+| Editor | Live formatting: styled as you type, Markdown signs are hidden, except around the caret |
 | Drawings | On pages, beside their notes; never embedded in journal entries |
 | Storage | Plain files; journal and pages in separate directories |
 | Shapes | Sketchy, Rough.js-style, in v1 |
@@ -68,7 +68,7 @@ How we get there:
 
 **Implementation:** a QML `TextArea` with a C++ `QSyntaxHighlighter` attached to its document. The document text *is* the Markdown, so nothing is converted on save and formatting bugs cannot corrupt an entry.
 
-**Known limits:** markers are dimmed, not hidden, and the highlighter styles characters, not paragraph layout. Headings at larger sizes, dimmed markers and ruled-paper alignment must be proven in Phase 0. If one fails, we revisit this approach before building on it.
+**Known limits:** the highlighter styles characters, not paragraph layout. Headings at larger sizes, dimmed markers and ruled-paper alignment must be proven in Phase 0. If one fails, we revisit this approach before building on it.
 
 **Proven in Phase 0**: larger headings, dimmed markers and ruled-paper alignment all work. Every line has a fixed 38 px height, so headings sit on the same rules as body text. In a 5,000-word entry, a keystroke costs about 2.5 ms of work. Entries must be loaded through the `TextEdit`'s `text` property; loading straight into the document disables Qt's long-text handling and costs about 28 ms per keystroke.
 
@@ -89,6 +89,14 @@ How we get there:
 
 **The day** stands at the top of the journal's sheet, large, with a pen stroke under it, and takes about a quarter of the height; the writing starts below. It scrolls with the text. The header shows the date only once the large one is out of sight.
 
+**Signs are hidden** (in the journal, in notes and in Markdown files): `**`, `#`, backticks, the address of a link and the like take no room, unless the caret touches what they belong to; then they show, dimmed, to be edited. So a heading becomes one with its first letter. Bullets, the bar beside a quote and rules are drawn over the text by `TaskBoxes`, as the boxes of tasks are. The text in the file is still exactly what was typed. While the mouse is down nothing comes or goes, or words would slide away under it.
+
+**Links to the web** open in the browser with a click, or Ctrl+Enter, both `[words](address)` and bare addresses. As with links to pages, a click in a link that is being edited only places the caret. Only http, https and mailto are opened.
+
+**Text files from elsewhere** (`src/files/`) are opened with Ctrl+O, the folder in the sidebar, or `scrapbook <file>`, and edited where they are, one at a time. They are saved as everything else is, with backups in `.backups/files`, and keep their line ends, byte order mark and missing last line end. A `.txt` stays plain text: nothing is styled and no key makes lists; only addresses are links. Anything that is not UTF-8, or over 2 MB, is not opened; a file that cannot be written is only shown. A file has no whiteboard. Asking for one offers to make a page, which is a copy: the file stays. The desktop entry takes a file but claims no file types, because an entry in `~/.local` would take .txt and .md away from the programs that open them now.
+
+**The writing has three widths**, in the settings: normal (720 px), wide (1040 px) and full. They matter where there is room: the journal, files, and pages with only their writing.
+
 **The writing zooms in small steps** (80, 90, 100, 110, 125 and 140 %), on top of the text size in the settings and for pages and the journal together: Ctrl and +, - or 0 while the writing has the keyboard, Ctrl and the wheel over it, or a pinch. The lines of the paper grow along, what is being read stays where it is, and the step is shown for a moment. The whiteboard has its own zoom, by the same keys while it has the keyboard.
 
 **Exporting** (Ctrl+E, the button at the top, or a right click on a page in the sidebar) makes copies for other programs; `src/export/` does the work, in the background. The writing goes out as PDF, PNG, Markdown (the exact notes) or plain text; the whiteboard as PDF, PNG or SVG; both as a PDF (the drawing on a page of its own), a PNG (side by side) or a folder with Markdown and the drawing. A day of the journal goes out like writing, under its date. In PDFs and pictures the Markdown signs are gone and what they mean is drawn, always in the light colours, on the app's paper or on none. Files go to a remembered folder, at first the documents folder. An export never replaces a file: the next one is "Name (2)". Exporting changes nothing on the page.
@@ -108,7 +116,7 @@ How we get there:
 - **Pins** are a list of ids in the settings, so pinning never touches a page's file or its date. Throwing a page away in the app forgets its pin; a page that merely cannot be found keeps it.
 - **A duplicate** is a new page, "Name copy", saved like any other, after the open page has been saved.
 - **Search is a popup over whatever is open** (Ctrl+F or Ctrl+K), covering page names, notes, text on drawings, and the journal. Nothing behind it changes until a result is picked. Before anything is typed it lists what was worked on lately, so Ctrl+F, Return goes back to the previous page.
-- **From notes to drawing:** selected text can be dragged onto the board, which copies it there as one text, with long lines broken; the notes stay as they are. A press on selected text only becomes a drag once the mouse moves; a click places the caret there and ends the selection, as anywhere else.
+- **From notes to drawing:** selected text can be dragged onto the board, which copies it there as one text, with long lines broken; the notes stay as they are. A press on selected text only becomes a drag once the mouse moves; a click places the caret there and ends the selection, as anywhere else. Qt begins such a drag only once its picture has loaded, so it must not be switched off right after it was switched on. Offscreen this does not show; `tests/wayland_drag.py` drags on a real, unseen Wayland desktop.
 - **The board ends where it is seen to end:** things dragged or resized stop at its edges, so nothing slips behind the notes or the sidebar. The board itself still goes on in every direction, by moving the view.
 - **Links between pages:** typing `[[` in the notes lists the pages under the caret, last used first, narrowed down by typing on; Up, Down, Enter or Tab pick, Escape closes the list. The last choice makes a page with the typed name, without leaving this one. A click on a link (or Ctrl+Enter in it) opens it; with the caret already in the link a click just places the caret, and the brackets never open anything. A link to a page that does not exist is paler, and following it makes the page. A page dragged onto the notes (mime type `application/x-scrapbook-page`, holding its id) becomes a link. At the foot of the notes, "linked from" names the pages that link here. Not in the journal.
 

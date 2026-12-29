@@ -53,6 +53,7 @@ add_library(scrapbook_core STATIC
     src/board/pagelinks.cpp src/board/pagelinks.h
     src/board/pagesearch.cpp src/board/pagesearch.h
     src/board/boardtext.h
+    src/files/textfile.cpp src/files/textfile.h
     src/export/drawing.cpp src/export/drawing.h
     src/export/writing.cpp src/export/writing.h
     src/export/exportfile.cpp src/export/exportfile.h
@@ -68,13 +69,14 @@ set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(scrapbook
     URI Scrapbook
     QML_FILES
-        qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/NoteLinks.qml qml/LinkPicker.qml qml/Hint.qml qml/PopIn.qml
+        qml/Main.qml qml/Theme.qml qml/JournalView.qml qml/PageView.qml qml/WritingArea.qml qml/NoteLinks.qml qml/LinkFollower.qml qml/LinkPicker.qml qml/Hint.qml qml/PopIn.qml
         qml/CalendarView.qml qml/Logo.qml qml/BoardCanvasView.qml qml/BoardTools.qml qml/Sidebar.qml qml/SearchPanel.qml qml/TextButton.qml qml/InkText.qml
-        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/PaperDrawn.qml qml/PaperFibres.qml qml/JournalTitle.qml qml/SettingsView.qml qml/ShortcutsPanel.qml qml/SidesSwitch.qml qml/ExportPanel.qml
+        qml/SketchIcon.qml qml/IconButton.qml qml/Paper.qml qml/PaperDrawn.qml qml/PaperFibres.qml qml/JournalTitle.qml qml/SettingsView.qml qml/ShortcutsPanel.qml qml/SidesSwitch.qml qml/ExportPanel.qml qml/FileView.qml
     SOURCES
         src/journal/journalcontroller.cpp src/journal/journalcontroller.h
         src/journal/markdowneditor.cpp src/journal/markdowneditor.h
         src/journal/taskboxes.cpp src/journal/taskboxes.h
+        src/files/filecontroller.cpp src/files/filecontroller.h
         src/app/pagelist.cpp src/app/pagelist.h
         src/app/searchmodel.cpp src/app/searchmodel.h
         src/app/smoothscroll.cpp src/app/smoothscroll.h
@@ -86,10 +88,10 @@ qt_add_qml_module(scrapbook
 target_link_libraries(scrapbook PRIVATE
     scrapbook_common scrapbook_core scrapbook_flags
     Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
-target_include_directories(scrapbook PRIVATE src/journal src/app src/board)
+target_include_directories(scrapbook PRIVATE src/journal src/app src/board src/files)
 
 enable_testing()
-foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board picturestore boardlibrary boardcanvas picturecache fonts smoothscroll export)
+foreach(name journalstore journalsearch editing singleinstance settings journalcontroller board picturestore boardlibrary boardcanvas picturecache fonts smoothscroll export files)
     qt_add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE scrapbook_core scrapbook_flags Qt6::Test)
     add_test(NAME ${name} COMMAND test_${name})
@@ -108,6 +110,10 @@ target_link_libraries(test_boardlibrary PRIVATE Qt6::Concurrent Qt6::Quick)
 target_sources(test_boardcanvas PRIVATE
     src/board/boardcanvas.cpp src/board/boardcanvas.h src/board/boardpictures.cpp)
 target_link_libraries(test_boardcanvas PRIVATE Qt6::Concurrent Qt6::Quick)
+target_sources(test_files PRIVATE
+    src/files/filecontroller.cpp src/files/filecontroller.h
+    src/journal/markdowneditor.cpp src/journal/markdowneditor.h)
+target_link_libraries(test_files PRIVATE Qt6::Concurrent Qt6::Quick)
 target_link_libraries(test_fonts PRIVATE scrapbook_common)
 target_sources(test_smoothscroll PRIVATE src/app/smoothscroll.cpp src/app/smoothscroll.h)
 target_link_libraries(test_smoothscroll PRIVATE Qt6::Quick)
@@ -117,6 +123,11 @@ if(NOT SCRAPBOOK_REAL_DATA)
     add_test(NAME app COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app.sh $<TARGET_FILE:scrapbook>)
     set_tests_properties(app PROPERTIES TIMEOUT 300
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        add_test(NAME wayland_drag COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wayland_drag.py $<TARGET_FILE:scrapbook>)
+        set_tests_properties(wayland_drag PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE SKIP_RETURN_CODE 77 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
 endif()
 
 include(packaging/install.cmake)

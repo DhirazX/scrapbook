@@ -40,7 +40,7 @@ QtObject {
     readonly property int writingSize: zoomed(Settings.writingFont === Settings.NerdFont ? [16, 20, 24][Settings.textSize] : [18, 22, 26][Settings.textSize])
     function zoomed(size: real): int { return Math.round(size * Settings.writingZoom / 100) }
     function px(size: real): int { return Math.round(size * [1, 1.05, 0.94][Settings.writingFont]) } // for the interface
-    readonly property int columnWidth: 720
+    readonly property int columnWidth: [720, 1040, 0][Settings.writingWidth] // 0: as wide as there is room
     // Every line of an entry is exactly this tall, so it sits on the paper's rules.
     readonly property int lineHeight: zoomed([32, 38, 45][Settings.textSize])
 }

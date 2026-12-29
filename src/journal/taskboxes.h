@@ -1,5 +1,6 @@
 #pragma once
 #include "journal/markdowneditor.h"
+#include "journal/markdownhighlighter.h"
 
 #include <QImage>
 #include <QPointer>
@@ -7,7 +8,7 @@
 
 namespace scrapbook {
 
-// Draws a sketchy box over the "[ ]" of every task in a MarkdownEditor's text, and takes
+// Draws what stands for Markdown's signs: bullets, the bars of quotes, rules, and a sketchy box over the "[ ]" of every task in a MarkdownEditor's text, and takes
 // the clicks on them. Lies exactly over the TextEdit; anywhere but on a box, clicks go
 // through to it. Only the boxes near what is in view exist.
 class TaskBoxes : public QQuickItem
@@ -55,11 +56,21 @@ private:
         bool ticked = false;
         bool operator==(const Box &) const = default;
     };
+    struct Mark {
+        LineSign sign = LineSign::None;
+        QRectF place; // of the sign, or for a rule the whole line
+        QRectF selected;
+        int look = 0;
+        bool drawn = true;
+        bool operator==(const Mark &) const = default;
+    };
     Q_SLOT void follow(); // the text, or how it is laid out, has changed
     void watch();
     void look();
     const Box *boxAt(const QPointF &point) const;
     void drawImage();
+    QRectF selectedPart(const QRectF &place, int from, int to) const; // of a sign, by positions
+    QRectF rectAt(int position) const;
 
     QPointer<MarkdownEditor> m_markdown;
     QPointer<QQuickItem> m_item;
@@ -69,6 +80,7 @@ private:
     qreal m_from = 0; // what m_boxes covers
     qreal m_to = 0;
     QList<Box> m_boxes;
+    QList<Mark> m_marks;
     int m_pressed = -1;
     QColor m_lineColor;
     QColor m_tickColor;

@@ -79,6 +79,9 @@ public:
     // Opens a copy of a page as a new one, "Name copy". The open page is saved first.
     // "" or the reason; then nothing was made.
     Q_INVOKABLE QString duplicate(const QString &id);
+    // Opens a new page holding a copy of `notes`. Their title names it, or else `name`.
+    // The open page is saved first. "" or the reason; then nothing was made.
+    Q_INVOKABLE QString newPageFrom(const QString &name, const QString &notes);
     Q_INVOKABLE bool flush();
     Q_INVOKABLE void keepMine();
     Q_INVOKABLE void useDisk();

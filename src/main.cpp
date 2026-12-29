@@ -6,12 +6,14 @@
 #include "common/timing.h"
 
 #include <QCommandLineParser>
+#include <QDir>
 #include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSurfaceFormat>
+#include <QUrl>
 
 int main(int argc, char *argv[])
 {
@@ -39,8 +41,15 @@ int main(int argc, char *argv[])
     const QCommandLineOption board(QStringList{QStringLiteral("new"), QStringLiteral("board")}, QStringLiteral("Open a blank page."));
     const QCommandLineOption journal(QStringLiteral("journal"), QStringLiteral("Open today's journal."));
     parser.addOptions({board, journal});
+    parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Open a Markdown or text file where it is."), QStringLiteral("[file]"));
     parser.process(app);
-    const QByteArray command = parser.isSet(board) ? "board" : parser.isSet(journal) ? "journal" : "";
+    QByteArray command = parser.isSet(board) ? "board" : parser.isSet(journal) ? "journal" : "";
+    if (const QStringList files = parser.positionalArguments(); !files.isEmpty()) {
+        // Made absolute here: the window that is open already may have started elsewhere.
+        const QUrl file = QUrl::fromUserInput(files.first(), QDir::currentPath(), QUrl::AssumeLocalFile);
+        if (file.isLocalFile())
+            command = "file:" + QUrl::toPercentEncoding(file.toLocalFile(), "/");
+    }
 
     const bool consumed = !token.isEmpty() && !qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN");
     if (consumed)

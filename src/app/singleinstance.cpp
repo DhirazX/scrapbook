@@ -19,7 +19,7 @@ namespace scrapbook {
 namespace {
 
 constexpr int kNotifyTimeoutMs = 1000;
-constexpr qsizetype kMaxMessage = 4096;
+constexpr qsizetype kMaxMessage = 4 * 4096; // the longest path fits, also percent-encoded
 const QByteArray kHello = QByteArrayLiteral("activate ");
 
 // Holds the lock for as long as the instance lives. The kernel drops it when the
@@ -39,7 +39,7 @@ private:
 void askToComeForward(const QString &socketPath, const QByteArray &command)
 {
     QByteArray token = qgetenv("XDG_ACTIVATION_TOKEN");
-    if (token.contains('\n') || token.contains('\t') || token.size() > kMaxMessage / 2)
+    if (token.contains('\n') || token.contains('\t') || token.size() > 2048)
         token.clear();
 
     // The first instance may hold the lock but not be listening yet, so retry briefly.

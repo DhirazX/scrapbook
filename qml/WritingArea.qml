@@ -10,6 +10,7 @@ Item {
     readonly property alias contentY: page.contentY
     property MarkdownEditor markdown: null // styled to match the theme
     property string placeholder
+    property bool plain: false // text without Markdown
     property bool titled: false // the first line is a title, so the placeholder belongs below it
     property real sideMargin: 48
     property Component head: null // above the text, and scrolls with it
@@ -104,7 +105,7 @@ Item {
         TextEdit {
             id: editor
             y: area.headHeight
-            width: Math.max(80, Math.min(page.width - 2 * area.sideMargin, Theme.columnWidth))
+            width: Math.max(80, Math.min(page.width - 2 * area.sideMargin, Theme.columnWidth || Infinity))
             height: Math.max(implicitHeight, page.height - y)
             anchors.horizontalCenter: parent.horizontalCenter
             wrapMode: TextEdit.Wrap
@@ -169,8 +170,17 @@ Item {
                 editor: area.editor
                 library: area.library
                 scroller: page
-                onLinkWanted: text => area.linkWanted(text)
                 onPageWanted: id => area.pageWanted(id)
+            }
+        }
+
+        Loader {
+            active: area.markdown !== null && page.drawn
+            anchors.fill: editor
+            sourceComponent: LinkFollower {
+                editor: area.editor
+                markdown: area.markdown
+                onPageWanted: text => area.linkWanted(text)
             }
         }
 
@@ -206,10 +216,10 @@ Item {
                         return // let go already
                     chip.Drag.imageSource = picture.url
                     chip.Drag.mimeData = { "application/x-scrapbook-words": "1", "text/plain": chip.words }
-                    chip.Drag.active = true // returns when it has been dropped
-                    chip.Drag.active = false
+                    chip.Drag.active = true // begins only once the picture is loaded
                 })
             }
+            onReleased: chip.Drag.active = false // let go before it began
             onClicked: mouse => {
                 if (lifted)
                     return
@@ -231,6 +241,7 @@ Item {
             Drag.dragType: Drag.Automatic
             Drag.supportedActions: Qt.CopyAction
             Drag.hotSpot: Qt.point(12, 17)
+            Drag.onDragFinished: Drag.active = false // ready for the next
             InkText {
                 id: label
                 anchors { left: parent.left; right: parent.right; margins: 12; verticalCenter: parent.verticalCenter }
@@ -244,6 +255,8 @@ Item {
         TaskBoxes {
             id: boxes
             anchors.fill: editor
+            visible: !area.plain
+            enabled: visible
             markdown: area.markdown
             viewTop: page.contentY - editor.y
             viewHeight: page.height

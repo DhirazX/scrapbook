@@ -41,6 +41,8 @@ public:
     void setLineHeight(int height);
     int textSize() const { return m_textSize; }
     void setTextSize(int size);
+    // For text that is not Markdown: nothing is styled and no key makes lists.
+    void setPlain(bool plain);
     Q_INVOKABLE void setColors(const QColor &faint, const QColor &accent);
 
     // Stays right without an item, and after the item has been destroyed.
@@ -61,11 +63,14 @@ public:
     QString linkQuery() const { return m_linkQuery; }
     int linkStart() const { return m_linkStart; }
     Q_INVOKABLE void endLinking();
-    // The link around a position as {text, start, end, exists}, brackets included; empty if none.
+    // The link around a position; empty if none. Always {start, end, from, to}: all of it, and the
+    // words that show. To a page also {text, exists}, to the web {url}.
     Q_INVOKABLE QVariantMap linkAt(int position) const;
 
     // The text it is shown in, for whatever is laid over it; null without an item.
     QTextDocument *document() const;
+    // Whether a line shows how it is written, as the one with the caret does.
+    bool showsSigns(int position) const { return m_highlighter.showsSigns(position); }
     int taskWidth() const { return m_highlighter.taskWidth(); }
     // Ticks the task whose box begins there, or takes the tick back; the caret stays.
     Q_INVOKABLE bool toggleTask(int position);
@@ -80,12 +85,14 @@ signals:
     void linkChosen();                        // take the current one
     void linkClosed(const QString &text);     // by typing "]]"
     void linkFollowed(const QString &text);   // Ctrl+Enter in a link
+    void webFollowed(const QString &address);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     Q_SLOT void restyleTasks();
+    Q_SLOT void followCaret(); // whose surroundings show their signs
     void applyLineHeight();
     void readBack();
     void startLinking();
@@ -103,6 +110,8 @@ private:
     bool m_linkChoices = false;
     int m_lineHeight = 38;
     int m_textSize = 22;
+    bool m_plain = false;
+    bool m_pressed = false; // by the mouse
 };
 
 }

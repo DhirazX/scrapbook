@@ -12,13 +12,15 @@ ApplicationWindow {
     color: Theme.paper
 
     required property bool devBuild
-    required property string launchCommand // "board" (a new page), "journal" or ""
+    required property string launchCommand // "board" (a new page), "journal", "file:" and a path, or ""
 
-    enum Section { Pages, Journal, Calendar, Options }
+    enum Section { Pages, Journal, Calendar, Options, File }
     property int section: Main.Pages
     property int cameFrom: Main.Pages // where the settings lead back to
     property bool closeAnyway: false
     readonly property PageView page: pageLoader.item as PageView
+    readonly property FileView file: fileLoader.item as FileView // a text file, once one was opened
+    readonly property string fileName: file ? file.controller.name : ""
 
     // The sidebar moves the page aside. Where there is no room for both it lies over the
     // page instead, and only while it is being used: such a window never starts out covered.
@@ -79,7 +81,7 @@ ApplicationWindow {
     // Asked for on the command line, by this launch or a later one.
     function run(command: string) {
         // Or a popup would stay on top, with the keys going to the page behind it.
-        for (const panel of [search, shortcuts, exporting, unsaved]) {
+        for (const panel of [search, shortcuts, exporting, paging, unsaved]) {
             if (panel.item)
                 panel.item.close()
         }
@@ -92,17 +94,66 @@ ApplicationWindow {
         } else if (command === "journal") {
             go(Main.Journal)
             journal.controller.openToday()
+        } else if (command.startsWith("file:")) {
+            openFile(decodeURIComponent(command.slice(5)))
         }
+    }
+
+    // Files that are not ours: opened where they are, one at a time.
+    function openFile(path: string) {
+        uncover()
+        fileLoader.active = true
+        file.controller.open(path) // if the one that is open cannot be saved, it stays and says so
+        go(Main.File)
+        file.focusEditor()
+    }
+    property var fileDialog: null // made when first asked for, as it would slow every launch down
+    function chooseFile() {
+        uncover()
+        if (!fileDialog) {
+            fileDialog = Qt.createQmlObject("import QtQuick.Dialogs\nFileDialog {}", window.contentItem, "TextFilePicker")
+            fileDialog.title = qsTr("Open a text file")
+            fileDialog.nameFilters = [qsTr("Text") + " (*.md *.markdown *.mdown *.mkd *.txt *.MD *.TXT)", qsTr("All files") + " (*)"]
+            fileDialog.accepted.connect(() => window.openFile(window.localPath(fileDialog.selectedFile)))
+        }
+        fileDialog.open()
+    }
+    function localPath(location: url): string { return decodeURIComponent(location.toString().replace(/^file:\/\//, "")) }
+    function closeFile() {
+        if (!file.controller.close())
+            return // why is shown there
+        go(Main.Pages)
+        focusPage()
+    }
+    // A copy of the file as a page of its own; the file stays where it is, as last saved.
+    function makePage(sides: int) {
+        const name = file.controller.baseName, notes = file.writtenText()
+        file.flush() // if it cannot be, the page has it all
+        pageLoader.active = true
+        page.canvas.finishPictures()
+        const why = page.library.newPageFrom(name, notes)
+        if (why !== "") {
+            paging.show()
+            paging.item.problem = why
+            return
+        }
+        Settings.setSides(page.library.boardId, sides)
+        file.controller.close(true)
+        go(Main.Pages)
+        focusPage()
     }
     function flushAll(): bool {
         // Both always run; a problem in one must not leave the other unsaved.
         const journalSaved = journal.flush()
         const pageSaved = !page || page.flush()
+        const fileSaved = !file || file.flush()
         if (!journalSaved)
             go(Main.Journal)
         else if (!pageSaved)
             go(Main.Pages)
-        return journalSaved && pageSaved
+        else if (!fileSaved)
+            go(Main.File)
+        return journalSaved && pageSaved && fileSaved
     }
 
     Component.onCompleted: {
@@ -120,8 +171,12 @@ ApplicationWindow {
             journal.refresh()
             if (page)
                 page.refresh()
+            if (file)
+                file.controller.refresh()
         } else {
             journal.flush()
+            if (file)
+                file.flush()
             if (page)
                 page.save()
         }
@@ -140,6 +195,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+T"; enabled: window.section !== Main.Journal; onActivated: window.run("journal") }
     Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar && !sidebar.activeFocus; onActivated: window.go(Main.Journal) }
     Shortcut { sequence: "Escape"; enabled: window.section === Main.Options && !window.covered && !sidebar.activeFocus; onActivated: window.closeSettings() }
+    Shortcut { sequences: [StandardKey.Open]; onActivated: window.chooseFile() }
     Shortcut { sequences: [StandardKey.New]; onActivated: window.run("board") }
     Shortcut { sequence: "Ctrl+B"; onActivated: if (window.sidebarOpen) window.closeSidebar(); else window.openSidebar(false) }
     Shortcut { sequence: "Ctrl+P"; onActivated: window.openSidebar(true) }
@@ -318,6 +374,37 @@ ApplicationWindow {
                 onClicked: window.run("board")
             }
         }
+        Row {
+            id: fileNav
+            anchors.verticalCenter: parent.verticalCenter
+            x: nav.place(width)
+            visible: window.section === Main.File
+            spacing: 2
+            TextButton {
+                anchors.verticalCenter: parent.verticalCenter
+                text: window.fileName
+                width: Math.max(0, Math.min(implicitWidth, nav.to - nav.from - (keepPage.visible ? keepPage.width : 0) - shutFile.width - 2 * fileNav.spacing))
+                font.pixelSize: Theme.px(21)
+                highlighted: true
+                tip: window.file ? window.file.controller.path : ""
+                onClicked: window.focusPage()
+            }
+            TextButton {
+                id: keepPage
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("make it a page")
+                tip: qsTr("A copy, with a whiteboard. The file stays as it is.")
+                visible: nav.roomy && window.file !== null && window.file.controller.state !== FileController.Unreadable
+                onClicked: window.makePage(Settings.Both)
+            }
+            IconButton {
+                id: shutFile
+                anchors.verticalCenter: parent.verticalCenter
+                icon.name: "close"; iconSize: 18
+                text: qsTr("Close the file (Ctrl+W)")
+                onClicked: window.closeFile()
+            }
+        }
         InkText {
             anchors.verticalCenter: parent.verticalCenter
             x: nav.place(width)
@@ -404,6 +491,19 @@ ApplicationWindow {
             }
         }
         Loader {
+            id: fileLoader
+            anchors.fill: parent
+            active: false
+            enabled: window.section === Main.File
+            visible: window.section === Main.File
+            onVisibleChanged: if (visible) fileIn.restart()
+            FadeIn { id: fileIn; target: fileLoader }
+            sourceComponent: FileView {
+                onCloseWanted: window.closeFile()
+                onPageWanted: sides => { if (sides === Settings.WritingOnly) window.makePage(sides); else paging.ask(sides) }
+            }
+        }
+        Loader {
             id: calendarLoader
             anchors.fill: parent
             active: false
@@ -478,6 +578,10 @@ ApplicationWindow {
                 openDay: window.section === Main.Journal ? journal.controller.day : ""
                 inCalendar: window.section === Main.Calendar
                 inSettings: window.section === Main.Options
+                fileName: window.fileName
+                inFile: window.section === Main.File
+                onFileWanted: { window.go(Main.File); window.file.focusEditor() }
+                onOpenWanted: window.chooseFile()
                 today: journal.controller.today
                 marked: journal.controller.daysWithEntries
                 onPagePicked: id => { window.go(Main.Pages); window.page.openPage(id) }
@@ -521,6 +625,8 @@ ApplicationWindow {
             page.refocus()
         else if (section === Main.Journal)
             journal.focusEditor()
+        else if (section === Main.File)
+            file.focusEditor()
         else if (section === Main.Calendar)
             calendarLoader.item.show()
         else
@@ -537,12 +643,14 @@ ApplicationWindow {
     }
 
     readonly property bool exportable: section === Main.Pages ? page !== null && page.library.editable
+        : section === Main.File ? file !== null && file.controller.state !== FileController.Unreadable
         : section === Main.Journal && journal.controller.state !== JournalController.Unreadable
     function openExport() {
         uncover()
         const day = journal.controller
         exporting.active = true
         exporting.item.show(section === Main.Pages ? page.subject()
+            : section === Main.File ? { name: file.controller.baseName, notes: file.writtenText(), document: null, pictureFolder: "", day: false, file: true, what: Exporter.Writing }
             : { name: day.day, notes: "# " + day.title + "\n\n" + journal.writtenText(), document: null, pictureFolder: "", day: true, what: Exporter.Writing })
     }
 
@@ -576,6 +684,51 @@ ApplicationWindow {
         sourceComponent: ExportPanel {
             parent: window.contentItem
             onClosed: window.focusPage()
+        }
+    }
+
+    Panel { // a file has no whiteboard
+        id: paging
+        function ask(sides: int) { active = true; item.sides = sides; item.problem = ""; item.open() }
+        sourceComponent: Popup {
+            id: question
+            property int sides: Settings.Both
+            property string problem: ""
+            parent: window.contentItem
+            anchors.centerIn: parent
+            modal: true
+            focus: true
+            padding: 24
+            enter: PopIn {}
+            onClosed: window.focusPage()
+            background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 10 }
+            function make() { close(); window.makePage(sides) }
+            contentItem: Column {
+                spacing: 14
+                focus: true
+                Keys.onReturnPressed: question.make()
+                Keys.onEnterPressed: question.make()
+                InkText {
+                    width: Math.min(implicitWidth, 440)
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: question.problem !== "" ? question.problem : qsTr("A text file has no room for a whiteboard.")
+                    font.pixelSize: Theme.px(21)
+                }
+                InkText {
+                    width: 440
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: qsTr("Make it a page and you can draw beside it. The page is a copy: %1 stays where it is, with what you wrote so far.").arg(window.fileName)
+                    font.pixelSize: Theme.px(17)
+                    color: Theme.faint
+                }
+                Row {
+                    spacing: 20
+                    TextButton { leftPadding: 0; highlighted: true; text: question.problem !== "" ? qsTr("try again") : qsTr("make it a page"); onClicked: question.make() }
+                    TextButton { text: qsTr("stay with the file"); onClicked: question.close() }
+                }
+            }
         }
     }
 

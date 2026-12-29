@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// Links between pages, laid over the text they are in: following, picking and dropping
-// them, and below the text the pages that link here.
+// Links between pages, laid over the text they are in: picking and dropping them,
+// and below the text the pages that link here.
 Item {
     id: links
     required property TextEdit editor
@@ -10,57 +10,10 @@ Item {
     required property Flickable scroller // what the text scrolls in
     readonly property MarkdownEditor markdown: library.notes
     readonly property real bottomEdge: from.visible ? from.y + from.height + Theme.lineHeight : 0
-    signal linkWanted(string text)
     signal pageWanted(string id)
-
-    // The link whose name is really under this point, not just the nearest one.
-    function linkUnder(x: real, y: real): var {
-        const at = editor.positionAt(x, y)
-        const link = markdown.linkAt(at)
-        if (link.text === undefined || at < link.start + 2 || at > link.end - 2)
-            return null
-        const r = editor.positionToRectangle(at)
-        const off = x - r.x
-        const near = y >= r.y && y <= r.y + r.height && Math.abs(off) <= Theme.writingSize
-        return near && !(at === link.start + 2 && off < 0) && !(at === link.end - 2 && off > 0) ? link : null
-    }
-
-    HoverHandler {
-        id: over
-        property var link: null
-        cursorShape: link !== null ? Qt.PointingHandCursor : Qt.IBeamCursor
-        onPointChanged: {
-            const found = hovered ? links.linkUnder(point.position.x, point.position.y) : null
-            if (found?.start !== link?.start || found?.text !== link?.text)
-                link = found
-        }
-        onHoveredChanged: if (!hovered) link = null
-    }
-
-    // A click opens a link, except one that is being edited: with the caret in it, a click
-    // places the caret as usual. Ctrl+click always opens.
-    TapHandler {
-        id: tap
-        // Of the text itself. On this layer above it, the handler would keep every press from
-        // the text, and no click could place the caret or clear a selection.
-        parent: links.editor
-        property int caretBefore: 0
-        acceptedButtons: Qt.LeftButton
-        gesturePolicy: TapHandler.DragThreshold
-        onPressedChanged: if (pressed) caretBefore = links.editor.cursorPosition // the editor moves it next
-        onTapped: point => {
-            const link = links.linkUnder(point.position.x, point.position.y)
-            if (!link || point.modifiers & (Qt.ShiftModifier | Qt.AltModifier))
-                return
-            const editing = links.editor.activeFocus && caretBefore > link.start && caretBefore < link.end
-            if (!editing || point.modifiers & Qt.ControlModifier)
-                Qt.callLater(links.linkWanted, link.text) // once the editor is done with the click
-        }
-    }
 
     Connections {
         target: links.markdown
-        function onLinkFollowed(text) { Qt.callLater(links.linkWanted, text) }
         function onLinkingChanged() {
             if (links.markdown.linking)
                 picker.active = true
@@ -77,31 +30,6 @@ Item {
         id: picker
         active: false
         sourceComponent: LinkPicker { editor: links.editor; library: links.library; scroller: links.scroller }
-    }
-
-    // Made when first needed, to keep startup fast.
-    Loader {
-        id: hint
-        active: false
-        readonly property bool wanted: over.link !== null
-        onWantedChanged: if (wanted) active = true
-        sourceComponent: ToolTip {
-            parent: links
-            visible: hint.wanted
-            delay: 600
-            padding: 6
-            horizontalPadding: 10
-            onAboutToShow: {
-                if (!over.link)
-                    return
-                const r = links.editor.positionToRectangle(over.link.start)
-                x = r.x
-                y = r.y + r.height + 4
-                label.text = over.link.exists ? qsTr("Click to open (Ctrl+Enter)") : qsTr("Click to make this page (Ctrl+Enter)")
-            }
-            contentItem: InkText { id: label; font.pixelSize: Theme.px(15) }
-            background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 7 }
-        }
     }
 
     // A page dragged here, from the list of pages, becomes a link to it.

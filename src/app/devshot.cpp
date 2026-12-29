@@ -3,6 +3,7 @@
 #include "common/paths.h"
 
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QDropEvent>
@@ -29,11 +30,27 @@ Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, con
 
 namespace scrapbook {
 
+class OpenedLinks : public QObject
+{
+    Q_OBJECT
+public:
+    Q_SLOT void note(const QUrl &url)
+    {
+        QFile file(qEnvironmentVariable("SCRAPBOOK_SHOT") + QStringLiteral(".opened"));
+        if (file.open(QIODevice::Append))
+            file.write(url.toEncoded() + '\n');
+    }
+};
+
 void setUpDevShot(QQuickWindow *window)
 {
     const QString path = qEnvironmentVariable("SCRAPBOOK_SHOT");
     if (!isDevBuild() || path.isEmpty())
         return;
+    // A test must not open a browser: what would be opened is written down instead.
+    static OpenedLinks opened;
+    for (const char *scheme : {"http", "https", "mailto"})
+        QDesktopServices::setUrlHandler(QLatin1String(scheme), &opened, "note");
     const QStringList keys = qEnvironmentVariable("SCRAPBOOK_KEYS").split(u',', Qt::SkipEmptyParts);
     int delay = 500; // precise timers below: coarse ones can fire out of order
     for (const QString &name : keys) {
@@ -130,7 +147,7 @@ void setUpDevShot(QQuickWindow *window)
                 return;
             const auto combo = sequence[0];
             // Only letters and the like carry text; a named key such as F12 must not type its name.
-            const QString text = combo.keyboardModifiers() || name.size() != 1 ? QString() : name.toLower();
+            const QString text = combo.keyboardModifiers() ? QString() : name == u"Space" ? QStringLiteral(" ") : name.size() != 1 ? QString() : name.toLower();
             for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease})
                 qt_handleKeyEvent(window, type, combo.key(), combo.keyboardModifiers(), text);
         });
@@ -143,3 +160,5 @@ void setUpDevShot(QQuickWindow *window)
 }
 
 }
+
+#include "devshot.moc"

@@ -11,6 +11,8 @@ FocusScope {
     property string openDay: ""
     property bool inCalendar: false
     property bool inSettings: false
+    property string fileName: "" // of a text file that is open, if any
+    property bool inFile: false
     required property string today // "yyyy-MM-dd"
     required property list<string> marked // days with an entry
     readonly property BoardLibrary library: page ? page.library : null
@@ -22,6 +24,8 @@ FocusScope {
     signal searchWanted()
     signal calendarWanted()
     signal settingsWanted()
+    signal fileWanted() // the one that is open
+    signal openWanted() // another
     signal exportWanted(string id)
     signal finished() // done here; the keyboard belongs to the page again
     signal pageDragged() // out of the list
@@ -178,8 +182,16 @@ FocusScope {
     Column {
         id: top
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-        Entry { id: newRow; icon.name: "plus"; text: qsTr("new page"); tip: qsTr("Ctrl+N"); above: newRow; below: searchRow; onClicked: bar.newWanted() }
-        Entry { id: searchRow; icon.name: "search"; text: qsTr("search"); tip: qsTr("Ctrl+F"); above: newRow; onClicked: bar.searchWanted() }
+        Entry { id: newRow; icon.name: "plus"; text: qsTr("new page"); tip: qsTr("Ctrl+N"); above: newRow; below: searchRow; onClicked: bar.newWanted()
+            IconButton {
+                anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
+                icon.name: "folder"; iconSize: 20
+                text: qsTr("Open a text file (Ctrl+O)")
+                onClicked: bar.openWanted()
+            }
+        }
+        Entry { id: searchRow; icon.name: "search"; text: qsTr("search"); tip: qsTr("Ctrl+F"); above: newRow; below: fileRow.visible ? fileRow : null; onClicked: bar.searchWanted() }
+        Entry { id: fileRow; visible: bar.fileName !== ""; icon.name: "text"; text: bar.fileName; open: bar.inFile; above: searchRow; onClicked: bar.fileWanted() }
     }
 
     ListView {
@@ -202,13 +214,13 @@ FocusScope {
 
         function enter(first: bool) {
             if (count === 0) {
-                (first ? todayRow : searchRow).forceActiveFocus()
+                (first ? todayRow : fileRow.visible ? fileRow : searchRow).forceActiveFocus()
                 return
             }
             currentIndex = first ? 0 : count - 1
             forceActiveFocus()
         }
-        Keys.onUpPressed: if (currentIndex > 0) decrementCurrentIndex(); else searchRow.forceActiveFocus()
+        Keys.onUpPressed: if (currentIndex > 0) decrementCurrentIndex(); else (fileRow.visible ? fileRow : searchRow).forceActiveFocus()
         Keys.onDownPressed: if (currentIndex < count - 1) incrementCurrentIndex(); else todayRow.forceActiveFocus()
         Keys.onPressed: event => {
             const row = currentItem as PageRow

@@ -369,6 +369,44 @@ FocusScope {
 
             Line {}
             Setting {
+                label: qsTr("width")
+                Repeater {
+                    model: [qsTr("normal"), qsTr("wide"), qsTr("full")]
+                    Choice {
+                        id: breadth
+                        required property int index
+                        required property string modelData
+                        name: modelData
+                        active: Settings.writingWidth === index
+                        width: 54; height: 34
+                        anchors.verticalCenter: parent.verticalCenter
+                        onClicked: Settings.writingWidth = index
+                        background: Rectangle {
+                            radius: 5
+                            color: Theme.paper
+                            border.width: breadth.active ? 2 : 1
+                            border.color: breadth.active ? Theme.accent : breadth.hovered ? Theme.faint : Theme.rule
+                            Behavior on border.color { ColorAnimation { duration: 150 } }
+                        }
+                        contentItem: Item { // a few lines of writing, as wide as they would be
+                            Repeater {
+                                model: 4
+                                Rectangle {
+                                    required property int index
+                                    readonly property int room: [20, 32, 46][breadth.index]
+                                    x: (54 - room) / 2; y: 8 + index * 6
+                                    width: index === 3 ? room * 0.6 : room
+                                    height: 1
+                                    color: breadth.active ? Theme.accent : Theme.marker
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Line {}
+            Setting {
                 label: qsTr("accent")
                 Repeater {
                     model: [qsTr("rust"), qsTr("moss"), qsTr("ocean"), qsTr("plum")]

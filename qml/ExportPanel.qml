@@ -23,6 +23,7 @@ Popup {
     property string pictureFolder
     property bool hasWriting: false
     property bool hasDrawing: false
+    property bool file: false // text from elsewhere, which has none either
     property bool day: false // of the journal, which has no whiteboard
     readonly property bool nothing: !hasWriting && !hasDrawing
     readonly property bool done: exporter.result !== ""
@@ -51,6 +52,7 @@ Popup {
         document = subject.document
         pictureFolder = subject.pictureFolder
         day = subject.day
+        file = subject.file === true
         // A title alone is not writing yet.
         hasWriting = /\n[^]*\S/.test(notes)
         hasDrawing = document !== null && !document.empty
@@ -169,7 +171,7 @@ Popup {
             Keys.onReturnPressed: panel.start()
             Keys.onEnterPressed: panel.start()
 
-            InkText { text: panel.day ? qsTr("export this day") : qsTr("export this page"); font.pixelSize: Theme.px(25); color: Theme.accent; bottomPadding: 6 }
+            InkText { text: panel.day ? qsTr("export this day") : panel.file ? qsTr("export this text") : qsTr("export this page"); font.pixelSize: Theme.px(25); color: Theme.accent; bottomPadding: 6 }
 
             InkText {
                 visible: panel.nothing
@@ -185,9 +187,9 @@ Popup {
                 width: parent.width
                 spacing: 6
 
-                Label { visible: !panel.day; text: qsTr("what") }
+                Label { visible: !panel.day && !panel.file; text: qsTr("what") }
                 Choices {
-                    visible: !panel.day
+                    visible: !panel.day && !panel.file
                     model: [[Exporter.Writing, qsTr("writing"), panel.hasWriting], [Exporter.Both, qsTr("both"), panel.hasWriting && panel.hasDrawing], [Exporter.Drawing, qsTr("whiteboard"), panel.hasDrawing]]
                     picked: panel.what
                     onChosen: value => panel.choose(value)
