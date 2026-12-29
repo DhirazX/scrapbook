@@ -66,6 +66,7 @@ public:
     // The link around a position; empty if none. Always {start, end, from, to}: all of it, and the
     // words that show. To a page also {text, exists}, to the web {url}.
     Q_INVOKABLE QVariantMap linkAt(int position) const;
+    Q_INVOKABLE void copyToClipboard(const QString &text) const;
 
     // The text it is shown in, for whatever is laid over it; null without an item.
     QTextDocument *document() const;

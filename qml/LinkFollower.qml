@@ -53,6 +53,50 @@ Item {
                 Qt.callLater(link.url ? links.openWeb : links.pageWanted, link.url || link.text) // once the editor is done with the click
         }
     }
+    // A right click offers to copy it.
+    TapHandler {
+        parent: links.editor
+        acceptedButtons: Qt.RightButton
+        gesturePolicy: TapHandler.DragThreshold
+        onTapped: point => {
+            const link = links.linkUnder(point.position.x, point.position.y)
+            if (!link)
+                return
+            menu.active = true
+            menu.item.link = link
+            menu.item.popup(links, point.position.x, point.position.y)
+        }
+    }
+    Loader {
+        id: menu
+        active: false
+        sourceComponent: Menu {
+            id: choices
+            property var link: ({})
+            modal: true
+            dim: false
+            padding: 6
+            width: 160
+            enter: PopIn {}
+            exit: null
+            background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 10 }
+            component Choice: MenuItem {
+                id: choice
+                implicitHeight: 34
+                leftPadding: 10
+                background: Rectangle { radius: 7; color: choice.highlighted ? Theme.selection : "transparent" }
+                contentItem: Row {
+                    spacing: 11
+                    SketchIcon { anchors.verticalCenter: parent.verticalCenter; name: choice.icon.name; size: 19; color: choice.highlighted ? Theme.accent : Theme.faint }
+                    InkText { anchors.verticalCenter: parent.verticalCenter; text: choice.text; font.pixelSize: Theme.px(17) }
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+            // A link to a page is copied as it is written, to be pasted into other notes.
+            Choice { icon.name: "copy"; text: qsTr("copy link"); onTriggered: links.markdown.copyToClipboard(choices.link.url || "[[" + choices.link.text + "]]") }
+            Choice { icon.name: "right"; text: qsTr("open"); onTriggered: Qt.callLater(choices.link.url ? links.openWeb : links.pageWanted, choices.link.url || choices.link.text) }
+        }
+    }
     Connections {
         target: links.markdown
         function onLinkFollowed(text) { Qt.callLater(links.pageWanted, text) }
@@ -67,7 +111,7 @@ Item {
         onWantedChanged: if (wanted) active = true
         sourceComponent: ToolTip {
             parent: links
-            visible: hint.wanted
+            visible: hint.wanted && !menu.item?.visible
             delay: 600
             padding: 6
             horizontalPadding: 10

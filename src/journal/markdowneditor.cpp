@@ -3,6 +3,8 @@
 #include "journal/linktext.h"
 #include "journal/listediting.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQuickTextDocument>
 #include <QTextBlock>
@@ -242,6 +244,8 @@ QVariantMap MarkdownEditor::linkAt(int position) const
     }
     return {};
 }
+
+void MarkdownEditor::copyToClipboard(const QString &text) const { QGuiApplication::clipboard()->setText(text); }
 
 bool MarkdownEditor::handleLinkKey(const QKeyEvent &key)
 {

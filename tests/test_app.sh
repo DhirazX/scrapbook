@@ -617,6 +617,9 @@ wait
 # Links to the web open with a click, but not while they are being edited.
 (   opens weblink a.md 'x\n\nhttps://a.b/c and [words](https://d.e)' "$f,click:310:169,$f,click:500:300,$f,click:500:169,$f"
     expect web_links_open "$(tr '\n' ' ' < "$work/weblink/shot.png.opened")$(cat "$work/weblink/a.md" | wc -l)" "https://a.b/c https://d.e 2" ) &
+(   # Copied by a right click, from an address and from words; the keyboard is back in the text after.
+    opens webcopy a.md 'x\n\nhttps://a.b/c and [words](https://d.e)' "$f,rclick:500:169,$f,click:540:192,$f,Ctrl+End,Return,Ctrl+V,F12,rclick:310:169,$f,click:350:192,$f,Ctrl+V,F12,z,$f"
+    expect link_copied "$(tail -n 1 "$work/webcopy/a.md") $(ls "$work/webcopy" | grep -c opened)" "https://d.ehttps://a.b/cz 0" ) &
 (   opens webkey a.md 'https://a.b/c' "$f,Right,Right,Ctrl+Return,F12,click:310:93,$f,y"
     expect web_link_by_keys "$(cat "$work/webkey/shot.png.opened") $(grep -c y "$work/webkey/a.md")" "https://a.b/c 1" ) &
 (   again wide "a,$f" --board; printf '[General]\nwritingWidth=Full\nsidebarOpen=false\n' > "$work/wide/settings.ini"
