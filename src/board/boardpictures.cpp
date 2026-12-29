@@ -83,7 +83,7 @@ QList<Source> sourcesIn(const QMimeData &data)
 {
     QList<Source> sources;
     for (const QString &path : localFiles(data))
-        sources.append({path, {}, {}});
+        sources.append(Source{path, {}, {}});
     if (!sources.isEmpty() || !offersPicture(data) || hasWords(data))
         return sources;
     for (const auto &[mime, suffix] : kFormats)

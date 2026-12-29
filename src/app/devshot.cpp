@@ -5,6 +5,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QDropEvent>
 #include <QFile>
@@ -15,6 +16,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QQuickWindow>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 #include <QWheelEvent>
@@ -52,6 +54,15 @@ void setUpDevShot(QQuickWindow *window)
     for (const char *scheme : {"http", "https", "mailto"})
         QDesktopServices::setUrlHandler(QLatin1String(scheme), &opened, "note");
     const QStringList keys = qEnvironmentVariable("SCRAPBOOK_KEYS").split(u',', Qt::SkipEmptyParts);
+    // For docs/make_pictures.py: a picture every 40 ms, named by the time.
+    if (const QString film = qEnvironmentVariable("SCRAPBOOK_FILM"); !film.isEmpty()) {
+        auto *camera = new QTimer(window);
+        QObject::connect(camera, &QTimer::timeout, window, [window, film] {
+            const QString file = QStringLiteral("%1/%2.jpg").arg(film).arg(QDateTime::currentMSecsSinceEpoch());
+            QThreadPool::globalInstance()->start([image = window->grabWindow(), file] { image.save(file, "JPG", 96); });
+        });
+        camera->start(40);
+    }
     int delay = 500; // precise timers below: coarse ones can fire out of order
     for (const QString &name : keys) {
         QTimer::singleShot(delay, Qt::PreciseTimer, window, [window, name] {

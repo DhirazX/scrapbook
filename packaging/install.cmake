@@ -5,7 +5,7 @@ install(TARGETS scrapbook RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 # Filled in at install time, so `cmake --install --prefix` also gets a correct path.
 install(CODE "
     get_filename_component(SCRAPBOOK_EXEC
-        \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/scrapbook\" ABSOLUTE)
+        \"${CMAKE_INSTALL_BINDIR}/scrapbook\" ABSOLUTE BASE_DIR \"\${CMAKE_INSTALL_PREFIX}\") # Nix gives a whole path
     configure_file(\"${CMAKE_CURRENT_LIST_DIR}/scrapbook.desktop.in\"
         \"${CMAKE_CURRENT_BINARY_DIR}/scrapbook.desktop\" @ONLY)
 ")

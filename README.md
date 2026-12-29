@@ -2,6 +2,8 @@
 
 A small, offline app for thinking on Linux, in a handwriting font (or a serif, or a Nerd Font).
 
+![Typing notes, drawing next to them, and dragging words onto the whiteboard](docs/scrapbook.gif)
+
 - **Pages:** notes on the left, a sketchy whiteboard on the right. Make one whenever you have something to work out.
 - **Pictures:** paste or drop them onto the whiteboard, or press I to choose files.
 - **Links:** type `[[` in the notes to link to another page; click a link to go there. Renaming pages never breaks them.
@@ -19,6 +21,12 @@ A small, offline app for thinking on Linux, in a handwriting font (or a serif, o
 
 Everything saves by itself, to plain files on your computer.
 
+| A page | The journal |
+| --- | --- |
+| ![Notes on the left, a whiteboard on the right](docs/page.png) | ![One day of the journal](docs/journal.png) |
+
+![The same page in dark mode](docs/dark.png)
+
 ## Install or update
 
 Needs Qt 6.11, CMake 3.24, Ninja and a C++20 compiler. On Fedora:
@@ -34,6 +42,23 @@ cmake --preset install && cmake --build --preset install && cmake --install buil
 ```
 
 This installs into `~/.local`. Open **scrapbook** from your app launcher.
+
+## With Nix
+
+Try it without installing, or install it into your profile:
+
+```
+nix run github:DhirazX/scrapbook
+nix profile install github:DhirazX/scrapbook
+```
+
+On NixOS, add `inputs.scrapbook.url = "github:DhirazX/scrapbook";` to your flake, and
+`inputs.scrapbook.packages.${pkgs.stdenv.hostPlatform.system}.default` to `environment.systemPackages`.
+While the repository is private, use `git+ssh://git@github.com/DhirazX/scrapbook` as the address instead.
+`nix develop` has everything to work on it. All of this needs flakes turned on.
+
+To download it ready-made instead of compiling it, run `cachix use dhirazx` first, and leave the flake's own
+`nixpkgs` as it is (no `follows`).
 
 ## Uninstall
 

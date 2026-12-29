@@ -81,7 +81,7 @@ void MarkdownEditor::readBack()
     emit edited();
 }
 
-void MarkdownEditor::load(const QString &text, bool readOnly)
+void MarkdownEditor::load(const QString &text, bool readOnly, int caret)
 {
     endLinking();
     m_readOnly = readOnly;
@@ -90,19 +90,21 @@ void MarkdownEditor::load(const QString &text, bool readOnly)
     if (!doc)
         return;
     m_loading = true;
+    emit loadStarted();
     // Load through the TextEdit, not the document: only then does Qt notice long
     // text and draw just the visible part (1.4 ms instead of 28 ms per key).
     // Cleared first, because it ignores text differing only in kinds of space.
     m_item->setProperty("text", QString());
     m_item->setProperty("text", text);
     applyLineHeight(); // and forget the previous text's undo history
-    m_item->setProperty("cursorPosition", doc->characterCount() - 1);
+    setCaret(caret < 0 ? doc->characterCount() - 1 : caret);
     m_item->setProperty("readOnly", readOnly);
     followCaret();
     // As the editor holds it, so only real edits count as changes.
     m_text = doc->toRawText();
     m_text.replace(QChar::ParagraphSeparator, u'\n');
     m_loading = false;
+    emit loadEnded();
 }
 
 void MarkdownEditor::replaceStart(qsizetype length, const QString &with)
@@ -384,6 +386,7 @@ bool MarkdownEditor::eventFilter(QObject *watched, QEvent *event)
         QMetaObject::invokeMethod(m_item, "select", cursor.anchor(), cursor.position());
     else
         m_item->setProperty("cursorPosition", cursor.position());
+    emit caretUsed();
     return true;
 }
 

@@ -23,11 +23,42 @@ Item {
     signal pageWanted(string id)
     signal typed() // the user pressed a key that writes
 
-    function scrollToTop() { page.contentY = 0 }
+    // Called with what is now shown. It is seen from the top, unless it was edited since the app was
+    // started: then from there. The caret of a text only looked at waits unseen at its end, and
+    // the view stays where it is until the caret is used.
+    property string shown: ""
+    property var places: ({})
+    function arrive(what: string, atEnd: bool) {
+        if (what === shown)
+            return // only a newer version of it
+        shown = what
+        page.resting = places[what] === undefined && !atEnd
+        page.contentY = 0
+        if (page.resting)
+            return
+        editor.cursorPosition = Math.min(editor.length, places[what] ?? editor.length)
+        const r = editor.cursorRectangle
+        page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, editor.y + r.y - page.height / 2))
+        page.reveal(r)
+    }
+    function showCaret() { page.resting = false; page.reveal(editor.cursorRectangle) }
+    function keepPlace(what: string) { if (what === shown) places[what] = editor.cursorPosition }
+    Connections {
+        target: area.markdown
+        property real seenFrom
+        function onLoadStarted() { seenFrom = page.contentY; page.still = true }
+        function onLoadEnded() {
+            page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, seenFrom))
+            page.still = false
+        }
+        function onEdited() { if (editor.activeFocus) Qt.callLater(area.keepPlace, area.shown) }
+        function onCaretUsed() { area.showCaret() }
+    }
     function turnPage() { turning.restart() }
     function select(position: int, length: int) {
         editor.select(position, position + length)
         editor.forceActiveFocus()
+        showCaret()
     }
 
     // A step larger (1), smaller (-1) or back to normal (0), with what is being read staying put.
@@ -80,8 +111,9 @@ Item {
         SmoothScroll { flick: page; bar: page.ScrollBar.vertical }
 
         property bool still: false
+        property bool resting: false // see arrive()
         function reveal(r) {
-            if (still)
+            if (still || resting)
                 return
             const margin = Theme.lineHeight
             const top = r.y < margin / 2 ? 0 : editor.y + r.y // the first line brings the head along
@@ -118,7 +150,12 @@ Item {
             selectedTextColor: color
             focus: true
             onCursorRectangleChanged: page.reveal(cursorRectangle)
+            onCursorPositionChanged: if (page.resting && !page.still && activeFocus) area.showCaret()
             Keys.onPressed: event => {
+                // Arrows start from what is seen, not from a caret far below.
+                if (page.resting && editor.y + cursorRectangle.y > page.contentY + page.height && !(event.modifiers & Qt.ControlModifier)
+                        && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key))
+                    cursorPosition = positionAt(0, Math.max(0, page.contentY - y) + 1)
                 event.accepted = event.matches(StandardKey.Paste) && area.pictures !== null && !readOnly && area.pictures.pastePictures()
                 if (event.text !== "" && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)))
                     area.typed()

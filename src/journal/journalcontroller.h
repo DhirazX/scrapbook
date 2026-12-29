@@ -82,7 +82,7 @@ signals:
 
 private:
     QString text() const { return m_editor.text(); }
-    void show(const JournalStore::Entry &entry);
+    void show(const JournalStore::Entry &entry, int caret = -1);
     bool mayOpen(QDate date) const;
     void listDays();
     void onEdited();

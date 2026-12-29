@@ -47,8 +47,8 @@ public:
 
     // Stays right without an item, and after the item has been destroyed.
     QString text() const { return m_text; }
-    // Replaces the text without announcing an edit; forgets undo. The caret goes to the end.
-    void load(const QString &text, bool readOnly = false);
+    // Replaces the text without announcing an edit; forgets undo. The caret goes to the end if none is given.
+    void load(const QString &text, bool readOnly = false, int caret = -1);
     // Changes the first line as an edit that can be undone; the caret stays with its text.
     void replaceStart(qsizetype length, const QString &with);
     // Any other change of ours: one undo step, with the caret after it.
@@ -78,6 +78,9 @@ public:
 
 signals:
     void edited(); // by the user; the text really differs
+    void loadStarted();
+    void loadEnded();
+    void caretUsed(); // by a key that is dealt with here
     void itemChanged();
     void metricsChanged();
     void linkingChanged();

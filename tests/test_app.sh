@@ -607,6 +607,25 @@ opens() { # name, file, content, keys
 (   opens fileclose a.md 'one' "$f,x,Ctrl+W,$f,y"
     expect file_closes "$(cat "$work/fileclose/a.md") $(notes fileclose)" "xone y" ) &
 wait
+# Pages longer than the window: seen from the top, or from where they were edited.
+tall() { # name: page "b" is open, "a" is the older one
+    mkdir -p "$work/$1/boards"
+    for n in a b; do
+        printf '{"version":2,"name":"%s","notes":"# %s%s","elements":[]}' $n $n "$(for i in $(seq 10 69); do printf '\\nline%s' $i; done)" > "$work/$1/boards/2026010$([ $n = a ] && echo 1 || echo 2)-000000-$n.json"
+    done
+    printf '[General]\nsidebarOpen=false\nlastBoard=20260102-000000-b\n' > "$work/$1/settings.ini"
+}
+changed() { cat "$work/$1"/boards/*.json | grep -o 'line[0-9]*[x-z][0-9x-z]*\|[x-z][a-z]*line[0-9]*' | tr '\n' ' '; }
+(   tall topclick; again topclick "$f,click:300:131,$f,x,$f"
+    expect page_opens_at_the_top "$(changed topclick)" "line10x " ) &
+(   tall toptype; again toptype "$f,x,$f,click:300:131,F12,y,$f"
+    expect typing_goes_on_at_the_end "$(changed toptype | grep -c line69x)$(changed toptype | grep -c line10y)" "10" ) &
+(   tall toparrow; again toparrow "$f,Down,End,x,$f"
+    expect arrows_start_in_view "$(changed toparrow)" "line10x " ) &
+(   # Leafing away and back: from the top if only read, but where it was if edited.
+    tall topback; again topback "$f,Alt+Left,$f,Alt+Right,$f,click:300:169,F12,x,$f,Alt+Left,$f,click:300:131,F12,y,$f,Alt+Right,$f,z,$f"
+    expect edited_page_keeps_its_place "$(changed topback)" "line10y line11xz " ) &
+wait
 (   # A second launch hands the file over to the window that is open, here with an odd name.
     mkdir -p "$work/filetwo"; printf 'one' > "$work/filetwo/a b%20 ñ.md"; settle "$work/filetwo"
     { sleep 2; cd "$work/filetwo" && SCRAPBOOK_DATA=$work/filetwo timeout 10 "$app" "a b%20 ñ.md"; } &

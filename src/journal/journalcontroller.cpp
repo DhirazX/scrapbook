@@ -86,11 +86,11 @@ QString JournalController::title() const
     return QLocale().toString(m_date, format);
 }
 
-void JournalController::show(const JournalStore::Entry &entry)
+void JournalController::show(const JournalStore::Entry &entry, int caret)
 {
     m_quiet.stop();
     m_atMost.stop();
-    m_editor.load(entry.text, entry.status == ReadResult::Error);
+    m_editor.load(entry.text, entry.status == ReadResult::Error, caret);
     m_savedText = text(); // as the editor holds it, so only real edits count as changes
     m_fingerprint = entry.fingerprint;
     if (entry.status == ReadResult::Error)
@@ -267,9 +267,7 @@ void JournalController::refresh()
         setState(Conflict, tr("The file for this entry is gone. Your text is still here."));
         return;
     }
-    const int caret = m_editor.caret();
-    show(entry);
-    m_editor.setCaret(caret);
+    show(entry, m_editor.caret());
     noteEntry(!entry.text.trimmed().isEmpty());
 }
 

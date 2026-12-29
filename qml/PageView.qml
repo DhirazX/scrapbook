@@ -110,6 +110,7 @@ Item {
         id: library
         onBoardChanged: {
             Settings.lastBoard = boardId
+            notes.arrive(boardId, false)
             if (view.shownPage !== boardId) {
                 if (view.shownPage !== "") {
                     notes.turnPage()

@@ -19,7 +19,7 @@ Item {
     FileController {
         id: file
         editor: writing.editor
-        onShown: { writing.scrollToTop(); writing.turnPage(); strip.drop() }
+        onShown: { writing.arrive(file.path, false); writing.turnPage(); strip.drop() }
     }
 
     Shortcut { enabled: view.enabled; sequences: [StandardKey.Save]; onActivated: file.flush() }

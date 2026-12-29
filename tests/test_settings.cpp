@@ -614,10 +614,11 @@ private slots:
         QCOMPARE(settingsFile(), at("forced/settings.ini"));
         QCOMPARE(instanceKey(), at("forced"));
         qunsetenv("SCRAPBOOK_DATA");
-        QVERIFY(isDevBuild());
-        QVERIFY(defaultRoot().endsWith("/Scrapbook-dev"));
-        QVERIFY(settingsFile().endsWith("/scrapbook-dev/settings.ini"));
-        QCOMPARE(instanceKey(), QStringLiteral("scrapbook-dev"));
+        // Only the build that is installed uses the real folders; the flake tests that one.
+        const QString dev = isDevBuild() ? QStringLiteral("-dev") : QString();
+        QVERIFY(defaultRoot().endsWith("/Scrapbook" + dev));
+        QVERIFY(settingsFile().endsWith("/scrapbook" + dev + "/settings.ini"));
+        QCOMPARE(instanceKey(), "scrapbook" + dev);
         if (!old.isNull())
             qputenv("SCRAPBOOK_DATA", old);
     }

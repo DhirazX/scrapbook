@@ -115,9 +115,7 @@ void BoardLibrary::show(const BoardStore::Loaded &loaded)
     m_document.load(m_board.elements);
     if (const auto it = m_histories.constFind(m_board.id); it != m_histories.cend())
         m_document.restore(*it);
-    m_notes.load(m_board.notes, loaded.status == ReadResult::Error);
-    if (sameBoard)
-        m_notes.setCaret(caret); // only a newer version of what was open
+    m_notes.load(m_board.notes, loaded.status == ReadResult::Error, sameBoard ? caret : -1); // the same: only a newer version
     m_loading = false;
     m_board.elements = m_document.elements(); // as the document holds them
     m_board.notes = m_notes.text();

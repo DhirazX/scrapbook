@@ -42,12 +42,9 @@ Item {
         property string lastShown: ""
         Component.onCompleted: journal.editor = writing.editor
         onEntryShown: {
-            if (lastShown !== "" && lastShown !== day) {
-                // Today opens where writing left off; other days open at the top.
-                if (day !== today)
-                    writing.scrollToTop()
+            writing.arrive(day, day === today) // today goes on where writing left off
+            if (lastShown !== "" && lastShown !== day)
                 writing.turnPage()
-            }
             lastShown = day
         }
     }
