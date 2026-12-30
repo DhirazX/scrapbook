@@ -155,7 +155,7 @@ private slots:
 #ifndef Q_OS_WIN
         struct stat info{};
         QCOMPARE(::stat(qPrintable(store().pathOf(added.name)), &info), 0);
-        QCOMPARE(info.st_mode & 0777, 0600u);
+        QCOMPARE(int(info.st_mode & 0777), 0600);
 #endif
     }
 
@@ -358,7 +358,7 @@ private slots:
         put(store().pathOf(damaged), "damaged");
         std::atomic<int> failures = 0;
         {
-            std::vector<std::jthread> threads;
+            std::vector<std::thread> threads;
             for (int t = 0; t < 8; ++t)
                 threads.emplace_back([&] {
                     for (const QByteArray &file : all) {
@@ -367,6 +367,8 @@ private slots:
                             ++failures;
                     }
                 });
+            for (std::thread &thread : threads)
+                thread.join();
         }
         QCOMPARE(failures, 0);
         QCOMPARE(QDir(folder()).entryList(QDir::Files | QDir::Hidden).size(), 8);

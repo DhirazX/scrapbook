@@ -122,6 +122,18 @@ inline bool hasTrash(const QString &dir)
     const bool gone = made && file.moveToTrash();
     file.remove(); // from the trash, or from where it still is
     return gone;
+#elif defined(Q_OS_MACOS)
+    // There is only the user's own, which tests leave alone, except on a machine made for them.
+    if (!qEnvironmentVariableIsSet("CI"))
+        return false;
+    QFile file(dir + QStringLiteral("/trash-test"));
+    const bool made = file.open(QIODevice::WriteOnly);
+    file.close();
+    const bool gone = made && file.moveToTrash();
+    const bool found = gone && file.open(QIODevice::ReadOnly); // not every program may look in there
+    file.close();
+    file.remove();
+    return found;
 #else
     Q_UNUSED(dir);
     return true;
@@ -148,6 +160,8 @@ inline QString inTrash(const QString &name)
         }
     }
     return latest.exists() ? latest.path() + QStringLiteral("/$R") + latest.fileName().mid(2) : QString();
+#elif defined(Q_OS_MACOS)
+    return QDir::homePath() + QStringLiteral("/.Trash/") + name;
 #else
     return qEnvironmentVariable("XDG_DATA_HOME") + QStringLiteral("/Trash/files/") + name;
 #endif

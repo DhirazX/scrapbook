@@ -1,0 +1,126 @@
+# Builds and tests scrapbook on a Mac, and makes the .dmg. Only when asked: by a push to the branch
+# "mac", or by hand. What goes wrong is also shown on the page of the run, by annotate.py.
+name: mac
+
+on:
+  push:
+    branches: [mac]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # with pipefail, so that a tee hides nothing
+
+jobs:
+  dmg:
+    strategy:
+      fail-fast: false # when GitHub is out of one kind of Mac, the other still gets it done
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: qt-downloads
+          key: qt-mac-${{ hashFiles('packaging/macos/get_qt.sh') }}
+      - name: Qt
+        run: |
+          packaging/macos/get_qt.sh "$RUNNER_TEMP/qt" qt-downloads 2>&1 | tee qt.txt ||
+            { python3 packaging/macos/annotate.py error "Qt" all qt.txt; exit 1; }
+      - name: Build and pack
+        run: |
+          packaging/macos/package.sh "$RUNNER_TEMP/qt" 2>&1 | tee package.txt || {
+            python3 packaging/macos/annotate.py error "Package: compiler" compiler package.txt
+            tail -n 40 package.txt > end.txt
+            python3 packaging/macos/annotate.py error "Package: the end" all end.txt
+            exit 1; }
+      # Before trying it, so that it can be looked at even if something is wrong with it.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dmg-${{ matrix.os }}
+          path: build/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+      - name: Try it, without the Qt it was built with
+        run: |
+          rm -rf "$RUNNER_TEMP/qt"
+          code=0
+          packaging/macos/test_package.sh pictures 2>&1 | tee package-test.txt || code=$?
+          { tail -n 2 package.txt; shasum -a 256 build/*.dmg; cat package-test.txt; } > summary.txt
+          python3 packaging/macos/annotate.py notice "The .dmg" all summary.txt
+          [ $code = 0 ] || python3 packaging/macos/annotate.py error "The .dmg" package package-test.txt
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dmg-test-${{ matrix.os }}
+          path: |
+            pictures
+            package.txt
+            package-test.txt
+          if-no-files-found: ignore
+
+  tests:
+    strategy:
+      fail-fast: false # when GitHub is out of one kind of Mac, the other still gets it done
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: qt-downloads
+          key: qt-mac-${{ hashFiles('packaging/macos/get_qt.sh') }}
+      - name: Qt
+        run: |
+          packaging/macos/get_qt.sh "$RUNNER_TEMP/qt" qt-downloads 2>&1 | tee qt.txt ||
+            { python3 packaging/macos/annotate.py error "Qt" all qt.txt; exit 1; }
+      - name: Configure
+        run: |
+          cmake --preset release "-DCMAKE_PREFIX_PATH=$RUNNER_TEMP/qt" 2>&1 | tee configure.txt ||
+            { python3 packaging/macos/annotate.py error "CMake" compiler configure.txt; exit 1; }
+      - name: Build
+        id: build
+        run: |
+          cmake --build --preset release -- -k 0 2>&1 | tee build-log.txt ||
+            { python3 packaging/macos/annotate.py error "Compiler" compiler build-log.txt; exit 1; }
+      - name: Test # what could be built, also if something could not
+        if: always() && steps.build.conclusion != 'skipped'
+        run: |
+          code=0
+          export TMPDIR="$(cd "$TMPDIR" && pwd -P)" # it is behind a link there
+          ctest --test-dir build/release -j3 --output-on-failure 2>&1 | tee tests.txt || code=$?
+          grep -E 'Test +#|tests passed' tests.txt > summary.txt || true
+          python3 packaging/macos/annotate.py notice "Tests" all summary.txt
+          [ $code = 0 ] || python3 packaging/macos/annotate.py error "Tests" tests tests.txt
+          exit $code
+      - name: Pictures of the app
+        if: always() && steps.build.conclusion != 'skipped'
+        run: |
+          packaging/macos/pictures.sh build/release/scrapbook.app pictures 2>&1 | tee pictures.txt ||
+            { python3 packaging/macos/annotate.py error "Pictures" all pictures.txt; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tests-${{ matrix.os }}
+          path: |
+            build-log.txt
+            tests.txt
+            pictures.txt
+            pictures
+          if-no-files-found: ignore

@@ -17,6 +17,6 @@ struct PageHit {
 // Finds pages whose name, notes and drawn text together hold every word of `query`,
 // ignoring case, last changed first. Safe to call from any thread.
 QList<PageHit> searchPages(const QString &folder, const QString &query, int limit = 200,
-                           std::stop_token stop = {});
+                           StopToken stop = {});
 
 }

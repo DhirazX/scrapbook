@@ -1,5 +1,6 @@
 #include "app/instancelock.h"
 
+#include <QDir>
 #include <QFile>
 #include <QStandardPaths>
 
@@ -26,7 +27,21 @@ private:
 
 }
 
-QString instanceFolder() { return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation); }
+QString instanceFolder()
+{
+#ifdef Q_OS_MACOS
+    if (const QString chosen = qEnvironmentVariable("XDG_RUNTIME_DIR"); !chosen.isEmpty()) // for tests
+        return chosen;
+    // Kept until the program ends, unlike what is in the temporary folder.
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/scrapbook");
+    // A socket's whole path has to fit in 104 bytes, of which its name takes 32.
+    if (QFile::encodeName(folder).size() < 70 && QDir().mkpath(folder))
+        return folder;
+    return QDir::tempPath(); // also the user's own
+#else
+    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+#endif
+}
 
 LockResult takeInstanceLock(const QString &name, QObject *owner, QString *error)
 {
@@ -54,6 +69,6 @@ LockResult takeInstanceLock(const QString &name, QObject *owner, QString *error)
 
 QString instanceSocket(const QString &name) { return name + QStringLiteral(".sock"); }
 
-void allowOthersForward() {} // on Wayland the launcher's token does this
+void allowOthersForward() {} // on Wayland the launcher's token does this, and macOS starts no second one
 
 }

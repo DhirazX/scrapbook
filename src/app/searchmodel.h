@@ -1,10 +1,10 @@
 #pragma once
+#include "common/stop.h"
+
 #include <QAbstractListModel>
 #include <QFutureWatcher>
 #include <QQmlEngine>
 #include <QTimer>
-
-#include <stop_token>
 
 namespace scrapbook {
 
@@ -60,7 +60,7 @@ private:
     QList<FoundItem> m_found;
     bool m_busy = false;
     QTimer m_delay;
-    std::stop_source m_stop;
+    StopSource m_stop;
     QFutureWatcher<QList<FoundItem>> m_watcher;
 };
 

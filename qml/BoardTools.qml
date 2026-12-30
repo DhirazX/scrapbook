@@ -137,8 +137,8 @@ Rectangle {
 
         Gap {}
 
-        Tool { icon.name: "undo"; text: qsTr("Undo (Ctrl+Z)"); enabled: bar.document.canUndo && bar.canvas.editable; onClicked: { bar.canvas.finish(); bar.document.undo() } }
-        Tool { icon.name: "redo"; text: qsTr("Redo (Ctrl+Shift+Z)"); enabled: bar.document.canRedo && bar.canvas.editable; onClicked: { bar.canvas.finish(); bar.document.redo() } }
+        Tool { icon.name: "undo"; text: qsTr("Undo (%1)").arg(Shortcuts.shown("Ctrl+Z")); enabled: bar.document.canUndo && bar.canvas.editable; onClicked: { bar.canvas.finish(); bar.document.undo() } }
+        Tool { icon.name: "redo"; text: qsTr("Redo (%1)").arg(Shortcuts.shown("Ctrl+Shift+Z")); enabled: bar.document.canRedo && bar.canvas.editable; onClicked: { bar.canvas.finish(); bar.document.redo() } }
         Tool { icon.name: "fit"; text: qsTr("Show everything"); onClicked: bar.canvas.zoomToFit() }
     }
 }

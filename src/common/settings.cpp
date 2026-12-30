@@ -420,7 +420,7 @@ void Settings::watchConfig()
         m_watcher->removePaths(m_watcher->files());
     if (QFileInfo(m_configFile).isReadable()) // the folder tells when that changes
         m_watcher->addPath(m_configFile);
-#ifdef Q_OS_WIN // a link does not tell there when the file it leads to changes
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS) // a link does not tell there when the file it leads to changes
     if (const QString real = QFileInfo(m_configFile).canonicalFilePath(); !real.isEmpty() && !m_watcher->files().contains(real))
         m_watcher->addPath(real);
 #endif

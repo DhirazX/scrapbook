@@ -142,9 +142,9 @@ private slots:
     void stops()
     {
         write("2026-01-01", "needle");
-        std::stop_source source;
-        source.request_stop();
-        QVERIFY(searchJournal(m_dir.filePath("journal"), "needle", 200, source.get_token()).isEmpty());
+        StopSource source;
+        source.stop();
+        QVERIFY(searchJournal(m_dir.filePath("journal"), "needle", 200, source.token()).isEmpty());
     }
 
     void tenYears()

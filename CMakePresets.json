@@ -10,12 +10,16 @@
         "CMAKE_INSTALL_PREFIX": "$env{HOME}/.local" } },
     { "name": "windows", "generator": "Ninja", "binaryDir": "${sourceDir}/build/windows-package",
       "toolchainFile": "/usr/share/mingw/toolchain-mingw64.cmake",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCRAPBOOK_REAL_DATA": "ON", "QT_HOST_PATH": "/usr" } }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCRAPBOOK_REAL_DATA": "ON", "QT_HOST_PATH": "/usr" } },
+    { "name": "macos", "generator": "Ninja", "binaryDir": "${sourceDir}/build/macos-package",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCRAPBOOK_REAL_DATA": "ON",
+        "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64" } }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "install", "configurePreset": "install" },
-    { "name": "windows", "configurePreset": "windows" }
+    { "name": "windows", "configurePreset": "windows" },
+    { "name": "macos", "configurePreset": "macos" }
   ]
 }

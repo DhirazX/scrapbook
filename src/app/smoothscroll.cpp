@@ -1,5 +1,7 @@
 #include "app/smoothscroll.h"
 
+#include "common/config.h"
+
 #include <QQuickWindow>
 #include <QWheelEvent>
 
@@ -18,7 +20,7 @@ constexpr qreal fastest = 7000;
 constexpr quint64 lately = 100;    // milliseconds that count for the speed of the fingers
 }
 
-SmoothScroll::SmoothScroll(QObject *parent) : QAbstractAnimation(parent)
+SmoothScroll::SmoothScroll(QObject *parent) : QAbstractAnimation(parent), m_mac(likeMac())
 {
     m_rest.setSingleShot(true);
     m_rest.setInterval(500);
@@ -78,7 +80,8 @@ bool SmoothScroll::wheel(QWheelEvent *event)
     if (!touchpad) {
         const qreal from = state() == Running && m_pull == wheelPull ? m_target : m_y;
         const qreal step = std::min(notch, m_flick->height() / 2);
-        goTo(from - event->angleDelta().y() / 120.0 * step, wheelPull);
+        const bool exact = m_mac && event->pixelDelta().y() != 0; // some mice there say how far
+        goTo(from - (exact ? event->pixelDelta().y() : event->angleDelta().y() / 120.0 * step), wheelPull);
         return true;
     }
 
@@ -91,13 +94,15 @@ bool SmoothScroll::wheel(QWheelEvent *event)
         m_moved.clear();
     const quint64 now = event->timestamp();
     m_moved.removeIf([now](const Moved &moved) { return moved.when + lately < now || moved.when > now; });
-    const qreal by = fingers * (event->pixelDelta().isNull() ? event->angleDelta().y() / 4.0 : event->pixelDelta().y());
+    const qreal by = (m_mac ? 1 : fingers) * (event->pixelDelta().isNull() ? event->angleDelta().y() / 4.0 : event->pixelDelta().y());
     if (by != 0) {
         m_moved.append({now, -by});
         m_y = std::clamp(m_y - by, top(), bottom());
         place(m_y);
         showBar();
     }
+    if (m_mac || event->phase() == Qt::ScrollMomentum)
+        m_moved.clear(); // gliding on is not up to us
     if (ended) {
         qreal sum = 0; // the first one only says when it began
         for (qsizetype i = 1; i < m_moved.size(); ++i)

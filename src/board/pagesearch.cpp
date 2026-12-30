@@ -46,7 +46,7 @@ Words wordsOf(const BoardStore &store, const QString &id)
 
 }
 
-QList<PageHit> searchPages(const QString &folder, const QString &query, int limit, std::stop_token stop)
+QList<PageHit> searchPages(const QString &folder, const QString &query, int limit, StopToken stop)
 {
     const QStringList words = query.simplified().split(u' ', Qt::SkipEmptyParts);
     QList<PageHit> hits;
@@ -54,7 +54,7 @@ QList<PageHit> searchPages(const QString &folder, const QString &query, int limi
         return hits;
     const BoardStore store({folder, {}, false});
     for (const BoardStore::Info &page : store.list()) {
-        if (stop.stop_requested() || hits.size() >= limit)
+        if (stop.stopped() || hits.size() >= limit)
             break;
         if (!page.readable)
             continue;

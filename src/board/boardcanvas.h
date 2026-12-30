@@ -230,6 +230,7 @@ private:
     QPointF m_lastItem;
     Qt::KeyboardModifiers m_modifiers;
     bool m_space = false;
+    bool m_scrollZooms = false; // Ctrl was held when the fingers let go of the touchpad
     bool m_hovering = false;
     QList<QPointF> m_stroke; // raw board points of the pen
     Element m_shape;         // rectangle or arrow being drawn

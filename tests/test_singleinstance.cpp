@@ -186,7 +186,11 @@ int main(int argc, char *argv[])
     if (args.size() == 4 && args[1] == "--child")
         return runChild(app, args[2], args[3].toUtf8());
 
+#ifdef Q_OS_MACOS
+    QTemporaryDir runtime(QStringLiteral("/tmp/scrapbook-XXXXXX")); // the usual place is too long for a socket
+#else
     QTemporaryDir runtime;
+#endif
     qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
     qunsetenv("XDG_ACTIVATION_TOKEN");
     TestSingleInstance test;

@@ -12,7 +12,7 @@ namespace scrapbook {
 bool handleReturn(QTextCursor &cursor);
 bool handleIndent(QTextCursor &cursor);   // Tab
 bool handleOutdent(QTextCursor &cursor);  // Shift+Tab
-// Ctrl+Space: ticks the task on the caret's line, or takes the tick back. A list item
+// Ctrl+Space (Cmd+L on a Mac): ticks the task on the caret's line, or takes the tick back. A list item
 // or plain line becomes a task; headings, quotes, rules and code are left alone.
 bool handleTick(QTextCursor &cursor);
 

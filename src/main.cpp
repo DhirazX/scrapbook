@@ -7,6 +7,7 @@
 
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFileOpenEvent>
 #include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -15,9 +16,38 @@
 #include <QSurfaceFormat>
 #include <QUrl>
 
+#include <functional>
+
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
+
+namespace {
+
+// macOS hands over a file to open as an event, maybe before there is a window.
+class FileOpener : public QObject
+{
+public:
+    std::function<void(const QByteArray &)> open;
+    QByteArray waiting;
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() != QEvent::FileOpen)
+            return QObject::eventFilter(watched, event);
+        const QString file = static_cast<QFileOpenEvent *>(event)->file();
+        if (!file.isEmpty()) {
+            const QByteArray command = "file:" + QUrl::toPercentEncoding(file, "/");
+            if (open)
+                open(command);
+            else
+                waiting = command;
+        }
+        return true;
+    }
+};
+
+}
 
 int main(int argc, char *argv[])
 {
@@ -39,6 +69,8 @@ int main(int argc, char *argv[])
     // Qt may consume the launcher's token; a second launch must hand it on.
     const QByteArray token = qgetenv("XDG_ACTIVATION_TOKEN");
     QGuiApplication app(argc, argv);
+    FileOpener opener;
+    app.installEventFilter(&opener);
     QGuiApplication::setApplicationName(QStringLiteral("scrapbook"));
     QGuiApplication::setDesktopFileName(QStringLiteral("scrapbook"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
@@ -86,6 +118,14 @@ int main(int argc, char *argv[])
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
         scrapbook::timing::watchFirstFrame(window);
         scrapbook::setUpDevShot(window);
+        opener.open = [window](const QByteArray &request) {
+            QMetaObject::invokeMethod(window, "run", QString::fromLatin1(request));
+            window->show();
+            window->raise();
+            window->requestActivate();
+        };
+        if (!opener.waiting.isEmpty())
+            opener.open(opener.waiting);
         QObject::connect(&instance, &scrapbook::SingleInstance::activationRequested, window,
                          [window](const QByteArray &launchToken, const QByteArray &request) {
             // Wayland only lets a window come forward with the launcher's token.

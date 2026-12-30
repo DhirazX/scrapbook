@@ -100,6 +100,8 @@ FocusScope {
         property real lastEvent: 0
         property real lastStep: 0
         onWheel: event => {
+            if (event.phase === Qt.ScrollMomentum)
+                return // a Mac glides on, and one swipe is one month
             const now = Date.now()
             const touchpad = event.pixelDelta.y !== 0
             const delta = touchpad ? event.pixelDelta.y : event.angleDelta.y

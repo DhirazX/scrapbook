@@ -158,7 +158,7 @@ Item {
                         && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key))
                     cursorPosition = positionAt(0, Math.max(0, page.contentY - y) + 1)
                 event.accepted = event.matches(StandardKey.Paste) && area.pictures !== null && !readOnly && area.pictures.pastePictures()
-                if (event.text !== "" && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)))
+                if (event.text !== "" && !(event.modifiers & (Qt.ControlModifier | (Shortcuts.mac ? Qt.MetaModifier : Qt.AltModifier)))) // Option writes on a Mac
                     area.typed()
             }
 
@@ -323,6 +323,8 @@ Item {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 target: null
                 onWheel: event => {
+                    if (event.phase === Qt.ScrollMomentum)
+                        return
                     // A touchpad sends many small ones; a step is as much as one notch of a wheel.
                     const by = event.angleDelta.y
                     turned = by * turned < 0 ? by : turned + by

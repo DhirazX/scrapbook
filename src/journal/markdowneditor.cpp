@@ -1,5 +1,6 @@
 #include "journal/markdowneditor.h"
 
+#include "common/config.h"
 #include "journal/linktext.h"
 #include "journal/listediting.h"
 
@@ -335,6 +336,15 @@ void MarkdownEditor::applyLineHeight()
     m_loading = wasLoading;
 }
 
+// Ctrl+Space. On a Mac that is Cmd+Space, which searches the computer: there it is Cmd+L, or the
+// Ctrl key (Meta to Qt) with Space, where that does not change the keyboard's language.
+static bool isTick(int key, Qt::KeyboardModifiers mods)
+{
+    if (likeMac())
+        return (key == Qt::Key_L && mods == Qt::ControlModifier) || (key == Qt::Key_Space && mods == Qt::MetaModifier);
+    return key == Qt::Key_Space && mods == Qt::ControlModifier;
+}
+
 bool MarkdownEditor::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_item && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease
@@ -376,7 +386,7 @@ bool MarkdownEditor::eventFilter(QObject *watched, QEvent *event)
         handled = handleIndent(cursor);
     } else if (key->key() == Qt::Key_Backtab) {
         handled = handleOutdent(cursor);
-    } else if (key->key() == Qt::Key_Space && mods == Qt::ControlModifier) {
+    } else if (isTick(key->key(), mods)) {
         handled = handleTick(cursor);
     }
     if (!handled)

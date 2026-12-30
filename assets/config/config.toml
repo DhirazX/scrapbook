@@ -54,7 +54,8 @@
 
 # One key, or several: ["Ctrl+F", "Ctrl+K"]. "" turns a shortcut off.
 # Each needs Ctrl, Alt or Super (F1 to F35 can stand alone). A key you use here is taken
-# away from whatever had it before.
+# away from whatever had it before. One file works everywhere: Cmd is the same as Ctrl, and
+# Option as Alt. On a Mac both mean Cmd and Option.
 
 [keys]
 # search = ["Ctrl+F", "Ctrl+K"]

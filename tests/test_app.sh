@@ -3,9 +3,23 @@
 app=$1
 export QT_QPA_PLATFORM=offscreen # also when run by hand: never on the real screen, where it would fail too
 export QT_FORCE_STDERR_LOGGING=1 # Fedora otherwise sends warnings to the journal, unseen
+export SCRAPBOOK_AS=other # the same keys and scrolling everywhere, also on a Mac
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 day=$(date +%F)
+
+# macOS has other tools than Linux: what they do not share is only here.
+trash=yes
+if [ "$(uname)" = Darwin ]; then
+    export QT_QUICK_BACKEND=software # what Linux takes by itself without a screen
+    [ -n "$CI" ] || trash= # nothing leads the trash elsewhere there, and the user's own is not for tests
+fi
+command -v timeout > /dev/null || timeout() { shift; "$@"; }
+ago() { date -d "$1 days ago" +%F 2> /dev/null || date -v-"$1"d +%F; }
+changed_at() { stat -c %.Y "$1" 2> /dev/null || stat -f %Fm "$1"; }
+stamps() { find "$1" -type f | sort | while read -r file; do echo "$(changed_at "$file") $(cksum "$file")"; done; }
+edit() { sed "$1" "$2" > "$2.edit" && mv "$2.edit" "$2"; }
+count() { wc -l | tr -d ' '; }
 
 # Most tests aim at places in a window without the sidebar; those about it say sidebar=open.
 settle() { # folder
@@ -54,8 +68,8 @@ again() {
     fi
 }
 notes() { cat "$work/$1"/boards/*.json 2>/dev/null | sed -n 's/^  "notes": "\(.*\)",$/\1/p' | sed 's/^# [^\\]*\\n//'; }
-boards() { find "$work/$1/boards" -name '*.json' 2>/dev/null | wc -l; }
-elements() { cat "$work/$1"/boards/*.json 2>/dev/null | grep -o '"seed"\|"type": *"[a-z]*"' | grep -c type; }
+boards() { find "$work/$1/boards" -name '*.json' 2>/dev/null | count; }
+elements() { cat "$work/$1"/boards/*.json 2>/dev/null | grep -oE '"seed"|"type": *"[a-z]*"' | grep -c type; }
 expect() { # name, got, wanted
     if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', expected '$3'"; touch "$work/failed"; fi
 }
@@ -113,7 +127,7 @@ wait
     expect writing_can_be_hidden "$(elements hide) $(notes hide)" "1 ac" ) &
 (   # A page is renamed by clicking its name; the keys go back to the notes after.
     again title "a,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,F12,click:615:30,x,y,Return,F12,b" --board
-    expect page_renamed "$(grep -h '"name"\|"notes"' "$work"/title/boards/*.json | tr -d '\n')" '  "name": "xy",  "notes": "# xy\nab",' ) &
+    expect page_renamed "$(grep -hE '"name"|"notes"' "$work"/title/boards/*.json | tr -d '\n')" '  "name": "xy",  "notes": "# xy\nab",' ) &
 wait
 (   # Going elsewhere while renaming renames the page it was begun on.
     again moved "a,F2,x,y,Ctrl+N,F12,b" --board
@@ -123,7 +137,7 @@ wait
     expect rename_can_be_cancelled "$(grep -c '"name": "[A-Z][a-z]*day [a-z]*",' "$work"/kept/boards/*.json) $(notes kept)" "1 ab" ) &
 (   # Searching from a page stays there, and the keys go back to the notes after.
     again stay "a,Ctrl+F,F12,F12,z,z,F12,F12,F12,Escape,F12,b" --board
-    expect search_stays "$(notes stay) $(ls "$work/stay/journal" 2>/dev/null | wc -l)" "ab 0" ) &
+    expect search_stays "$(notes stay) $(ls "$work/stay/journal" 2>/dev/null | count)" "ab 0" ) &
 (   # Picking something from the journal goes there.
     mkdir -p "$work/pick/journal/$day"; printf 'hello' > "$work/pick/journal/$day/entry.md"
     again pick "a,Ctrl+F,F12,F12,h,e,l,Return,F12,F12,F12,F12,F12,F12,z" --board
@@ -139,20 +153,20 @@ wait
     mkdir -p "$work/font/journal/$day" "$work/font/boards"
     printf '# hello\nthere' > "$work/font/journal/$day/entry.md"
     printf '{"version":2,"name":"b","notes":"# b\\nnotes","elements":[]}' > "$work/font/boards/b.json"
-    find "$work/font" -type f -exec touch -d 2020-01-01 {} +
-    before=$(find "$work/font" -type f -printf '%P %T@ ' -exec cksum {} \; | sort)
+    find "$work/font" -type f -exec touch -d 2020-01-01T00:00:00 {} +
+    before=$(stamps "$work/font")
     open=$(printf 'F12,%.0s' $(seq 8))
     for start in --journal ""; do
         again font "Ctrl+Comma,${open}click:663:322,F12,F12,click:813:322,${open}Escape,$open" $start
         expect font_chosen "$(grep writingFont "$work/font/settings.ini")" "writingFont=NerdFont"
-        expect font_is_not_an_edit "$(find "$work/font/journal" "$work/font/boards" "$work/font/.backups" -type f -printf '%P\n' 2>/dev/null | wc -l) $(
-            find "$work/font" -type f ! -newermt 2020-01-02 | wc -l)" "2 2"
-        sed -i 's/^writingFont=.*/writingFont=Wingdings/' "$work/font/settings.ini" # unknown: handwriting
+        expect font_is_not_an_edit "$(find "$work/font/journal" "$work/font/boards" "$work/font/.backups" -type f 2>/dev/null | count) $(
+            find "$work/font" -type f ! -newermt 2020-01-02 | count)" "2 2"
+        edit 's/^writingFont=.*/writingFont=Wingdings/' "$work/font/settings.ini" # unknown: handwriting
     done
     rm "$work/font/settings.ini" "$work"/font/log "$work"/font/shot.png
-    expect font_changes_no_file "$(find "$work/font" -type f -printf '%P %T@ ' -exec cksum {} \; | sort)" "$before" ) &
+    expect font_changes_no_file "$(stamps "$work/font")" "$before" ) &
 (   # The day above the entry: its arrow leads to the day before, itself to the calendar, a click beside it to the text.
-    y=$(date -d yesterday +%F)
+    y=$(ago 1)
     again dayhead "a,click:926:226,F12,F12,F12,F12,b,click:800:130,c,click:440:160,F12,F12,F12,F12,x" --journal
     expect day_leads_around "$(cat "$work/dayhead/journal/$day/entry.md") $(cat "$work/dayhead/journal/$y/entry.md")" "a bc" ) &
 (   # The caret stays, and undo takes back words, not the font.
@@ -199,7 +213,7 @@ PY
             again paper$mode "F12,F12,F12,F12" --journal
             journal=$(shades "$work/paper$mode/shot.png" 300)
             again paper$mode "Ctrl+2,F12,F12,Ctrl+1,F12,F12,F12,F12"
-            expect paper_$mode "$journal $(shades "$work/paper$mode/shot.png" 300) $(find "$work/paper$mode" -name '*.md' -o -name '*.json' | wc -l)" "textured flat 0" ) &
+            expect paper_$mode "$journal $(shades "$work/paper$mode/shot.png" 300) $(find "$work/paper$mode" -name '*.md' -o -name '*.json' | count)" "textured flat 0" ) &
     done
     wait
 fi
@@ -214,13 +228,14 @@ three() {
 export XDG_DATA_HOME=$work/trash
 names() { for page in "$work/$1"/boards/*.json; do sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' "$page"; echo; done | grep . | sort | tr '\n' ' '; }
 setting() { sed -n "s/^$2=//p" "$work/$1/settings.ini"; }
-state() { stat -c '%n %Y %s' "$work/$1"/boards/*.json | sed 's/.*boards.//'; cat "$work/$1"/boards/*.json | cksum; }
+state() { for page in "$work/$1"/boards/*.json; do echo "${page##*/} $(changed_at "$page")"; done; cat "$work/$1"/boards/*.json | cksum; }
 f=F12,F12,F12,F12,F12,F12
 long=$(printf 'F12,%.0s' $(seq 80))
 # With three pages in the sidebar (b3, b2, b1), their rows are at 186, 220 and 254.
 pull=hold:100:220,pull:104:223,pull:115:235,pull:130:260,F12,F12,F12,pull:400:400,F12,drop:400:400
 sidebar=open
 (   # Throwing away twice in a row by mistake takes one page, not the next one too.
+    [ -n "$trash" ] || exit 0
     three bin
     again bin "$f,Ctrl+P,$f,Delete,$f,Return,F12,Delete,F12,Return,$f"
     expect double_trash_takes_one "$(boards bin)" "2" ) &
@@ -255,15 +270,16 @@ wait
 (   # Looking at days makes no files; writing on one does.
     three days; before=$(state days)
     again days "$f,click:100:658,$f,click:100:692,$f,click:100:624,$f,Ctrl+1,$f"
-    expect days_leave_nothing "$(find "$work/days/journal" -name '*.md' 2>/dev/null | wc -l) $(state days)" "0 $before"
+    expect days_leave_nothing "$(find "$work/days/journal" -name '*.md' 2>/dev/null | count) $(state days)" "0 $before"
     again days "$f,click:100:658,$f,s"
-    expect sidebar_opens_days "$(cat "$work/days/journal/$(date -d yesterday +%F)/entry.md") $(ls "$work/days/journal")" "s $(date -d yesterday +%F)" ) &
+    expect sidebar_opens_days "$(cat "$work/days/journal/$(ago 1)/entry.md") $(ls "$work/days/journal")" "s $(ago 1)" ) &
 (   # A pin moves the page to the top and touches no file; throwing the page away forgets it.
     three pin; before=$(state pin)
     again pin "$f,Ctrl+P,Down,Down,Menu,F12,Down,F12,Return,$f,Escape"
     expect pin_is_kept_apart "$(setting pin pinnedPages) $(state pin)" "board1 $before"
     again pin "$f,click:100:186,$f"
     expect pinned_is_first "$(setting pin lastBoard)" "board1"
+    [ -n "$trash" ] || exit 0
     again pin "$f,Ctrl+P,Delete,F12,F12,Return,$f"
     expect trash_forgets_the_pin "$(names pin)$(setting pin pinnedPages)" "b2 b3 " ) &
 (   # From the menu of a row.
@@ -293,7 +309,7 @@ if [ "$(id -u)" != 0 ]; then
 fi
 (   # Changed by another program: the page stays, with what was written, until that is settled.
     three clash; other=$(cksum < "$work/clash/boards/board2.json")
-    { sleep 3; sed -i 's/"name": *"b3"/"name":"theirs"/' "$work/clash/boards/board3.json"; } &
+    { sleep 3; edit 's/"name": *"b3"/"name":"theirs"/' "$work/clash/boards/board3.json"; } &
     again clash "a,$long,b,click:100:220,F12,z,$f"
     wait
     expect conflict_stays_put "$(names clash)$(setting clash lastBoard) $(cksum < "$work/clash/boards/board2.json")" "b1 b2 theirs board3 $other" ) &
@@ -323,7 +339,8 @@ wait
     expect journal_with_sidebar "$(cat "$work/diary/journal/$day/entry.md") $(state diary)" "hij $before"
     again diary "$f,click:100:220,$f,k"
     expect from_journal_to_page "$(grep -l '\\nk"' "$work"/diary/boards/*.json | sed 's/.*boards.//')" "board2.json" ) &
-(   # A second launch gets past an open menu.
+wait
+(   # A second launch gets past an open menu. By itself, as it depends on when that comes.
     three past
     again past "$f,Ctrl+P,Menu,${long}x" &
     sleep 3
@@ -334,13 +351,15 @@ wait
 # The same three, last changed yesterday: b3, b2, b1 again.
 yesterdays() {
     three "$1"
-    for n in 1 2 3; do touch -d "$(date -d yesterday +%F) 12:0$n" "$work/$1/boards/board$n.json"; done
+    for n in 1 2 3; do touch -d "$(ago 1)T12:0$n:00" "$work/$1/boards/board$n.json"; done
 }
 (   # Saving moves a page to another group; the keyboard goes with it, and Delete is for that page.
+    [ -n "$trash" ] || exit 0
     yesterdays follow; printf '[General]\nlastBoard=board2\n' > "$work/follow/settings.ini"
     again follow "$f,a,Ctrl+P,$f,$f,$f,Delete,$f,Return,$f"
     expect keyboard_follows_a_saved_page "$(names follow)" "b1 b3 " ) &
 (   # So does renaming.
+    [ -n "$trash" ] || exit 0
     yesterdays follow2
     again follow2 "$f,Ctrl+P,Down,F2,F12,x,y,Return,$f,Delete,$f,Return,$f"
     expect keyboard_follows_a_renamed_page "$(names follow2)" "b1 b3 " ) &
@@ -357,13 +376,13 @@ yesterdays() {
     again there "$f,Ctrl+P,Ctrl+1,p,Ctrl+2,F12,Ctrl+P,Ctrl+2,q,Ctrl+P,Ctrl+T,r,$f"
     expect sections_take_the_keyboard "$(notes there) $(cat "$work/there/journal/$day/entry.md")" "p qr"
     again there "$f,Ctrl+2,F12,Ctrl+P,Alt+Left,s,$f"
-    expect days_take_the_keyboard "$(cat "$work/there/journal/$(date -d yesterday +%F)/entry.md")" "s" ) &
+    expect days_take_the_keyboard "$(cat "$work/there/journal/$(ago 1)/entry.md")" "s" ) &
 wait
 (   # Keys that change a page bring it into view first, if the wheel took it out.
     mkdir -p "$work/far/boards"
     for n in $(seq 10 60); do
         printf '{"version":1,"name":"b%s","elements":[]}' "$n" > "$work/far/boards/board$n.json"
-        touch -d "$(date +%F) 00:00:$((n - 10))" "$work/far/boards/board$n.json"
+        touch -d "${day}T00:00:$(printf %02d $((n - 10)))" "$work/far/boards/board$n.json"
     done
     again far "$f,Ctrl+P,F12,wheel:100:300:-1200,$f,Menu,$f,Escape,$f,click:100:220,$f"
     expect keys_show_what_they_are_for "$(setting far lastBoard)" "board59" ) &
@@ -374,7 +393,7 @@ wait
 if command -v python3 > /dev/null; then
 (   # Written on again, a page is under "today" at once: the list looks as it does after a new start.
     # A pin that comes and goes leaves a heading behind, which Qt uses again.
-    yesterdays heading; touch -d "40 days ago" "$work/heading/boards/board2.json"; touch -d "80 days ago" "$work/heading/boards/board1.json"
+    yesterdays heading; touch -d "$(ago 40)T12:00:00" "$work/heading/boards/board2.json"; touch -d "$(ago 80)T12:00:00" "$work/heading/boards/board1.json"
     side() { # the sidebar's part of a picture, apart from the header
         python3 - "$1" << 'PY'
 import hashlib, struct, sys, zlib
@@ -477,8 +496,8 @@ open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(
     + chunk(b"IDAT", zlib.compress((b"\0" + b"\x40\x90\xc0" * w) * h)) + chunk(b"IEND", b""))
 PY
 }
-kept() { find "$work/$1/boards/pictures" -name '*.png' 2>/dev/null | wc -l; }
-shown() { cat "$work/$1"/boards/*.json 2>/dev/null | grep -o '"picture": *"[0-9a-f]*.png"' | wc -l; }
+kept() { find "$work/$1/boards/pictures" -name '*.png' 2>/dev/null | count; }
+shown() { cat "$work/$1"/boards/*.json 2>/dev/null | grep -o '"picture": *"[0-9a-f]*.png"' | count; }
 picture "$work/a.png" 300 200
 picture "$work/b.png" 6000 4000
 printf 'words' > "$work/c.png"
@@ -529,7 +548,7 @@ wait
     again sides "$f,Ctrl+\\,F12,Ctrl+\\,$f,drag:800:300:1000:420,$f,Alt+Left,$f,drag:800:300:1000:420,$f"
     expect hidden_board_takes_no_strokes "$([ "$before" = "$(cksum < "$work/sides/boards/board3.json")" ] && echo same) $(setting sides writingOnly)" "same board3"
     expect others_keep_their_board "$(elements sides)" "4"
-    sed -i "s/^lastBoard=.*/lastBoard=board3/" "$work/sides/settings.ini" # these names tell no date, so the order changed
+    edit "s/^lastBoard=.*/lastBoard=board3/" "$work/sides/settings.ini" # these names tell no date, so the order changed
     again sides "$f,Ctrl+\\,F12,Ctrl+\\,$f,a,p,drag:800:300:1000:420,$f"
     expect one_key_goes_through_all "$(setting sides writingOnly)-$(setting sides drawingOnly) $(elements sides)" "-board3 5" ) &
 (   three alone; printf '[General]\nlastBoard=board3\nsidebarOpen=false\nwritingOnly=board3\n' > "$work/alone/settings.ini"
@@ -588,17 +607,17 @@ sent() { (cd "$work/$1/out" && find . -type f | sort | tr '\n' ' '); }
 half=F12,F12,F12,F12,F12,F12,F12,F12,F12,F12
 (   # Both halves, twice: the second does not replace the first.
     sends exportboth; again exportboth "h,i,drag:700:300:900:420,$half,click:300:131,Ctrl+E,$f,Return,$half,Return,$f,Ctrl+E,$f,Return,$half,Return,F12,y" --board
-    expect export_never_replaces "$(ls "$work/exportboth/out" | wc -l) $(head -qc 4 "$work"/exportboth/out/*.pdf)" "2 %PDF%PDF"
+    expect export_never_replaces "$(ls "$work/exportboth/out" | count) $(for pdf in "$work"/exportboth/out/*.pdf; do head -c 4 "$pdf"; done)" "2 %PDF%PDF"
     # The keyboard is back in the writing, and exporting is no edit of its own.
     expect export_gives_keys_back "$(notes exportboth)" "hiy" ) &
 (   sends exportmd; again exportmd "h,i,$half,Ctrl+E,$f,click:615:372,$f,Return,$half" --board
-    expect export_only_writing "$(sent exportmd | sed 's/ [^ ]*\././')$(tail -qn 1 "$work"/exportmd/out/*.md)" "$(sent exportmd | sed 's/ [^ ]*\././')hi" ) &
+    expect export_only_writing "$(sent exportmd | sed 's/ [^ ]*\././')$(tail -n 1 "$work"/exportmd/out/*.md)" "$(sent exportmd | sed 's/ [^ ]*\././')hi" ) &
 (   # From the sidebar, another page than the open one; that one is opened.
     three exportrow; mkdir -p "$work/exportrow/out"
     printf '[General]\nlastBoard=board3\nsidebarOpen=true\nexportFolder=%s\n' "$work/exportrow/out" > "$work/exportrow/settings.ini"
     before=$(state exportrow)
     again exportrow "$f,rclick:100:220,$f,click:150:348,$f,Return,$half,Return"
-    expect export_from_the_sidebar "$(ls "$work/exportrow/out" | wc -l) $(setting exportrow lastBoard) $(state exportrow)" "1 board2 $before" ) &
+    expect export_from_the_sidebar "$(ls "$work/exportrow/out" | count) $(setting exportrow lastBoard) $(state exportrow)" "1 board2 $before" ) &
 (   # The writing of an empty page is only its title: there is nothing to export.
     sends exportnone; again exportnone "Ctrl+E,$f,Return,$half,Escape,F12,x" --board
     expect export_nothing "$(sent exportnone)$(notes exportnone)" "x" ) &
@@ -614,10 +633,10 @@ opens() { # name, file, content, keys
 (   opens filemd list.md '# A\n\n- one' "$f,Ctrl+End,Return,t,w,o"
     expect file_is_edited_in_place "$(cat "$work/filemd/list.md")$(boards filemd)" "$(printf '# A\n\n- one\n- two0')" ) &
 (   opens filetxt list.txt '# A\r\n- one\r\n' "$f,Down,End,Return,x,F12,Ctrl+1,$f,p"
-    expect txt_stays_txt "$(od -An -c "$work/filetxt/list.txt" | tr -d ' \n')$(notes filetxt)" '#A\r\n-one\r\nx\r\np' ) &
+    expect txt_stays_txt "$(LC_ALL=C od -An -c "$work/filetxt/list.txt" | tr -d ' \n')$(notes filetxt)" '#A\r\n-one\r\nx\r\np' ) &
 (   # The whiteboard needs a page: Escape stays, Return makes one and leaves the file alone.
     opens fileask list.txt 'one' "$f,Ctrl+\\,$f,Escape,$f,x,Ctrl+\\,$f,Return,$f,$f,y,drag:800:300:900:420,$f"
-    expect file_becomes_a_page "$(cat "$work/fileask/list.txt") $(sed -n 's/^  "\(name\|notes\)": "\(.*\)",$/\2/p' "$work"/fileask/boards/*.json | tr '\n' ' ')$(elements fileask)" 'xone list # list\nxoney 1' ) &
+    expect file_becomes_a_page "$(cat "$work/fileask/list.txt") $(sed -nE 's/^  "(name|notes)": "(.*)",$/\2/p' "$work"/fileask/boards/*.json | tr '\n' ' ')$(elements fileask)" 'xone list # list\nxoney 1' ) &
 (   opens fileclose a.md 'one' "$f,x,Ctrl+W,$f,y"
     expect file_closes "$(cat "$work/fileclose/a.md") $(notes fileclose)" "xone y" ) &
 wait
@@ -629,7 +648,7 @@ tall() { # name: page "b" is open, "a" is the older one
     done
     printf '[General]\nsidebarOpen=false\nlastBoard=20260102-000000-b\n' > "$work/$1/settings.ini"
 }
-changed() { cat "$work/$1"/boards/*.json | grep -o 'line[0-9]*[x-z][0-9x-z]*\|[x-z][a-z]*line[0-9]*' | tr '\n' ' '; }
+changed() { cat "$work/$1"/boards/*.json | grep -oE 'line[0-9]*[x-z][0-9x-z]*|[x-z][a-z]*line[0-9]*' | tr '\n' ' '; }
 (   tall topclick; again topclick "$f,click:300:131,$f,x,$f"
     expect page_opens_at_the_top "$(changed topclick)" "line10x " ) &
 (   tall toptype; again toptype "$f,x,$f,click:300:131,F12,y,$f"
@@ -646,10 +665,10 @@ wait
     again filetwo "$(printf 'F12,%.0s' $(seq 80))x"; wait
     expect file_reaches_the_open_window "$(cat "$work/filetwo/a b%20 ñ.md")" "xone" ) &
 (   opens filebad b.txt 'caf\351' "$f,x,Ctrl+W,$f,y"
-    expect file_not_text_is_left "$(od -An -c "$work/filebad/b.txt" | tr -d ' \n') $(notes filebad)" 'caf351 y' ) &
+    expect file_not_text_is_left "$(LC_ALL=C od -An -c "$work/filebad/b.txt" | tr -d ' \n') $(notes filebad)" 'caf351 y' ) &
 # Links to the web open with a click, but not while they are being edited.
 (   opens weblink a.md 'x\n\nhttps://a.b/c and [words](https://d.e)' "$f,click:310:169,$f,click:500:300,$f,click:500:169,$f"
-    expect web_links_open "$(tr '\n' ' ' < "$work/weblink/shot.png.opened")$(cat "$work/weblink/a.md" | wc -l)" "https://a.b/c https://d.e 2" ) &
+    expect web_links_open "$(tr '\n' ' ' < "$work/weblink/shot.png.opened")$(cat "$work/weblink/a.md" | count)" "https://a.b/c https://d.e 2" ) &
 (   # Copied by a right click, from an address and from words; the keyboard is back in the text after.
     opens webcopy a.md 'x\n\nhttps://a.b/c and [words](https://d.e)' "$f,rclick:500:169,$f,click:540:192,$f,Ctrl+End,Return,Ctrl+V,F12,rclick:310:169,$f,click:350:192,$f,Ctrl+V,F12,z,$f"
     expect link_copied "$(tail -n 1 "$work/webcopy/a.md") $(ls "$work/webcopy" | grep -c opened)" "https://d.ehttps://a.b/cz 0" ) &

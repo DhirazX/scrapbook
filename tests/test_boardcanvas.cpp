@@ -571,6 +571,14 @@ private slots:
         QCOMPARE(at(0, 0), before);
         wheel({200, 200}, {10, -30}, {}, {}, Qt::ScrollUpdate);
         QCOMPARE(at(0, 0), before + QPointF(10, -30));
+        // A Mac glides on: still a move when a key is pressed by then, and nothing after a zoom.
+        wheel({200, 200}, {0, 5}, {0, 10}, Qt::ControlModifier, Qt::ScrollMomentum);
+        QCOMPARE(at(0, 0), before + QPointF(10, -25));
+        QCOMPARE(m_canvas->zoom(), 1.0);
+        wheel({200, 200}, {}, {}, Qt::ControlModifier, Qt::ScrollBegin);
+        wheel({200, 200}, {0, 50}, {0, 100}, {}, Qt::ScrollMomentum);
+        QCOMPARE(at(0, 0), before + QPointF(10, -25));
+        wheel({200, 200}, {0, -5}, {}, {}, Qt::ScrollUpdate);
         const QPointF under = m_canvas->toBoard({200, 200});
         wheel({200, 200}, {}, {0, 120}, {}, Qt::NoScrollPhase);
         QVERIFY(m_canvas->zoom() > 1.1);

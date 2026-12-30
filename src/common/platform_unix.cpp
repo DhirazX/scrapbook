@@ -18,6 +18,16 @@ QString systemError(int code)
     return QString::fromLocal8Bit(std::strerror(code));
 }
 
+int syncFd(int fd)
+{
+#ifdef Q_OS_MACOS
+    // fsync alone leaves it in the memory of the disk there, which a power cut empties.
+    if (::fcntl(fd, F_FULLFSYNC) != -1)
+        return 0;
+#endif
+    return ::fsync(fd);
+}
+
 }
 
 FileState stateOf(const QString &path)
@@ -43,7 +53,7 @@ bool syncToDisk(QFileDevice &file, QString *error)
         return false;
     }
     // Some filesystems do not support fsync; that is not a failed write.
-    if (::fsync(file.handle()) != 0 && errno != EINVAL && errno != ENOTSUP) {
+    if (syncFd(file.handle()) != 0 && errno != EINVAL && errno != ENOTSUP) {
         *error = systemError(errno);
         return false;
     }
@@ -55,7 +65,7 @@ void syncDir(const QString &path)
     const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0)
         return;
-    ::fsync(fd);
+    syncFd(fd);
     ::close(fd);
 }
 

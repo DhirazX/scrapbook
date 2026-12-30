@@ -1,9 +1,9 @@
 #pragma once
+#include "common/stop.h"
+
 #include <QDate>
 #include <QList>
 #include <QString>
-
-#include <stop_token>
 
 namespace scrapbook {
 
@@ -22,6 +22,6 @@ struct SearchHit : Snippet {
 // Finds entries containing every word of `query`, ignoring case, newest first,
 // one hit per entry (at the first word's first match). Safe to call from any thread.
 QList<SearchHit> searchJournal(const QString &entriesFolder, const QString &query, int limit = 200,
-                               std::stop_token stop = {});
+                               StopToken stop = {});
 
 }
