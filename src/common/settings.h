@@ -1,9 +1,13 @@
 #pragma once
+#include "common/config.h"
+
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QObject>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 
 namespace scrapbook {
@@ -16,7 +20,8 @@ struct DataFolder {
 };
 
 // Everything the user can adjust. Values are validated on reading: anything
-// unknown in the file falls back to its default. Setters save at once.
+// unknown in the file falls back to its default. Setters save at once. What the user's own
+// config.toml, beside that file, says comes first: such a setting cannot be set here.
 class Settings : public QObject
 {
     Q_OBJECT
@@ -42,6 +47,18 @@ class Settings : public QObject
     Q_PROPERTY(QString notice READ notice CONSTANT)
     Q_PROPERTY(bool journalFolderIsDefault READ journalFolderIsDefault NOTIFY journalFolderChanged)
     Q_PROPERTY(bool boardsFolderIsDefault READ boardsFolderIsDefault NOTIFY boardsFolderChanged)
+    // From config.toml, which is read again whenever it changes.
+    Q_PROPERTY(QString configFile READ configFile CONSTANT)
+    Q_PROPERTY(bool hasConfig READ hasConfig NOTIFY configChanged)
+    Q_PROPERTY(QString configProblem READ configProblem NOTIFY configChanged) // or ""
+    Q_PROPERTY(QStringList fixed READ fixed NOTIFY configChanged) // names of the properties above it decides
+    Q_PROPERTY(QString customFont READ customFont NOTIFY configChanged) // or ""
+    Q_PROPERTY(int customSize READ customSize NOTIFY configChanged) // pixels or 0, like the next two
+    Q_PROPERTY(int customLineHeight READ customLineHeight NOTIFY configChanged)
+    Q_PROPERTY(int customWidth READ customWidth NOTIFY configChanged)
+    Q_PROPERTY(QVariantMap lightColors READ lightColors NOTIFY configChanged) // only those that were set
+    Q_PROPERTY(QVariantMap darkColors READ darkColors NOTIFY configChanged)
+    Q_PROPERTY(QVariantMap keys READ keys NOTIFY configChanged) // of every action
 
 public:
     enum ColorMode { Light, Dark, FollowSystem };
@@ -65,20 +82,20 @@ public:
     explicit Settings(QObject *parent = nullptr); // uses settingsFile() and defaultRoot()
     Settings(const QString &file, const QString &root, QObject *parent = nullptr);
 
-    ColorMode colorMode() const { return m_colorMode; }
+    ColorMode colorMode() const { return chosen(QStringLiteral("colorMode"), m_colorMode); }
     void setColorMode(ColorMode mode);
-    PaperStyle paperStyle() const { return m_paperStyle; }
+    PaperStyle paperStyle() const { return chosen(QStringLiteral("paperStyle"), m_paperStyle); }
     void setPaperStyle(PaperStyle style);
-    WritingFont writingFont() const { return m_writingFont; }
+    WritingFont writingFont() const { return chosen(QStringLiteral("writingFont"), m_writingFont); }
     void setWritingFont(WritingFont font);
-    TextSize textSize() const { return m_textSize; }
+    TextSize textSize() const { return chosen(QStringLiteral("textSize"), m_textSize); }
     void setTextSize(TextSize size);
-    WritingWidth writingWidth() const { return m_writingWidth; }
+    WritingWidth writingWidth() const { return chosen(QStringLiteral("writingWidth"), m_writingWidth); }
     void setWritingWidth(WritingWidth width);
-    Accent accent() const { return m_accent; }
+    Accent accent() const { return chosen(QStringLiteral("accent"), m_accent); }
     void setAccent(Accent accent);
 
-    StartOn startOn() const { return m_startOn; }
+    StartOn startOn() const { return chosen(QStringLiteral("startOn"), m_startOn); }
     void setStartOn(StartOn start);
     double notesShare() const { return m_notesShare; }
     void setNotesShare(double share);
@@ -124,7 +141,23 @@ public:
     QString notice() const { return m_notice; }
     Q_INVOKABLE bool folderExists(const QString &path) const { return QFileInfo(path).isDir(); }
 
+    QString configFile() const { return m_configFile; }
+    bool hasConfig() const { return m_hasConfig; }
+    QString configProblem() const;
+    QStringList fixed() const;
+    QString customFont() const { return m_config.font; }
+    int customSize() const { return m_config.size; }
+    int customLineHeight() const { return m_config.lineHeight; }
+    int customWidth() const { return m_config.width; }
+    QVariantMap lightColors() const { return m_config.light; }
+    QVariantMap darkColors() const { return m_config.dark; }
+    QVariantMap keys() const { return m_config.keys; }
+    // Makes the file, with everything in it as comments. Never touches one that is there.
+    // Returns "" or the reason.
+    Q_INVOKABLE QString createConfig();
+
 signals:
+    void configChanged();
     void colorModeChanged();
     void paperStyleChanged();
     void writingFontChanged();
@@ -143,8 +176,21 @@ signals:
     void writingZoomChanged();
 
 private:
+    template <typename E>
+    E chosen(const QString &setting, E own) const { return E(m_config.choices.value(setting, own)); }
+    bool isFixed(const QString &setting) const { return fixed().contains(setting); }
+    void loadConfig();
+    void watchConfig();
+
     QSettings m_file;
+    QByteArray m_configText;
+    bool m_hasConfig = false;
+    bool m_unreadable = false;
+    Config m_config;
+    QFileSystemWatcher *m_watcher = nullptr;
+    QTimer m_settle; // editors save in several steps
     QString m_root;
+    QString m_configFile;
     ColorMode m_colorMode = Light;
     PaperStyle m_paperStyle = Ruled;
     WritingFont m_writingFont = Handwriting;

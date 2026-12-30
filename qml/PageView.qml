@@ -101,9 +101,9 @@ Item {
 
     onVisibleChanged: if (visible) refocus(); else { canvas.finish(); library.flush() }
 
-    Shortcut { enabled: view.enabled; sequence: "Alt+Left"; onActivated: view.step(-1) }
-    Shortcut { enabled: view.enabled; sequence: "Alt+Right"; onActivated: view.step(1) }
-    Shortcut { enabled: view.enabled; sequence: "Ctrl+\\"; onActivated: view.chooseNext() }
+    Shortcut { enabled: view.enabled; sequences: Theme.keys.previous; onActivated: view.step(-1) }
+    Shortcut { enabled: view.enabled; sequences: Theme.keys.next; onActivated: view.step(1) }
+    Shortcut { enabled: view.enabled; sequences: Theme.keys.layout; onActivated: view.chooseNext() }
     Shortcut { enabled: view.enabled; sequences: [StandardKey.Save]; onActivated: view.save() }
 
     BoardLibrary {

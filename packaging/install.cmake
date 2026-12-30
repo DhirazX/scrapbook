@@ -18,6 +18,8 @@ install(FILES
     ${PROJECT_SOURCE_DIR}/assets/fonts/LiberationSerif-OFL.txt
     ${PROJECT_SOURCE_DIR}/assets/fonts/FantasqueSansMNerdFont-OFL.txt
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/scrapbook)
+install(FILES ${PROJECT_SOURCE_DIR}/src/third_party/toml++/LICENSE
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/scrapbook RENAME tomlplusplus-MIT.txt)
 
 add_custom_target(uninstall
     COMMAND ${CMAKE_COMMAND} -DPREFIX=${CMAKE_INSTALL_PREFIX} -P ${CMAKE_CURRENT_LIST_DIR}/uninstall.cmake

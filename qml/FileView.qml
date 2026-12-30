@@ -23,8 +23,8 @@ Item {
     }
 
     Shortcut { enabled: view.enabled; sequences: [StandardKey.Save]; onActivated: file.flush() }
-    Shortcut { enabled: view.enabled; sequence: "Ctrl+W"; onActivated: view.closeWanted() }
-    Shortcut { enabled: view.enabled; sequence: "Ctrl+\\"; onActivated: view.pageWanted(Settings.Both) }
+    Shortcut { enabled: view.enabled; sequences: Theme.keys.close_file; onActivated: view.closeWanted() }
+    Shortcut { enabled: view.enabled; sequences: Theme.keys.layout; onActivated: view.pageWanted(Settings.Both) }
 
     // Problems stay visible until they are dealt with.
     Rectangle {

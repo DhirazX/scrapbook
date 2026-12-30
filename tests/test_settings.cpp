@@ -1,3 +1,4 @@
+#include "common/config.h"
 #include "common/paths.h"
 #include "common/settings.h"
 #include "journal/journalstore.h"
@@ -7,11 +8,13 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <csignal>
+#include <cstdio>
 #include <fcntl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -621,6 +624,184 @@ private slots:
         QCOMPARE(instanceKey(), "scrapbook" + dev);
         if (!old.isNull())
             qputenv("SCRAPBOOK_DATA", old);
+    }
+
+    // ---- config.toml
+
+    // The comments promise the usual values, so with all of them switched on nothing changes.
+    void theTemplateIsRight()
+    {
+        QString text = QString::fromUtf8(configTemplate());
+        QVERIFY(!text.isEmpty());
+        const Config plain = readConfig(text.toUtf8());
+        QCOMPARE(plain.problems, QStringList());
+        QVERIFY(plain.choices.isEmpty() && plain.light.isEmpty() && plain.dark.isEmpty());
+
+        text.replace(QRegularExpression(QStringLiteral("^# (?=[a-z_]+ = )"), QRegularExpression::MultilineOption), QString());
+        const Config full = readConfig(text.toUtf8());
+        QCOMPARE(full.problems, QStringList());
+        QCOMPARE(full.keys, readConfig({}).keys);
+        QCOMPARE(full.keys.size(), text.mid(text.indexOf(QStringLiteral("[keys]\n"))).count(QStringLiteral(" = ")));
+        for (auto it = full.choices.begin(); it != full.choices.end(); ++it)
+            QCOMPARE(it.value(), 0); // the first of each is the usual one
+        QCOMPARE(full.choices.size(), 5);
+        QCOMPARE(full.size, 22);
+        QCOMPARE(full.lineHeight, 38);
+        QCOMPARE(full.width, 720);
+        QCOMPARE(full.light.size(), 13);
+        QCOMPARE(full.dark.size(), 13);
+
+        const QString theme = QString::fromUtf8(contents(QFINDTESTDATA("../qml/Theme.qml")));
+        for (const auto &[palette, name] : {std::pair(full.light, QStringLiteral("light")), std::pair(full.dark, QStringLiteral("night"))}) {
+            for (auto it = palette.begin(); it != palette.end(); ++it) {
+                if (it.key() != u"accent")
+                    QVERIFY2(theme.contains(QStringLiteral("%1.%2 ?? \"%3\"").arg(name, it.key(), it.value().toString())), qPrintable(name + it.key()));
+                else
+                    QVERIFY(theme.contains(QStringLiteral("[\"%1\"").arg(it.value().toString())));
+            }
+        }
+    }
+
+    void configMistakes_data()
+    {
+        QTest::addColumn<QByteArray>("text");
+        QTest::addColumn<QString>("problem"); // part of it
+        QTest::newRow("unknown") << QByteArray("[look]\nacent = 'moss'") << QStringLiteral("line 2: there is no setting called \"acent\"");
+        QTest::newRow("section") << QByteArray("[lok]\n") << QStringLiteral("line 1: there is no setting called \"lok\"");
+        QTest::newRow("no section") << QByteArray("look = 1") << QStringLiteral("[look]");
+        QTest::newRow("word") << QByteArray("[look]\nmode = 'drak'") << QStringLiteral("mode can be \"light\", \"dark\"");
+        QTest::newRow("word type") << QByteArray("[look]\nmode = 3") << QStringLiteral("mode can be");
+        QTest::newRow("size") << QByteArray("[writing]\nsize = 900") << QStringLiteral("size can be a number from 10 to 60");
+        QTest::newRow("nan") << QByteArray("[writing]\nsize = nan") << QStringLiteral("size can be a number");
+        QTest::newRow("bool") << QByteArray("[writing]\nwidth = true") << QStringLiteral("width can be a number");
+        QTest::newRow("font") << QByteArray("[writing]\nfont = 3") << QStringLiteral("font should be a name");
+        QTest::newRow("colour") << QByteArray("[colors.dark]\nink = 'white'") << QStringLiteral("ink should be a colour like");
+        QTest::newRow("palette") << QByteArray("[colors]\nink = '#ffffff'") << QStringLiteral("no setting called \"ink\"");
+        QTest::newRow("key") << QByteArray("[keys]\nsearch = 'Ctrl+Nope'") << QStringLiteral("should look like");
+        QTest::newRow("letter") << QByteArray("[keys]\nsearch = 'x'") << QStringLiteral("could not type");
+        QTest::newRow("shift") << QByteArray("[keys]\nsearch = 'Shift+X'") << QStringLiteral("could not type");
+        QTest::newRow("copy") << QByteArray("[keys]\nsearch = 'Ctrl+C'") << QStringLiteral("already used");
+        QTest::newRow("twice") << QByteArray("[keys]\nsearch = 'Ctrl+G'\nexport = 'ctrl+g'") << QStringLiteral("used twice");
+    }
+    void configMistakes()
+    {
+        QFETCH(QByteArray, text);
+        QFETCH(QString, problem);
+        const Config config = readConfig(text + "\n[colors.light]\npaper = '#ABCDEF'\n");
+        QCOMPARE(config.problems.size(), 1);
+        QVERIFY2(config.problems.first().contains(problem), qPrintable(config.problems.first()));
+        QVERIFY(!config.broken);
+        QCOMPARE(config.light.value(QStringLiteral("paper")).toString(), QStringLiteral("#abcdef")); // the rest counts
+        QCOMPARE(config.keys.size(), readConfig({}).keys.size());
+    }
+
+    void keysMoveAndGo()
+    {
+        const Config config = readConfig("[keys]\nsearch = 'Ctrl+P'\nexport = ''\ntoday = ['Super+T', 'F5']\n");
+        QCOMPARE(config.problems, QStringList());
+        QCOMPARE(config.keys.value(QStringLiteral("search")).toStringList(), QStringList{QStringLiteral("Ctrl+P")});
+        QCOMPARE(config.keys.value(QStringLiteral("find_page")).toStringList(), QStringList()); // had it before
+        QCOMPARE(config.keys.value(QStringLiteral("export")).toStringList(), QStringList());
+        QCOMPARE(config.keys.value(QStringLiteral("today")).toStringList(), (QStringList{QStringLiteral("Meta+T"), QStringLiteral("F5")}));
+    }
+
+    void configWinsAndNothingIsWritten()
+    {
+        const QTemporaryDir dir;
+        const QString ini = dir.filePath(QStringLiteral("settings.ini")), toml = dir.filePath(QStringLiteral("config.toml"));
+        put(ini, "[General]\naccent=Plum\ncolorMode=Light\n");
+        put(toml, "[look]\nmode = 'dark'\n[writing]\nsize = 30\n");
+        const QByteArray before = contents(ini);
+        Settings settings(ini, dir.path());
+        QCOMPARE(settings.colorMode(), Settings::Dark);
+        QCOMPARE(settings.accent(), Settings::Plum);
+        settings.setColorMode(Settings::FollowSystem);
+        settings.setTextSize(Settings::Large);
+        QCOMPARE(settings.colorMode(), Settings::Dark);
+        QCOMPARE(contents(ini), before);
+        settings.setAccent(Settings::Moss);
+        QCOMPARE(settings.accent(), Settings::Moss);
+        QCOMPARE(contents(toml), QByteArray("[look]\nmode = 'dark'\n[writing]\nsize = 30\n"));
+    }
+
+    void configIsReadAgain()
+    {
+        const QTemporaryDir dir, elsewhere;
+        const QString toml = dir.filePath(QStringLiteral("config.toml")), other = elsewhere.filePath(QStringLiteral("mine.toml"));
+        Settings settings(dir.filePath(QStringLiteral("settings.ini")), dir.path());
+        QCOMPARE(settings.colorMode(), Settings::Light);
+        QCoreApplication::processEvents(); // starts watching
+        put(toml, "[look]\nmode = 'dark'\n"); // new
+        QTRY_COMPARE(settings.colorMode(), Settings::Dark);
+        put(toml, "[look]\nmode = 'system'\n"); // in place
+        QTRY_COMPARE(settings.colorMode(), Settings::FollowSystem);
+        put(toml, "[look\nmode = 'dark'\n"); // broken: what worked stays
+        QTRY_VERIFY(!settings.configProblem().isEmpty());
+        QCOMPARE(settings.colorMode(), Settings::FollowSystem);
+        put(toml + u'~', "[look]\nmode = 'dark'\n"); // swapped, as most editors do
+        QCOMPARE(std::rename(QFile::encodeName(toml + u'~').constData(), QFile::encodeName(toml).constData()), 0);
+        QTRY_COMPARE(settings.colorMode(), Settings::Dark);
+        QCOMPARE(settings.configProblem(), QString());
+        QVERIFY(QFile::remove(toml));
+        QTRY_COMPARE(settings.colorMode(), Settings::Light);
+        QVERIFY(!settings.hasConfig());
+        put(other, "[look]\nmode = 'dark'\n"); // a link, as in most dotfiles
+        QVERIFY(QFile::link(other, toml));
+        QTRY_COMPARE(settings.colorMode(), Settings::Dark);
+        put(other, "[look]\nmode = 'system'\n");
+        QTRY_COMPARE(settings.colorMode(), Settings::FollowSystem);
+    }
+
+    void configIsFoundLater()
+    {
+        const QTemporaryDir dir;
+        const QString toml = dir.filePath(QStringLiteral("a/b/config.toml"));
+        Settings settings(dir.filePath(QStringLiteral("a/b/settings.ini")), dir.path());
+        QCoreApplication::processEvents();
+        QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("a")))); // the folders come one by one
+        QTest::qWait(200);
+        QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("a/b"))));
+        QTest::qWait(200);
+        put(toml, "[look]\nmode = 'dark'\n");
+        QTRY_COMPARE(settings.colorMode(), Settings::Dark);
+
+        const QString one = dir.filePath(QStringLiteral("one")), two = dir.filePath(QStringLiteral("two"));
+        put(one, "[look]\nmode = 'light'\n");
+        put(two, "[look]\nmode = 'system'\n");
+        QVERIFY(QFile::remove(toml) && QFile::link(one, toml));
+        QTRY_COMPARE(settings.colorMode(), Settings::Light);
+        QVERIFY(QFile::link(two, toml + u'~')); // the link now leads elsewhere
+        QCOMPARE(std::rename(QFile::encodeName(toml + u'~').constData(), QFile::encodeName(toml).constData()), 0);
+        QTRY_COMPARE(settings.colorMode(), Settings::FollowSystem);
+        QTest::qWait(200);
+        put(two, "[look]\nmode = 'dark'\n");
+        QTRY_COMPARE(settings.colorMode(), Settings::Dark);
+
+        QVERIFY(QFile::remove(toml));
+        put(toml, "[look]\nmode = 'dark'\n");
+        QTRY_COMPARE(settings.colorMode(), Settings::Dark);
+        if (::geteuid() == 0)
+            return; // may read everything
+        QVERIFY(QFile::setPermissions(toml, {}));
+        QTRY_VERIFY(settings.configProblem().contains(QStringLiteral("could not be read")));
+        QCOMPARE(settings.colorMode(), Settings::Dark);
+        QVERIFY(QFile::setPermissions(toml, QFile::ReadOwner | QFile::WriteOwner));
+        QTRY_COMPARE(settings.configProblem(), QString());
+    }
+
+    void configIsMadeOnlyOnce()
+    {
+        const QTemporaryDir dir;
+        const QString toml = dir.filePath(QStringLiteral("deep/config.toml"));
+        Settings settings(dir.filePath(QStringLiteral("deep/settings.ini")), dir.path());
+        QVERIFY(!QFileInfo::exists(toml)); // not unasked
+        QCOMPARE(settings.createConfig(), QString());
+        QCOMPARE(contents(toml), configTemplate());
+        QVERIFY(settings.hasConfig());
+        QCOMPARE(settings.fixed(), QStringList());
+        put(toml, "# mine\n");
+        QVERIFY(!settings.createConfig().isEmpty());
+        QCOMPARE(contents(toml), QByteArray("# mine\n"));
     }
 };
 

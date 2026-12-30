@@ -47,7 +47,7 @@ Item {
             Accessible.name: qsTr("Writing, both or whiteboard")
             onClicked: strip.drop()
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            Hint { text: qsTr("writing, both or whiteboard (Ctrl+\\)"); wanted: tab.enabled }
+            Hint { text: Theme.withKey(qsTr("writing, both or whiteboard"), "layout"); wanted: tab.enabled }
             background: Rectangle {
                 color: Qt.tint(Theme.card, Qt.alpha(Theme.accent, 0.1 * tab.near))
                 border.color: Qt.tint(Theme.rule, Qt.alpha(Theme.accent, 0.45 * tab.near))

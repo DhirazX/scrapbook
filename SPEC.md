@@ -172,6 +172,15 @@ Your data lives outside the project directory, so code changes and git never tou
 
 Settings go in `~/.config/scrapbook/settings.ini`. The journal and boards folders are separate settings; the layout above is the default. A custom folder holds the day folders (or boards) directly, with its backups in a `.backups/` folder inside it. Only the installed app (the `install` CMake preset) uses `~/Scrapbook/`. Every other build uses `~/Scrapbook-dev/` and says "dev" in its title, so testing never touches real entries. `SCRAPBOOK_DATA` overrides both, for tests.
 
+**The user's own config** is `config.toml`, beside `settings.ini`, and optional. The settings page can make it, with everything that can be set as comments; after that the app only reads it.
+
+- What it says wins over the settings page, which shows such a setting as "from config.toml" and does not let it be changed there. `settings.ini` keeps the page's own choices, and what the app remembers.
+- It sets the look, the font, size, line height and width of the writing, the colours of the light and dark modes, and the app's shortcuts.
+- The file and its folder are watched, so a change shows at once, also when an editor or Nix puts a new file in the old one's place.
+- A mistake is explained with its line, and only that value is left out. A file that is not TOML at all changes nothing: the last good values stay, or the usual ones at launch.
+- A key set here is taken away from the action that had it by default. Keys need Ctrl, Alt or Super (F1 to F35 can stand alone), and those of the writing and the whiteboard, such as Ctrl+C and Ctrl+Z, cannot be used.
+- The comments in `assets/config/config.toml` give the usual values; a test compares its colours with `Theme.qml`.
+
 Board file:
 
 ```json
@@ -221,9 +230,11 @@ src/
   main.cpp
   journal/      # entry storage, highlighter, search
   board/        # elements, pictures, storage, undo, rough shapes, canvas item
-  common/       # atomic saving, backups, settings
+  common/       # atomic saving, backups, settings, the user's config
+  third_party/  # toml++, which reads config.toml
 qml/            # window, journal view, board view, theme
 assets/fonts/
+assets/config/  # config.toml as it is first made
 assets/paper/   # the journal's paper, and the script that makes it
 packaging/      # desktop entry, icon
 tests/
@@ -231,6 +242,8 @@ build/          # generated, ignored by git
 ```
 
 Storage, undo and shape code must not depend on QML, so they can be tested without a window.
+
+The one dependency beyond Qt is toml++ 3.4.0 (MIT), a single header kept in `src/third_party/toml++` with its licence.
 
 Packages needed to build:
 

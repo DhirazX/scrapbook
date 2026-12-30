@@ -99,7 +99,7 @@ Popup {
         accent: Theme.lightAccent
         family: Theme.family
         drawingFamily: Theme.drawingFamily
-        textSize: Settings.writingFont === Settings.NerdFont ? 20 : 22
+        textSize: Theme.ownFont || Settings.writingFont === Settings.NerdFont ? 20 : 22
     }
 
     component Label: InkText { font.pixelSize: Theme.px(16); color: Theme.faint }

@@ -565,6 +565,15 @@ run task_stays  "$(printf -- '- [ ] one\n- [ ] two\n%s' "$lines")" "wheel:600:40
     again task "Ctrl+Space,o,n,e,F12,click:62:131,F12,t" --board
     expect task_in_notes "$(notes task)" "- [x] onet" ) &
 wait
+# The user's own config file.
+config() { mkdir -p "$work/$1"; printf "$2" > "$work/$1/config.toml"; }
+config keymoved '[keys]\njournal = "Ctrl+J"\npages = "Ctrl+2"\n[writing]\nsize = 30\n[colors.light]\npaper = "#dde8f0"\n'
+run keymoved "hello" "Ctrl+2,$f,x,Ctrl+J,$f,y" "helloy" &
+config keyoff '[keys]\npages = ""\n'
+run keyoff "hello" "Ctrl+1,x" "hellox" &
+config slip '[look]\nmode = "drak"\n[writing]\nwidth = 500\n'
+run slip "hello" "$f,x,Ctrl+Comma,$f,$f,Escape,y" "helloxy" &
+wait
 # Exporting. The files go to a folder of the test's own.
 sends() { # name, more settings
     mkdir -p "$work/$1/out"

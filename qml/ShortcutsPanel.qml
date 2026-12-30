@@ -23,7 +23,7 @@ Popup {
         spacing: 5
         InkText { text: group.title; font.pixelSize: Theme.px(22); color: Theme.accent; bottomPadding: 6 }
         Repeater {
-            model: group.rows
+            model: group.rows.filter(row => row[0] !== "") // a key may be turned off
             Row {
                 id: line
                 required property var modelData
@@ -59,28 +59,28 @@ Popup {
                 width: groups.columnWidth
                 title: qsTr("anywhere")
                 rows: [
-                    ["Ctrl+F", qsTr("search everything")],
-                    ["Ctrl+N", qsTr("new page")],
-                    ["Ctrl+O", qsTr("open a text file")],
-                    ["Ctrl+E", qsTr("export")],
-                    ["Ctrl+B", qsTr("open or close the sidebar")],
-                    ["Ctrl+P", qsTr("pages in the sidebar")],
-                    ["F2", qsTr("rename the page")],
-                    ["Alt+Left", qsTr("the one before")],
-                    ["Alt+Right", qsTr("the one after")],
-                    ["Ctrl+\\", qsTr("writing, both, whiteboard")],
-                    ["Ctrl+1", qsTr("pages")],
-                    ["Ctrl+2", qsTr("journal")],
-                    ["Ctrl+,", qsTr("settings")],
-                    ["F1", qsTr("this card")]
+                    [Theme.key("search"), qsTr("search everything")],
+                    [Theme.key("new_page"), qsTr("new page")],
+                    [Theme.key("open_file"), qsTr("open a text file")],
+                    [Theme.key("export"), qsTr("export")],
+                    [Theme.key("sidebar"), qsTr("open or close the sidebar")],
+                    [Theme.key("find_page"), qsTr("pages in the sidebar")],
+                    [Theme.key("rename"), qsTr("rename the page")],
+                    [Theme.key("previous"), qsTr("the one before")],
+                    [Theme.key("next"), qsTr("the one after")],
+                    [Theme.key("layout"), qsTr("writing, both, whiteboard")],
+                    [Theme.key("pages"), qsTr("pages")],
+                    [Theme.key("journal"), qsTr("journal")],
+                    [Theme.key("settings"), qsTr("settings")],
+                    [Theme.key("shortcuts"), qsTr("this card")]
                 ]
             }
             KeyList {
                 width: groups.columnWidth
                 title: qsTr("writing")
                 rows: [
-                    ["Ctrl+T", qsTr("today's journal")],
-                    ["Ctrl+D", qsTr("journal calendar")],
+                    [Theme.key("today"), qsTr("today's journal")],
+                    [Theme.key("journal_calendar"), qsTr("journal calendar")],
                     ["Tab", qsTr("indent a list")],
                     ["Ctrl+Space", qsTr("task, done, not done")],
                     ["[[", qsTr("link to a page")],

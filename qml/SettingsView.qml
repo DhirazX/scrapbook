@@ -17,6 +17,7 @@ FocusScope {
     // The outcome of the last folder change, set by the owner; cleared when shown again.
     property string folderMessage
     property bool folderMessageIsError: false
+    property string configMessage
 
     readonly property string home: localPath(Core.StandardPaths.writableLocation(Core.StandardPaths.HomeLocation))
 
@@ -51,6 +52,7 @@ FocusScope {
     function show() {
         folderMessage = ""
         folderMessageIsError = false
+        configMessage = ""
         scroller.contentY = 0
         forceActiveFocus()
     }
@@ -110,19 +112,31 @@ FocusScope {
 
     component Setting: Item {
         property string label
+        property string setting // its name in Settings
+        property bool fixed: Settings.fixed.includes(setting)
         default property alias choices: choiceRow.data
         width: parent.width
         height: 62
-        InkText {
+        Column {
             anchors.verticalCenter: parent.verticalCenter
-            text: parent.label
-            color: Theme.faint
-            font.pixelSize: Theme.px(19)
+            InkText {
+                text: parent.parent.label
+                color: Theme.faint
+                font.pixelSize: Theme.px(19)
+            }
+            InkText { // why nothing here can be chosen
+                visible: parent.parent.fixed
+                text: qsTr("from config.toml")
+                color: Theme.accent
+                font.pixelSize: Theme.px(14)
+            }
         }
         Row {
             id: choiceRow
             x: 130
             height: parent.height
+            enabled: !parent.fixed
+            opacity: enabled ? 1 : 0.5
             spacing: 24
         }
     }
@@ -227,6 +241,7 @@ FocusScope {
             Line {}
             Setting {
                 label: qsTr("colours")
+                setting: "colorMode"
                 Repeater {
                     model: [qsTr("light"), qsTr("dark"), qsTr("system")]
                     Word {
@@ -242,6 +257,7 @@ FocusScope {
             Line {}
             Setting {
                 label: qsTr("paper")
+                setting: "paperStyle"
                 Repeater {
                     model: [qsTr("ruled"), qsTr("dotted"), qsTr("grid"), qsTr("plain")]
                     Choice {
@@ -297,6 +313,7 @@ FocusScope {
             Line {}
             Setting {
                 label: qsTr("font")
+                setting: "writingFont"
                 height: 124
                 Repeater {
                     model: [qsTr("handwriting"), qsTr("serif"), qsTr("nerd")]
@@ -306,7 +323,7 @@ FocusScope {
                         required property string modelData
                         name: modelData
                         tip: ""
-                        active: Settings.writingFont === index
+                        active: Settings.writingFont === index && !Theme.ownFont
                         width: 126; height: 96
                         anchors.verticalCenter: parent.verticalCenter
                         onClicked: Settings.writingFont = index
@@ -341,6 +358,7 @@ FocusScope {
 
             Setting {
                 label: qsTr("text size")
+                setting: "textSize"
                 Repeater {
                     model: [qsTr("small"), qsTr("medium"), qsTr("large")]
                     Choice {
@@ -348,7 +366,7 @@ FocusScope {
                         required property int index
                         required property string modelData
                         name: modelData
-                        active: Settings.textSize === index
+                        active: Settings.textSize === index && Settings.customSize === 0
                         width: 24; height: 34
                         anchors.verticalCenter: parent.verticalCenter
                         onClicked: Settings.textSize = index
@@ -370,6 +388,7 @@ FocusScope {
             Line {}
             Setting {
                 label: qsTr("width")
+                setting: "writingWidth"
                 Repeater {
                     model: [qsTr("normal"), qsTr("wide"), qsTr("full")]
                     Choice {
@@ -377,7 +396,7 @@ FocusScope {
                         required property int index
                         required property string modelData
                         name: modelData
-                        active: Settings.writingWidth === index
+                        active: Settings.writingWidth === index && Settings.customWidth === 0
                         width: 54; height: 34
                         anchors.verticalCenter: parent.verticalCenter
                         onClicked: Settings.writingWidth = index
@@ -408,6 +427,8 @@ FocusScope {
             Line {}
             Setting {
                 label: qsTr("accent")
+                setting: "accent"
+                fixed: Theme.ownAccent || Settings.fixed.includes("accent")
                 Repeater {
                     model: [qsTr("rust"), qsTr("moss"), qsTr("ocean"), qsTr("plum")]
                     Choice {
@@ -415,7 +436,7 @@ FocusScope {
                         required property int index
                         required property string modelData
                         name: modelData
-                        active: Settings.accent === index
+                        active: Settings.accent === index && !Theme.ownAccent
                         width: 28; height: 28
                         anchors.verticalCenter: parent.verticalCenter
                         onClicked: Settings.accent = index
@@ -449,6 +470,7 @@ FocusScope {
             Line {}
             Setting {
                 label: qsTr("opens on")
+                setting: "startOn"
                 Repeater {
                     model: [qsTr("last page"), qsTr("journal"), qsTr("new page")]
                     Word {
@@ -493,11 +515,43 @@ FocusScope {
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
             }
+
+            Heading { text: qsTr("config file"); topPadding: 6 }
+            Line {}
+            InkText {
+                width: parent.width
+                topPadding: 12
+                bottomPadding: 6
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.px(16)
+                readonly property string problem: panel.configMessage || Settings.configProblem
+                color: problem !== "" ? Theme.accentOf(Settings.Rust) : Theme.faint
+                text: problem !== "" ? problem
+                    : Settings.hasConfig ? qsTr("What it says wins over this page. Changes show as soon as you save it.")
+                    : qsTr("For any font, your own colours and your own keys. Everything you can set is listed in it.")
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+            TextButton {
+                x: -6
+                width: Math.min(implicitWidth, parent.width + 12)
+                text: Settings.hasConfig ? qsTr("open %1").arg(panel.shortPath(Settings.configFile)) : qsTr("make a config file")
+                font.pixelSize: Theme.px(18)
+                highlighted: true
+                onClicked: {
+                    panel.configMessage = Settings.hasConfig ? "" : Settings.createConfig()
+                    if (panel.configMessage === "" && !Qt.openUrlExternally(panel.toUrl(Settings.configFile)))
+                        panel.configMessage = qsTr("No program opened it. It is at %1").arg(panel.shortPath(Settings.configFile))
+                }
+                FocusRing { anchors.margins: 1 }
+            }
+            Item { width: 1; height: 14 }
             TextButton {
                 x: -6
                 text: qsTr("keyboard shortcuts")
                 font.pixelSize: Theme.px(18)
-                tip: qsTr("F1")
+                tip: Theme.key("shortcuts")
                 onClicked: panel.shortcutsWanted()
                 FocusRing { anchors.margins: 1 }
             }

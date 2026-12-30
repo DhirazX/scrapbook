@@ -182,15 +182,15 @@ FocusScope {
     Column {
         id: top
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-        Entry { id: newRow; icon.name: "plus"; text: qsTr("new page"); tip: qsTr("Ctrl+N"); above: newRow; below: searchRow; onClicked: bar.newWanted()
+        Entry { id: newRow; icon.name: "plus"; text: qsTr("new page"); tip: Theme.key("new_page"); above: newRow; below: searchRow; onClicked: bar.newWanted()
             IconButton {
                 anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
                 icon.name: "folder"; iconSize: 20
-                text: qsTr("Open a text file (Ctrl+O)")
+                text: Theme.withKey(qsTr("Open a text file"), "open_file")
                 onClicked: bar.openWanted()
             }
         }
-        Entry { id: searchRow; icon.name: "search"; text: qsTr("search"); tip: qsTr("Ctrl+F"); above: newRow; below: fileRow.visible ? fileRow : null; onClicked: bar.searchWanted() }
+        Entry { id: searchRow; icon.name: "search"; text: qsTr("search"); tip: Theme.key("search"); above: newRow; below: fileRow.visible ? fileRow : null; onClicked: bar.searchWanted() }
         Entry { id: fileRow; visible: bar.fileName !== ""; icon.name: "text"; text: bar.fileName; open: bar.inFile; above: searchRow; onClicked: bar.fileWanted() }
     }
 
@@ -373,14 +373,14 @@ FocusScope {
 
         Rectangle { width: parent.width; height: 1; color: Theme.rule }
         Heading { text: qsTr("journal"); topPadding: 8 }
-        Day { id: todayRow; ago: 0; below: bar.low ? calendarRow : yesterdayRow; tip: qsTr("Ctrl+T") }
+        Day { id: todayRow; ago: 0; below: bar.low ? calendarRow : yesterdayRow; tip: Theme.key("today") }
         Day { id: yesterdayRow; ago: 1; visible: !bar.low; above: todayRow; below: earlierRow }
         Day { id: earlierRow; ago: 2; visible: !bar.low; above: yesterdayRow; below: calendarRow }
-        Entry { id: calendarRow; icon.name: "calendar"; text: qsTr("calendar"); tip: qsTr("Ctrl+3"); open: bar.inCalendar; above: bar.low ? todayRow : earlierRow; below: settingsRow; onClicked: bar.calendarWanted() }
+        Entry { id: calendarRow; icon.name: "calendar"; text: qsTr("calendar"); tip: Theme.key("calendar"); open: bar.inCalendar; above: bar.low ? todayRow : earlierRow; below: settingsRow; onClicked: bar.calendarWanted() }
         Item { width: 1; height: 7 }
         Rectangle { width: parent.width; height: 1; color: Theme.rule }
         Item { width: 1; height: 6 }
-        Entry { id: settingsRow; icon.name: "gear"; text: qsTr("settings"); tip: qsTr("Ctrl+,"); open: bar.inSettings; above: calendarRow; below: settingsRow; onClicked: bar.settingsWanted() }
+        Entry { id: settingsRow; icon.name: "gear"; text: qsTr("settings"); tip: Theme.key("settings"); open: bar.inSettings; above: calendarRow; below: settingsRow; onClicked: bar.settingsWanted() }
     }
 
     // What can be done with a page. Built the first time it is opened.

@@ -83,6 +83,29 @@ bind = SUPER, W, exec, ~/.local/bin/scrapbook --new
 
 Press **F1** in the app for all its keys.
 
+## Your own config
+
+For more than the settings page offers, press **make a config file** at the bottom of it. That makes
+`~/.config/scrapbook/config.toml`, with [everything you can set](assets/config/config.toml) listed in comments.
+
+```toml
+[writing]
+font = "Iosevka"
+size = 20
+
+[colors.dark]
+paper = "#1e1e2e"
+accent = "#cba6f7"
+
+[keys]
+search = "Ctrl+P"
+```
+
+It is optional. What it says wins over the settings page, and shows as soon as you save it. The app never
+changes it once it is made, so it can live in your dotfiles. Leave `settings.ini` out of those: that is the app's own memory.
+
+With home-manager: `xdg.configFile."scrapbook/config.toml".source = ./scrapbook.toml;`
+
 ## Where things are
 
 | What | Where |
@@ -91,6 +114,7 @@ Press **F1** in the app for all its keys.
 | Pages | `~/Scrapbook/boards/` |
 | Older copies | `~/Scrapbook/.backups/` |
 | Settings | `~/.config/scrapbook/settings.ini` |
+| Your own config, if you made one | `~/.config/scrapbook/config.toml` |
 
 Both folders can be changed in the settings, at the bottom of the sidebar. To back everything up, copy `~/Scrapbook`
 (and any folder you chose yourself).

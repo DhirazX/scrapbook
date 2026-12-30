@@ -188,22 +188,22 @@ ApplicationWindow {
         }
     }
 
-    Shortcut { sequence: "Ctrl+1"; onActivated: window.go(Main.Pages) }
-    Shortcut { sequence: "Ctrl+2"; onActivated: window.go(Main.Journal) }
-    Shortcut { sequence: "Ctrl+3"; onActivated: window.go(Main.Calendar) }
-    Shortcut { sequence: "Ctrl+D"; enabled: window.section === Main.Journal; onActivated: window.go(Main.Calendar) }
-    Shortcut { sequence: "Ctrl+T"; enabled: window.section !== Main.Journal; onActivated: window.run("journal") }
+    Shortcut { sequences: Theme.keys.pages; onActivated: window.go(Main.Pages) }
+    Shortcut { sequences: Theme.keys.journal; onActivated: window.go(Main.Journal) }
+    Shortcut { sequences: Theme.keys.calendar; onActivated: window.go(Main.Calendar) }
+    Shortcut { sequences: Theme.keys.journal_calendar; enabled: window.section === Main.Journal; onActivated: window.go(Main.Calendar) }
+    Shortcut { sequences: Theme.keys.today; enabled: window.section !== Main.Journal; onActivated: window.run("journal") }
     Shortcut { sequence: "Escape"; enabled: window.section === Main.Calendar && !sidebar.activeFocus; onActivated: window.go(Main.Journal) }
     Shortcut { sequence: "Escape"; enabled: window.section === Main.Options && !window.covered && !sidebar.activeFocus; onActivated: window.closeSettings() }
-    Shortcut { sequences: [StandardKey.Open]; onActivated: window.chooseFile() }
-    Shortcut { sequences: [StandardKey.New]; onActivated: window.run("board") }
-    Shortcut { sequence: "Ctrl+B"; onActivated: if (window.sidebarOpen) window.closeSidebar(); else window.openSidebar(false) }
-    Shortcut { sequence: "Ctrl+P"; onActivated: window.openSidebar(true) }
-    Shortcut { sequence: "F2"; enabled: window.section === Main.Pages && nameButton.enabled && !sidebar.activeFocus; onActivated: nameField.begin() }
-    Shortcut { sequences: [StandardKey.Find, "Ctrl+K"]; onActivated: window.openSearch() }
-    Shortcut { sequence: "Ctrl+E"; enabled: window.exportable; onActivated: window.openExport() }
-    Shortcut { sequence: "Ctrl+,"; onActivated: window.openSettings() }
-    Shortcut { sequences: ["F1", "Ctrl+/"]; onActivated: { window.uncover(); shortcuts.show() } }
+    Shortcut { sequences: Theme.keys.open_file; onActivated: window.chooseFile() }
+    Shortcut { sequences: Theme.keys.new_page; onActivated: window.run("board") }
+    Shortcut { sequences: Theme.keys.sidebar; onActivated: if (window.sidebarOpen) window.closeSidebar(); else window.openSidebar(false) }
+    Shortcut { sequences: Theme.keys.find_page; onActivated: window.openSidebar(true) }
+    Shortcut { sequences: Theme.keys.rename; enabled: window.section === Main.Pages && nameButton.enabled && !sidebar.activeFocus; onActivated: nameField.begin() }
+    Shortcut { sequences: Theme.keys.search; onActivated: window.openSearch() }
+    Shortcut { sequences: Theme.keys.export; enabled: window.exportable; onActivated: window.openExport() }
+    Shortcut { sequences: Theme.keys.settings; onActivated: window.openSettings() }
+    Shortcut { sequences: Theme.keys.shortcuts; onActivated: { window.uncover(); shortcuts.show() } }
 
     header: Item {
         id: nav
@@ -224,7 +224,7 @@ ApplicationWindow {
             id: sidebarButton
             anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
             icon.name: "sidebar"; iconSize: 24
-            text: window.sidebarOpen ? qsTr("Close the sidebar (Ctrl+B)") : qsTr("Open the sidebar (Ctrl+B)")
+            text: window.sidebarOpen ? Theme.withKey(qsTr("Close the sidebar"), "sidebar") : Theme.withKey(qsTr("Open the sidebar"), "sidebar")
             onClicked: if (window.sidebarOpen) window.closeSidebar(); else window.openSidebar(false)
         }
         AbstractButton {
@@ -263,7 +263,7 @@ ApplicationWindow {
                 id: earlier
                 anchors.verticalCenter: parent.verticalCenter
                 icon.name: "left"; iconSize: 20
-                text: qsTr("Previous day (Alt+Left)")
+                text: Theme.withKey(qsTr("Previous day"), "previous")
                 onClicked: { dayNav.day.step(-1); journal.focusEditor() }
             }
             TextButton {
@@ -272,7 +272,7 @@ ApplicationWindow {
                 width: Math.max(0, Math.min(implicitWidth, nav.to - nav.from - 2 * (earlier.width + dayNav.spacing)))
                 font.pixelSize: Theme.px(21)
                 highlighted: true
-                tip: qsTr("Calendar (Ctrl+D)")
+                tip: Theme.withKey(qsTr("Calendar"), "journal_calendar")
                 onClicked: window.go(Main.Calendar)
             }
             IconButton {
@@ -281,7 +281,7 @@ ApplicationWindow {
                 opacity: enabled ? 1 : 0
                 enabled: dayNav.day.canGoForward
                 icon.name: "right"; iconSize: 20
-                text: qsTr("Next day (Alt+Right)")
+                text: Theme.withKey(qsTr("Next day"), "next")
                 onClicked: { dayNav.day.step(1); journal.focusEditor() }
             }
         }
@@ -298,7 +298,7 @@ ApplicationWindow {
                 opacity: enabled ? 1 : 0
                 enabled: pageNav.library !== null && pageNav.library.hasOlder
                 icon.name: "left"; iconSize: 20
-                text: qsTr("Older page (Alt+Left)")
+                text: Theme.withKey(qsTr("Older page"), "previous")
                 onClicked: window.page.step(-1)
             }
             Item {
@@ -316,7 +316,7 @@ ApplicationWindow {
                     text: pageNav.library ? pageNav.library.name : ""
                     font.pixelSize: Theme.px(21)
                     highlighted: true
-                    tip: qsTr("Rename (F2)")
+                    tip: Theme.withKey(qsTr("Rename"), "rename")
                     onClicked: nameField.begin()
                 }
                 TextField {
@@ -363,14 +363,14 @@ ApplicationWindow {
                 opacity: enabled ? 1 : 0
                 enabled: pageNav.library !== null && pageNav.library.hasNewer
                 icon.name: "right"; iconSize: 20
-                text: qsTr("Newer page (Alt+Right)")
+                text: Theme.withKey(qsTr("Newer page"), "next")
                 onClicked: window.page.step(1)
             }
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !window.sidebarOpen // which has one of its own
                 icon.name: "plus"; iconSize: 20
-                text: qsTr("New page (Ctrl+N)")
+                text: Theme.withKey(qsTr("New page"), "new_page")
                 onClicked: window.run("board")
             }
         }
@@ -401,7 +401,7 @@ ApplicationWindow {
                 id: shutFile
                 anchors.verticalCenter: parent.verticalCenter
                 icon.name: "close"; iconSize: 18
-                text: qsTr("Close the file (Ctrl+W)")
+                text: Theme.withKey(qsTr("Close the file"), "close_file")
                 onClicked: window.closeFile()
             }
         }
@@ -440,18 +440,18 @@ ApplicationWindow {
                 width: 33 // from the start, or a long name in the middle would move
                 sourceComponent: IconButton {
                     icon.name: "share"; iconSize: 21
-                    text: qsTr("Export (Ctrl+E)")
+                    text: Theme.withKey(qsTr("Export"), "export")
                     onClicked: window.openExport()
                 }
             }
-            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("pages"); tip: qsTr("Ctrl+1"); highlighted: window.section === Main.Pages; onClicked: window.go(Main.Pages) }
-            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: qsTr("Ctrl+2"); highlighted: window.section === Main.Journal || window.section === Main.Calendar; onClicked: window.go(Main.Journal) }
+            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("pages"); tip: Theme.key("pages"); highlighted: window.section === Main.Pages; onClicked: window.go(Main.Pages) }
+            TextButton { anchors.verticalCenter: parent.verticalCenter; text: qsTr("journal"); tip: Theme.key("journal"); highlighted: window.section === Main.Journal || window.section === Main.Calendar; onClicked: window.go(Main.Journal) }
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: window.section === Main.Journal || window.section === Main.Calendar
                 icon.name: "calendar"; iconSize: 22
                 highlighted: window.section === Main.Calendar
-                text: qsTr("Calendar (Ctrl+D)")
+                text: Theme.withKey(qsTr("Calendar"), "journal_calendar")
                 onClicked: window.go(Main.Calendar)
             }
         }
@@ -595,6 +595,29 @@ ApplicationWindow {
                 onFinished: if (window.covered) window.closeSidebar(); else window.focusPage()
                 onPageDragged: window.uncover() // to where it can be dropped
             }
+        }
+    }
+
+    // A slip in config.toml is said once, wherever the user is; the settings keep saying it.
+    Loader {
+        id: slip
+        property string seen
+        readonly property string problem: Settings.configProblem
+        onProblemChanged: seen = ""
+        active: window.drawn && problem !== "" && seen !== problem && window.section !== Main.Options
+        anchors { bottom: parent.bottom; bottomMargin: 76; horizontalCenter: parent.horizontalCenter }
+        sourceComponent: AbstractButton {
+            id: note
+            width: Math.min(implicitWidth, window.width - 40)
+            padding: 10
+            horizontalPadding: 16
+            focusPolicy: Qt.NoFocus
+            Accessible.name: slip.problem
+            onClicked: slip.seen = slip.problem
+            Timer { running: !note.hovered; interval: 12000; onTriggered: slip.seen = slip.problem }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            contentItem: InkText { text: slip.problem; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: Theme.px(17) }
+            background: Rectangle { color: Theme.card; border.color: Theme.accent; radius: 10 }
         }
     }
 

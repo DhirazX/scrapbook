@@ -24,7 +24,7 @@ Item {
         Accessible.name: head.controller.title
         onClicked: head.calendarWanted()
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        Hint { text: qsTr("Calendar (Ctrl+D)") }
+        Hint { text: Theme.withKey(qsTr("Calendar"), "journal_calendar") }
         contentItem: Column {
             InkText {
                 id: weekday
@@ -60,13 +60,13 @@ Item {
     }
     Row {
         anchors { right: parent.right; bottom: title.bottom }
-        IconButton { icon.name: "left"; iconSize: 24; text: qsTr("Previous day (Alt+Left)"); onClicked: head.stepped(-1) }
+        IconButton { icon.name: "left"; iconSize: 24; text: Theme.withKey(qsTr("Previous day"), "previous"); onClicked: head.stepped(-1) }
         IconButton {
             // Keeps its place, so the other one does not jump.
             opacity: enabled ? 1 : 0
             enabled: head.controller.canGoForward
             icon.name: "right"; iconSize: 24
-            text: qsTr("Next day (Alt+Right)")
+            text: Theme.withKey(qsTr("Next day"), "next")
             onClicked: head.stepped(1)
         }
     }

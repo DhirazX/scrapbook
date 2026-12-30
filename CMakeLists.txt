@@ -37,6 +37,7 @@ add_library(scrapbook_core STATIC
     src/common/paths.cpp src/common/paths.h
     src/common/safefile.cpp src/common/safefile.h
     src/common/settings.cpp src/common/settings.h
+    src/common/config.cpp src/common/config.h
     src/journal/journalstore.cpp src/journal/journalstore.h
     src/journal/journalsearch.cpp src/journal/journalsearch.h
     src/journal/listediting.cpp src/journal/listediting.h
@@ -59,6 +60,8 @@ add_library(scrapbook_core STATIC
     src/export/exportfile.cpp src/export/exportfile.h
 )
 target_include_directories(scrapbook_core PUBLIC src)
+target_include_directories(scrapbook_core SYSTEM PRIVATE src/third_party/toml++) # its warnings are not ours
+qt_add_resources(scrapbook_core config PREFIX / FILES assets/config/config.toml)
 target_compile_definitions(scrapbook_core PRIVATE
     $<$<BOOL:${SCRAPBOOK_REAL_DATA}>:SCRAPBOOK_REAL_DATA>)
 target_link_libraries(scrapbook_core PUBLIC Qt6::Gui Qt6::Network Qt6::Quick PRIVATE scrapbook_flags)

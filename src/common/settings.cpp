@@ -611,8 +611,16 @@ DataFolder folderFor(const QString &root, const QString &chosen, const QString &
 Settings::Settings(QObject *parent) : Settings(settingsFile(), defaultRoot(), parent) {}
 
 Settings::Settings(const QString &file, const QString &root, QObject *parent)
-    : QObject(parent), m_file(file, QSettings::IniFormat), m_root(QDir::cleanPath(root))
+    : QObject(parent), m_file(file, QSettings::IniFormat), m_root(QDir::cleanPath(root)),
+      m_configFile(QFileInfo(file).absolutePath() + QStringLiteral("/config.toml"))
 {
+    m_config = readConfig({});
+    loadConfig();
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(80);
+    connect(&m_settle, &QTimer::timeout, this, [this] { loadConfig(); watchConfig(); });
+    QTimer::singleShot(0, this, &Settings::watchConfig); // not before the window is up
+
     m_colorMode = readEnum(m_file, kColorMode, Light);
     m_paperStyle = readEnum(m_file, kPaperStyle, Ruled);
     m_writingFont = readEnum(m_file, kWritingFont, Handwriting);
@@ -671,9 +679,108 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
     }
 }
 
+void Settings::loadConfig()
+{
+    const QFileInfo info(m_configFile);
+    const bool exists = info.exists();
+    QFile file(m_configFile);
+    QByteArray text;
+    QString unreadable;
+    if (exists) {
+        if (info.isFile() && file.open(QIODevice::ReadOnly))
+            text = file.readAll();
+        if (!file.isOpen() || file.error() != QFileDevice::NoError)
+            unreadable = tr("it could not be read");
+    }
+    if (exists == m_hasConfig && text == m_configText && unreadable.isEmpty() && !m_unreadable)
+        return; // something else in the folder changed
+    m_hasConfig = exists;
+    m_unreadable = !unreadable.isEmpty();
+    m_configText = text;
+    Config next = readConfig(text);
+    if (!unreadable.isEmpty()) {
+        next.broken = true;
+        next.problems = {unreadable};
+    }
+    if (next.broken) // half way through an edit, say: keep what worked
+        m_config.problems = next.problems;
+    else
+        m_config = next;
+    emit configChanged();
+    emit colorModeChanged();
+    emit paperStyleChanged();
+    emit writingFontChanged();
+    emit textSizeChanged();
+    emit writingWidthChanged();
+    emit accentChanged();
+    emit startOnChanged();
+}
+
+// The folder too, since most editors, and Nix, put a new file in the place of the old one.
+void Settings::watchConfig()
+{
+    if (!m_watcher) {
+        m_watcher = new QFileSystemWatcher(this);
+        connect(m_watcher, &QFileSystemWatcher::fileChanged, &m_settle, qOverload<>(&QTimer::start));
+        connect(m_watcher, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
+    }
+    // Until the folder is there, the one it will appear in.
+    QString folder = QFileInfo(m_configFile).path();
+    while (!QFileInfo(folder).isDir() && QFileInfo(folder).path() != folder)
+        folder = QFileInfo(folder).path();
+    if (m_watcher->directories() != QStringList{folder}) {
+        if (!m_watcher->directories().isEmpty())
+            m_watcher->removePaths(m_watcher->directories());
+        m_watcher->addPath(folder);
+    }
+    // Anew each time: the same name may now be a link to another file.
+    if (!m_watcher->files().isEmpty())
+        m_watcher->removePaths(m_watcher->files());
+    if (QFileInfo(m_configFile).isReadable()) // the folder tells when that changes
+        m_watcher->addPath(m_configFile);
+}
+
+QString Settings::configProblem() const
+{
+    const QStringList &all = m_config.problems;
+    if (all.isEmpty())
+        return {};
+    const QString first = QStringLiteral("config.toml, ") + all.first();
+    return all.size() == 1 ? first : tr("%1 (and %2 more)").arg(first).arg(all.size() - 1);
+}
+
+QStringList Settings::fixed() const
+{
+    QStringList names = m_config.choices.keys();
+    if (!m_config.font.isEmpty())
+        names.append(kWritingFont);
+    if (m_config.size > 0)
+        names.append(kTextSize);
+    if (m_config.width > 0)
+        names.append(kWritingWidth);
+    return names;
+}
+
+QString Settings::createConfig()
+{
+    QFile file(m_configFile);
+    const QByteArray text = configTemplate();
+    if (!QDir().mkpath(QFileInfo(m_configFile).path()) || !file.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        return tr("%1 could not be made: %2").arg(m_configFile, file.exists() ? tr("it is there already") : file.errorString());
+    if (file.write(text) != text.size() || !file.flush()) {
+        const QString why = file.errorString();
+        file.remove(); // ours, made just now
+        return tr("%1 could not be made: %2").arg(m_configFile, why);
+    }
+    file.close();
+    loadConfig();
+    watchConfig();
+    return {};
+}
+
 void Settings::setColorMode(ColorMode mode)
 {
-    if (m_colorMode == mode || !isKnown(mode))
+    if (isFixed(kColorMode) || m_colorMode == mode || !isKnown(mode))
         return;
     m_colorMode = mode;
     persistEnum(m_file.fileName(), kColorMode, mode);
@@ -682,7 +789,7 @@ void Settings::setColorMode(ColorMode mode)
 
 void Settings::setPaperStyle(PaperStyle style)
 {
-    if (m_paperStyle == style || !isKnown(style))
+    if (isFixed(kPaperStyle) || m_paperStyle == style || !isKnown(style))
         return;
     m_paperStyle = style;
     persistEnum(m_file.fileName(), kPaperStyle, style);
@@ -691,7 +798,7 @@ void Settings::setPaperStyle(PaperStyle style)
 
 void Settings::setWritingFont(WritingFont font)
 {
-    if (m_writingFont == font || !isKnown(font))
+    if (isFixed(kWritingFont) || m_writingFont == font || !isKnown(font))
         return;
     m_writingFont = font;
     persistEnum(m_file.fileName(), kWritingFont, font);
@@ -700,7 +807,7 @@ void Settings::setWritingFont(WritingFont font)
 
 void Settings::setTextSize(TextSize size)
 {
-    if (m_textSize == size || !isKnown(size))
+    if (isFixed(kTextSize) || m_textSize == size || !isKnown(size))
         return;
     m_textSize = size;
     persistEnum(m_file.fileName(), kTextSize, size);
@@ -709,7 +816,7 @@ void Settings::setTextSize(TextSize size)
 
 void Settings::setWritingWidth(WritingWidth width)
 {
-    if (m_writingWidth == width || !isKnown(width))
+    if (isFixed(kWritingWidth) || m_writingWidth == width || !isKnown(width))
         return;
     m_writingWidth = width;
     persistEnum(m_file.fileName(), kWritingWidth, width);
@@ -718,7 +825,7 @@ void Settings::setWritingWidth(WritingWidth width)
 
 void Settings::setAccent(Accent accent)
 {
-    if (m_accent == accent || !isKnown(accent))
+    if (isFixed(kAccent) || m_accent == accent || !isKnown(accent))
         return;
     m_accent = accent;
     persistEnum(m_file.fileName(), kAccent, accent);
@@ -727,7 +834,7 @@ void Settings::setAccent(Accent accent)
 
 void Settings::setStartOn(StartOn start)
 {
-    if (m_startOn == start || !isKnown(start))
+    if (isFixed(kStartOn) || m_startOn == start || !isKnown(start))
         return;
     m_startOn = start;
     persistEnum(m_file.fileName(), kStartOn, start);

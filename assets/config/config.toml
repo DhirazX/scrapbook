@@ -1,0 +1,77 @@
+# scrapbook's config file.
+#
+# Everything here is optional. To change something, remove the "# " in front of its
+# line and edit the value. Lines that stay comments do nothing.
+#
+# - Saving this file changes the app at once; there is no need to restart it.
+# - What is set here wins over the settings page. Remove it to use the page again.
+# - scrapbook never writes to this file, so it is safe to keep in your dotfiles.
+#   (settings.ini beside it is the app's own memory. Leave that one out.)
+
+[look]
+# mode = "light"           # "light", "dark" or "system"
+# paper = "ruled"          # the journal's paper: "ruled", "dotted", "grid" or "plain"
+# accent = "rust"          # "rust", "moss", "ocean" or "plum"; for any other colour see below
+# opens_on = "last page"   # "last page", "journal" or "new page"
+
+[writing]
+# font = "handwriting"     # "handwriting", "serif", "nerd", or any installed font: "Iosevka"
+# size = 22                # in pixels, 10 to 60; or "small", "medium", "large"
+# line_height = 38         # in pixels, 14 to 160; left out, it follows the size
+# width = 720              # in pixels, 300 to 4000; or "normal", "wide", "full"
+
+# Colours are written as "#rrggbb". Set only the ones you want to change.
+
+[colors.light]
+# paper = "#fbf6ec"        # the background
+# sidebar = "#f5eee0"      # the sidebar and the bar at the top
+# card = "#fffdf8"         # popups
+# rule = "#e4dccb"         # thin lines and the paper's pattern
+# ink = "#2f2a26"          # text, and the first drawing colour
+# faint = "#978d7f"        # quiet text
+# marker = "#b5ab9c"       # list signs and the like
+# accent = "#c4623f"       # instead of the accent chosen by name
+# red = "#cf4a3f"          # this one and the rest are for drawing
+# orange = "#d9851f"
+# green = "#4f8a4a"
+# blue = "#2f76a6"
+# purple = "#8a5490"
+
+[colors.dark]
+# paper = "#181a1f"
+# sidebar = "#14161a"
+# card = "#252830"
+# rule = "#343842"
+# ink = "#ebe6da"
+# faint = "#9a9da8"
+# marker = "#737784"
+# accent = "#f0956c"
+# red = "#f58d83"
+# orange = "#f4ba66"
+# green = "#a5c98a"
+# blue = "#82bde0"
+# purple = "#d3a0ca"
+
+# One key, or several: ["Ctrl+F", "Ctrl+K"]. "" turns a shortcut off.
+# Each needs Ctrl, Alt or Super (F1 to F35 can stand alone). A key you use here is taken
+# away from whatever had it before.
+
+[keys]
+# search = ["Ctrl+F", "Ctrl+K"]
+# new_page = "Ctrl+N"
+# open_file = "Ctrl+O"
+# close_file = "Ctrl+W"
+# export = "Ctrl+E"
+# rename = "F2"
+# sidebar = "Ctrl+B"            # open or close it
+# find_page = "Ctrl+P"          # go to the list of pages in the sidebar
+# previous = "Alt+Left"         # the page or day before
+# next = "Alt+Right"
+# layout = 'Ctrl+\'             # writing, both, whiteboard
+# pages = "Ctrl+1"
+# journal = "Ctrl+2"
+# today = "Ctrl+T"              # today's journal
+# calendar = "Ctrl+3"
+# journal_calendar = "Ctrl+D"   # the same, but only while in the journal
+# settings = "Ctrl+,"
+# shortcuts = ["F1", "Ctrl+/"]
