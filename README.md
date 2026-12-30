@@ -1,6 +1,6 @@
 # scrapbook
 
-A small, offline app for thinking on Linux, in a handwriting font (or a serif, or a Nerd Font).
+A small, offline app for thinking on Linux, in a Nerd Font (or handwriting, or a serif).
 
 ![Typing notes, drawing next to them, and dragging words onto the whiteboard](docs/scrapbook.gif)
 
@@ -42,6 +42,11 @@ cmake --preset install && cmake --build --preset install && cmake --install buil
 ```
 
 This installs into `~/.local`. Open **scrapbook** from your app launcher.
+
+## With dnf
+
+`packaging/scrapbook.spec` is the recipe for a Fedora package. `packaging/make_srpm.sh` packs it with the last
+commit into a `.src.rpm`, which [COPR](https://copr.fedorainfracloud.org) turns into something `dnf` can install.
 
 ## With Nix
 
@@ -135,3 +140,8 @@ cmake --preset debug && cmake --build --preset debug && ctest --test-dir build/d
 The fonts are [Excalifont](https://plus.excalidraw.com/excalifont),
 [Liberation Serif](https://github.com/liberationfonts/liberation-fonts) and Fantasque Sans Mono from
 [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts), all under the SIL Open Font License.
+
+## Licence
+
+scrapbook is free software under the [GNU General Public License](LICENSE), version 3 or later.
+[toml++](https://github.com/marzer/tomlplusplus), which reads the config file, is under the MIT licence.

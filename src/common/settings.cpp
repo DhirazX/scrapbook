@@ -623,7 +623,7 @@ Settings::Settings(const QString &file, const QString &root, QObject *parent)
 
     m_colorMode = readEnum(m_file, kColorMode, Light);
     m_paperStyle = readEnum(m_file, kPaperStyle, Ruled);
-    m_writingFont = readEnum(m_file, kWritingFont, Handwriting);
+    m_writingFont = readEnum(m_file, kWritingFont, NerdFont);
     m_textSize = readEnum(m_file, kTextSize, Medium);
     m_writingWidth = readEnum(m_file, kWritingWidth, Normal);
     m_accent = readEnum(m_file, kAccent, Rust);

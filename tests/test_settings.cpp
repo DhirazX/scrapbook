@@ -112,7 +112,7 @@ private slots:
     {
         QCOMPARE(m_settings->colorMode(), Settings::Light);
         QCOMPARE(m_settings->paperStyle(), Settings::Ruled);
-        QCOMPARE(m_settings->writingFont(), Settings::Handwriting);
+        QCOMPARE(m_settings->writingFont(), Settings::NerdFont);
         QCOMPARE(m_settings->textSize(), Settings::Medium);
         QCOMPARE(m_settings->accent(), Settings::Rust);
         QCOMPARE(m_settings->journal(), (DataFolder{root() + "/journal", root() + "/.backups/journal", false}));
@@ -266,7 +266,7 @@ private slots:
         open();
         QCOMPARE(m_settings->colorMode(), Settings::Light);
         QCOMPARE(m_settings->paperStyle(), Settings::Ruled);
-        QCOMPARE(m_settings->writingFont(), Settings::Handwriting);
+        QCOMPARE(m_settings->writingFont(), Settings::NerdFont);
         QCOMPARE(m_settings->textSize(), Settings::Large);
         QVERIFY(m_settings->journalFolderIsDefault());
     }
@@ -643,9 +643,9 @@ private slots:
         QCOMPARE(full.keys, readConfig({}).keys);
         QCOMPARE(full.keys.size(), text.mid(text.indexOf(QStringLiteral("[keys]\n"))).count(QStringLiteral(" = ")));
         for (auto it = full.choices.begin(); it != full.choices.end(); ++it)
-            QCOMPARE(it.value(), 0); // the first of each is the usual one
+            QCOMPARE(it.value(), it.key() == u"writingFont" ? Settings::NerdFont : 0); // the first of the others
         QCOMPARE(full.choices.size(), 5);
-        QCOMPARE(full.size, 22);
+        QCOMPARE(full.size, 20);
         QCOMPARE(full.lineHeight, 38);
         QCOMPARE(full.width, 720);
         QCOMPARE(full.light.size(), 13);

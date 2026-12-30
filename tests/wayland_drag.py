@@ -27,7 +27,7 @@ os.mkdir(os.path.dirname(page))
 with open(page, "w") as f:
     json.dump({"version": 2, "name": "Trip", "notes": "# Trip\none two three four\nsecond", "elements": []}, f, indent=2)
 with open(os.path.join(work, "settings.ini"), "w") as f:
-    f.write("[General]\nsidebarOpen=false\nlastBoard=p\n")
+    f.write("[General]\nsidebarOpen=false\nlastBoard=p\nwritingFont=Handwriting\n")
 
 SIZE = (1240, 800)
 desktop = subprocess.Popen(["mutter", "--headless", "--wayland", "--no-x11", "--virtual-monitor", "%dx%d" % SIZE,

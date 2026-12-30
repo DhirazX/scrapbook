@@ -65,7 +65,7 @@ public:
     Q_ENUM(ColorMode)
     enum PaperStyle { Ruled, Dotted, Grid, Plain };
     Q_ENUM(PaperStyle)
-    enum WritingFont { Handwriting, Serif, NerdFont }; // entries and notes only
+    enum WritingFont { Handwriting, Serif, NerdFont }; // default NerdFont; of all but drawings and the logo
     Q_ENUM(WritingFont)
     enum TextSize { Small, Medium, Large }; // default Medium
     Q_ENUM(TextSize)
@@ -193,7 +193,7 @@ private:
     QString m_configFile;
     ColorMode m_colorMode = Light;
     PaperStyle m_paperStyle = Ruled;
-    WritingFont m_writingFont = Handwriting;
+    WritingFont m_writingFont = NerdFont;
     TextSize m_textSize = Medium;
     WritingWidth m_writingWidth = Normal;
     Accent m_accent = Rust;

@@ -15,8 +15,8 @@
 # opens_on = "last page"   # "last page", "journal" or "new page"
 
 [writing]
-# font = "handwriting"     # "handwriting", "serif", "nerd", or any installed font: "Iosevka"
-# size = 22                # in pixels, 10 to 60; or "small", "medium", "large"
+# font = "nerd"            # "nerd", "handwriting", "serif", or any installed font: "Iosevka"
+# size = 20                # in pixels, 10 to 60; or "small", "medium", "large"
 # line_height = 38         # in pixels, 14 to 160; left out, it follows the size
 # width = 720              # in pixels, 300 to 4000; or "normal", "wide", "full"
 

@@ -24,7 +24,7 @@
           # Only what the build needs, so a change to the README does not rebuild it.
           src = lib.fileset.toSource {
             root = ./.;
-            fileset = lib.fileset.unions [ ./CMakeLists.txt ./assets ./packaging ./qml ./src ./tests ];
+            fileset = lib.fileset.unions [ ./CMakeLists.txt ./LICENSE ./assets ./packaging ./qml ./src ./tests ];
           };
 
           nativeBuildInputs = [ pkgs.cmake pkgs.ninja pkgs.qt6.wrapQtAppsHook ];
@@ -41,6 +41,7 @@
 
           meta = {
             description = "Pages with notes and a whiteboard, and a journal";
+            license = lib.licenses.gpl3Plus;
             mainProgram = "scrapbook";
             platforms = lib.platforms.linux;
           };

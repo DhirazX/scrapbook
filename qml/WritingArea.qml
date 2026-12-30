@@ -38,7 +38,8 @@ Item {
             return
         editor.cursorPosition = Math.min(editor.length, places[what] ?? editor.length)
         const r = editor.cursorRectangle
-        page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, editor.y + r.y - page.height / 2))
+        if (editor.y + r.y + r.height > page.height - 2 * Theme.lineHeight) // else all of it is in sight from the top
+            page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, editor.y + r.y - page.height / 2))
         page.reveal(r)
     }
     function showCaret() { page.resting = false; page.reveal(editor.cursorRectangle) }

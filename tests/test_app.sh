@@ -11,6 +11,9 @@ day=$(date +%F)
 settle() { # folder
     mkdir -p "$1"
     [ -n "$sidebar" ] || [ -e "$1/settings.ini" ] || printf '[General]\nsidebarOpen=false\n' > "$1/settings.ini"
+    # The places are those of the handwriting font.
+    [ -e "$1/settings.ini" ] || echo '[General]' > "$1/settings.ini"
+    grep -q '^writingFont=' "$1/settings.ini" || echo 'writingFont=Handwriting' >> "$1/settings.ini"
 }
 
 check() { # name, starting text, keys, expected text
@@ -551,6 +554,8 @@ long=$(printf 'long words %.0s' $(seq 30))
 # A click ticks, and only that: the caret stays, and one undo takes it back.
 run task_click "$(printf -- '- [ ] one\n- [ ] two')" "click:290:294,F12,a" "$(printf -- '- [x] one\n- [ ] twoa')" &
 run task_undo   "$(printf -- '- [ ] one\n- [ ] two')" "click:290:294,F12,click:290:332,F12,Ctrl+Z" "$(printf -- '- [x] one\n- [ ] two')" &
+# A day that fits is seen from its title on, though the caret is at its end.
+run fits_from_the_top "$(printf -- '- [ ] one\n2\n3\n4\n5\n6\n7\n8\n9')" "click:290:294,F12,a" "$(printf -- '- [x] one\n2\n3\n4\n5\n6\n7\n8\n9a')" &
 run task_twice  "- [ ] one" "hold:290:294,drop:290:294,hold:290:294,drop:290:294,hold:290:294,drop:290:294,F12,b" "- [x] oneb" &
 run task_key    "- [ ] one" "Ctrl+Space,c,Return,d" "$(printf -- '- [x] onec\n- [ ] d')" &
 wait
