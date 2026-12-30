@@ -1,3 +1,4 @@
+#include "onsystem.h"
 #include "journal/journalsearch.h"
 
 #include <QDir>
@@ -73,7 +74,8 @@ private slots:
         write("2026-1-1", "needle");
         write("2026-01-05", "needle \xff\xfe");
         write("2026-01-06", "needle");
-        QVERIFY(QFile::setPermissions(path("2026-01-06"), QFileDevice::Permissions()));
+        const onsystem::Closed closed(path("2026-01-06"), onsystem::Closed::Entirely);
+        QVERIFY(closed.worked());
         write("2026-01-07", "needle");
         const auto hits = find("needle");
         // Root can read anything, so only expect the unreadable file to vanish for others.

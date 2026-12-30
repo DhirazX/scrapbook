@@ -1,0 +1,31 @@
+#include <winver.h>
+
+// The first icon is the one Explorer and the taskbar show.
+1 ICON "scrapbook.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "scrapbook"
+            VALUE "ProductName", "scrapbook"
+            VALUE "Comments", "Pages with notes and a whiteboard, and a journal"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "ProductVersion", "0.1.0"
+            VALUE "InternalName", "scrapbook"
+            VALUE "OriginalFilename", "scrapbook.exe"
+            VALUE "LegalCopyright", "Free software: GNU GPL, version 3 or later"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END

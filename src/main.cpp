@@ -15,9 +15,19 @@
 #include <QSurfaceFormat>
 #include <QUrl>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 int main(int argc, char *argv[])
 {
     scrapbook::timing::mark("main");
+
+#ifdef Q_OS_WIN
+    // Wine never says when the screen is redrawn, and waiting for that would stop every animation.
+    if (const HMODULE system = ::GetModuleHandleW(L"ntdll.dll"); system && ::GetProcAddress(system, "wine_get_version"))
+        qputenv("QT_D3D_NO_VBLANK_THREAD", "1");
+#endif
 
     // Unasked, Qt may settle for 16-bit colour, which shifts the paper and makes its grain coarse.
     QSurfaceFormat format = QSurfaceFormat::defaultFormat();

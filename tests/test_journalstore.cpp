@@ -1,3 +1,5 @@
+#include "onsystem.h"
+
 #include "common/safefile.h"
 #include "journal/journalstore.h"
 
@@ -9,8 +11,6 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
-
-#include <unistd.h>
 
 using namespace scrapbook;
 
@@ -94,6 +94,9 @@ private slots:
 
     void privatePermissions()
     {
+#ifdef Q_OS_WIN
+        QSKIP("on Windows, files inherit the rights of the user's own folder");
+#endif
         QCOMPARE(store().save(kDay, "secret", {}).status, WriteResult::Saved);
         const auto others = QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup
                           | QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
@@ -163,10 +166,11 @@ private slots:
 
     void symlinkStaysSymlink()
     {
+        NEEDS_LINKS(m_dir->path());
         const QString real = m_dir->path() + "/elsewhere.md";
         put(real, "old");
         QVERIFY(QDir().mkpath(QFileInfo(store().entryPath(kDay)).path()));
-        QVERIFY(QFile::link(real, store().entryPath(kDay)));
+        QVERIFY(onsystem::makeLink(real, store().entryPath(kDay)));
         QCOMPARE(store().save(kDay, "new", store().load(kDay).fingerprint).status, WriteResult::Saved);
         QVERIFY(QFileInfo(store().entryPath(kDay)).isSymLink());
         QCOMPARE(contents(real), QByteArray("new"));
@@ -192,25 +196,54 @@ private slots:
 
     void unreadableFileIsAnError()
     {
-        if (geteuid() == 0)
-            QSKIP("root ignores permissions");
+        NEEDS_RIGHTS();
         put(store().entryPath(kDay), "hidden");
-        QVERIFY(QFile::setPermissions(store().entryPath(kDay), QFile::Permissions()));
+        onsystem::Closed closed(store().entryPath(kDay), onsystem::Closed::Entirely);
+        QVERIFY(closed.worked());
         QCOMPARE(store().load(kDay).status, ReadResult::Error);
         QCOMPARE(store().save(kDay, "x", {}, OnConflict::Overwrite).status, WriteResult::Error);
-        QVERIFY(QFile::setPermissions(store().entryPath(kDay), QFile::ReadOwner | QFile::WriteOwner));
+        closed.open();
         QCOMPARE(contents(store().entryPath(kDay)), QByteArray("hidden"));
     }
 
+#ifdef Q_OS_WIN
+    // Scanners and OneDrive open what was just saved. A moment is waited for, longer is an error.
+    void anotherProgramHasItOpen()
+    {
+        const auto r = store().save(kDay, "old", {});
+        const std::wstring name = QDir::toNativeSeparators(store().entryPath(kDay)).toStdWString();
+        const auto hold = [&](DWORD share) { return ::CreateFileW(name.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, 0, nullptr); };
+        HANDLE held = hold(FILE_SHARE_READ);
+        QVERIFY(held != INVALID_HANDLE_VALUE);
+        const std::unique_ptr<QThread> later(QThread::create([&] { QThread::msleep(150); ::CloseHandle(held); }));
+        later->start();
+        const auto second = store().save(kDay, "new", r.fingerprint);
+        later->wait();
+        QCOMPARE(second.error, QString());
+        QCOMPARE(second.status, WriteResult::Saved);
+
+        for (const DWORD share : {DWORD(FILE_SHARE_READ), DWORD(0)}) {
+            held = hold(share);
+            const auto failed = store().save(kDay, "newer", second.fingerprint);
+            ::CloseHandle(held);
+            QCOMPARE(failed.status, WriteResult::Error);
+            QVERIFY(!failed.error.isEmpty());
+            QCOMPARE(contents(store().entryPath(kDay)), QByteArray("new"));
+            QCOMPARE(QDir(QFileInfo(store().entryPath(kDay)).path()).entryList(QDir::Files | QDir::Hidden).size(), 1); // nothing left behind
+        }
+        QCOMPARE(store().save(kDay, "newer", second.fingerprint).status, WriteResult::Saved);
+    }
+#endif
+
     void unwritableEntryFolder()
     {
-        if (geteuid() == 0)
-            QSKIP("root ignores permissions");
+        NEEDS_RIGHTS();
         const auto r = store().save(kDay, "old", {});
         const QString folder = QFileInfo(store().entryPath(kDay)).path();
-        QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner));
+        onsystem::Closed closed(folder);
+        QVERIFY(closed.worked());
         const auto failed = store().save(kDay, "new", r.fingerprint);
-        QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        closed.open();
         QCOMPARE(failed.status, WriteResult::Error);
         QVERIFY(!failed.error.isEmpty());
         QCOMPARE(contents(store().entryPath(kDay)), QByteArray("old"));

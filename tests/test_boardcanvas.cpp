@@ -904,7 +904,7 @@ private slots:
         drop("  \n ", {400, 300});
         QCOMPARE(all().size(), count);
         drop("file:///etc/hostname", {400, 300});
-        QCOMPARE(all().last().text, QStringLiteral("file:///etc/hostname"));
+        QCOMPARE(QString(all().last().text).remove(u'\n'), QStringLiteral("file:///etc/hostname")); // where it breaks depends on the font
         // Not on a page that cannot be changed.
         const auto before = all();
         m_canvas->setProperty("editable", false);

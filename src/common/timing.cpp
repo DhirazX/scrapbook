@@ -5,10 +5,14 @@
 
 #include <cstdio>
 #include <ctime>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <unistd.h>
+#endif
 
 namespace scrapbook::timing {
 namespace {
@@ -19,6 +23,25 @@ bool enabled()
     return on;
 }
 
+#ifdef Q_OS_WIN
+double toMs(const FILETIME &time) // in steps of 100 ns
+{
+    return double((quint64(time.dwHighDateTime) << 32) | time.dwLowDateTime) / 1e4;
+}
+
+double nowMs()
+{
+    FILETIME now;
+    ::GetSystemTimePreciseAsFileTime(&now);
+    return toMs(now);
+}
+
+double processStartMs()
+{
+    FILETIME start, end, kernel, user;
+    return ::GetProcessTimes(::GetCurrentProcess(), &start, &end, &kernel, &user) ? toMs(start) : nowMs();
+}
+#else
 double nowMs()
 {
     timespec ts{};
@@ -43,6 +66,7 @@ double processStartMs()
     fields >> ticks;
     return ticks * 1000.0 / double(sysconf(_SC_CLK_TCK));
 }
+#endif
 
 }
 

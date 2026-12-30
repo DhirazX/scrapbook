@@ -1,4 +1,3 @@
-import QtCore as Core // it has a Settings type of its own
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Shapes
@@ -19,25 +18,13 @@ FocusScope {
     property bool folderMessageIsError: false
     property string configMessage
 
-    readonly property string home: localPath(Core.StandardPaths.writableLocation(Core.StandardPaths.HomeLocation))
-
-    function localPath(location: url): string {
-        return decodeURIComponent(location.toString().replace(/^file:\/\//, ""))
-    }
-    function toUrl(path: string): url {
-        return "file://" + path.split("/").map(encodeURIComponent).join("/")
-    }
-    function shortPath(path: string): string {
-        return path === home || path.startsWith(home + "/") ? "~" + path.slice(home.length) : path
-    }
-
     // Rarely needed, so its module loads on use, not at startup.
     property var dialog: null
     function pickFolder(current: string, done: var) {
         if (dialog)
             dialog.destroy()
         dialog = Qt.createQmlObject("import QtQuick.Dialogs\nFolderDialog {}", panel, "FolderPicker")
-        dialog.currentFolder = toUrl(current)
+        dialog.currentFolder = Paths.url(current)
         dialog.accepted.connect(() => done(dialog.selectedFolder))
         dialog.open()
     }
@@ -46,7 +33,7 @@ FocusScope {
     property var folderExists: path => true
     function openFolder(path: string) {
         if (folderExists(path))
-            Qt.openUrlExternally(toUrl(path))
+            Qt.openUrlExternally(Paths.url(path))
     }
 
     function show() {
@@ -186,7 +173,7 @@ FocusScope {
             Accessible.name: qsTr("Open %1").arg(folder.path)
             onClicked: panel.openFolder(folder.path)
             contentItem: InkText {
-                text: panel.shortPath(folder.path)
+                text: Paths.shown(folder.path)
                 textFormat: Text.PlainText
                 elide: Text.ElideMiddle
                 font.pixelSize: Theme.px(18)
@@ -536,13 +523,13 @@ FocusScope {
             TextButton {
                 x: -6
                 width: Math.min(implicitWidth, parent.width + 12)
-                text: Settings.hasConfig ? qsTr("open %1").arg(panel.shortPath(Settings.configFile)) : qsTr("make a config file")
+                text: Settings.hasConfig ? qsTr("open %1").arg(Paths.shown(Settings.configFile)) : qsTr("make a config file")
                 font.pixelSize: Theme.px(18)
                 highlighted: true
                 onClicked: {
                     panel.configMessage = Settings.hasConfig ? "" : Settings.createConfig()
-                    if (panel.configMessage === "" && !Qt.openUrlExternally(panel.toUrl(Settings.configFile)))
-                        panel.configMessage = qsTr("No program opened it. It is at %1").arg(panel.shortPath(Settings.configFile))
+                    if (panel.configMessage === "" && !Qt.openUrlExternally(Paths.url(Settings.configFile)))
+                        panel.configMessage = qsTr("No program opened it. It is at %1").arg(Paths.shown(Settings.configFile))
                 }
                 FocusRing { anchors.margins: 1 }
             }

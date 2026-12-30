@@ -114,11 +114,10 @@ ApplicationWindow {
             fileDialog = Qt.createQmlObject("import QtQuick.Dialogs\nFileDialog {}", window.contentItem, "TextFilePicker")
             fileDialog.title = qsTr("Open a text file")
             fileDialog.nameFilters = [qsTr("Text") + " (*.md *.markdown *.mdown *.mkd *.txt *.MD *.TXT)", qsTr("All files") + " (*)"]
-            fileDialog.accepted.connect(() => window.openFile(window.localPath(fileDialog.selectedFile)))
+            fileDialog.accepted.connect(() => window.openFile(Paths.local(fileDialog.selectedFile)))
         }
         fileDialog.open()
     }
-    function localPath(location: url): string { return decodeURIComponent(location.toString().replace(/^file:\/\//, "")) }
     function closeFile() {
         if (!file.controller.close())
             return // why is shown there

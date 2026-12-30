@@ -1,3 +1,5 @@
+#include "onsystem.h"
+
 #include "app/pagelist.h"
 #include "board/boardlibrary.h"
 #include "board/pagetitle.h"
@@ -20,7 +22,6 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-#include <unistd.h>
 
 using namespace scrapbook;
 
@@ -522,6 +523,7 @@ private slots:
     }
     void aDeletedTargetIsJustMissing()
     {
+        NEEDS_TRASH(m_dir->path());
         const auto item = notesEditor();
         put("20261201-090000-aaaa", "Plan", "x");
         put("20261209-090000-bbbb", "Plan", "x");
@@ -693,9 +695,10 @@ private slots:
         m_library->keepMine();
         // A page that cannot be made is said to be so, and nothing is lost.
         const QString boards = m_dir->filePath("boards");
-        QVERIFY(QFile::setPermissions(boards, QFile::ReadOwner | QFile::ExeOwner));
+        onsystem::Closed closed(boards);
+        QVERIFY(closed.worked());
         const bool followed = m_library->followLink("None");
-        QVERIFY(QFile::setPermissions(boards, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        closed.open();
         QVERIFY(!followed);
         QCOMPARE(m_library->boardId(), "b");
         QVERIFY(m_library->linkProblem().contains("None"));
@@ -1041,6 +1044,7 @@ private slots:
     }
     void trashing()
     {
+        NEEDS_TRASH(m_dir->path());
         const QString a = made("A");
         const QString b = made("B");
         draw(); // not saved yet
@@ -1048,7 +1052,7 @@ private slots:
         QCOMPARE(m_library->trash(b), QString());
         QVERIFY(!QFileInfo::exists(path(b)));
         QCOMPARE(m_library->boardId(), a);
-        const QString trashed = qEnvironmentVariable("XDG_DATA_HOME") + "/Trash/files/" + b + ".json";
+        const QString trashed = onsystem::inTrash(b + ".json");
         QVERIFY(QFile::copy(trashed, path(b))); // the latest version went there
         QCOMPARE(onDisk(b).board.elements, drawn);
         QVERIFY(QFile::remove(path(b)));
@@ -1066,14 +1070,14 @@ private slots:
     }
     void trashingThatFailsSaysSo()
     {
-        if (geteuid() == 0)
-            QSKIP("root ignores permissions");
+        NEEDS_RIGHTS();
+        NEEDS_TRASH(m_dir->path());
         const QString a = made("A"), b = made("B");
         QCOMPARE(m_library->trash(made("C")), QString()); // so that there is a trash
         const QString boards = m_dir->filePath("boards");
-        QFile::setPermissions(boards, QFile::ReadOwner | QFile::ExeOwner);
+        onsystem::Closed closed(boards);
         const QString other = m_library->trash(a), open = m_library->trash(b);
-        QFile::setPermissions(boards, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        closed.open();
         QVERIFY(!other.isEmpty());
         QVERIFY(!open.isEmpty());
         QCOMPARE(m_library->boardId(), b);
@@ -1105,6 +1109,7 @@ private slots:
     }
     void picturesOutliveTheirPages()
     {
+        NEEDS_TRASH(m_dir->path());
         const QString a = made("Trip"); // also makes the boards folder
         const PictureStore pictures(m_library->pictureFolder());
         QImage image(30, 20, QImage::Format_RGB32);
@@ -1129,7 +1134,7 @@ private slots:
         QCOMPARE(m_library->trash(a), QString());
         QCOMPARE(m_library->trash(b), QString());
         QVERIFY(QFileInfo::exists(file));
-        QVERIFY(QFile::copy(qEnvironmentVariable("XDG_DATA_HOME") + "/Trash/files/" + b + ".json", path(b)));
+        QVERIFY(QFile::copy(onsystem::inTrash(b + ".json"), path(b)));
         // Without its picture's file the page still opens, and is saved whole.
         QVERIFY(QFile::remove(file));
         QVERIFY(m_library->openBoard(b));
@@ -1160,11 +1165,10 @@ private slots:
         QVERIFY(refused(b));
         QCOMPARE(m_library->state(), BoardLibrary::Conflict);
         m_library->useDisk();
-        if (geteuid() != 0) {
-            const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
-            QFile::setPermissions(m_dir->filePath("boards"), QFile::ReadOwner | QFile::ExeOwner);
+        if (onsystem::rightsCount()) {
+            onsystem::Closed closed(m_dir->filePath("boards"));
             const bool ok = refused(b);
-            QFile::setPermissions(m_dir->filePath("boards"), all);
+            closed.open();
             QVERIFY(ok);
         }
     }
@@ -1218,6 +1222,7 @@ private slots:
     }
     void theListFollowsQuietly()
     {
+        NEEDS_TRASH(m_dir->path());
         const QString a = made("A"), b = made("B"), c = made("C");
         PageList list;
         new QAbstractItemModelTester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest, &list);
@@ -1554,8 +1559,7 @@ private slots:
     }
     void failedSaveKeepsTheDrawingAndRecovers()
     {
-        const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
-        QFile::setPermissions(m_dir->path(), QFile::ReadOwner | QFile::ExeOwner);
+        onsystem::Closed closed(m_dir->path());
         draw();
         QTRY_COMPARE_WITH_TIMEOUT(m_library->state(), BoardLibrary::SaveFailed, 3000);
         QVERIFY(!m_library->newBoard());
@@ -1565,7 +1569,7 @@ private slots:
         doc()->redo();
         QVERIFY(!m_library->flush());
         QVERIFY(!m_library->rename(m_library->boardId(), "x").isEmpty());
-        QFile::setPermissions(m_dir->path(), all);
+        closed.open();
         QVERIFY(m_library->flush());
         QCOMPARE(onDisk(m_library->boardId()).board.elements.size(), 1);
     }

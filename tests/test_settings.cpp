@@ -1,3 +1,5 @@
+#include "onsystem.h"
+
 #include "common/config.h"
 #include "common/paths.h"
 #include "common/settings.h"
@@ -11,14 +13,15 @@
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QProcess>
 #include <QTest>
+#include <QThread>
 
+#ifndef Q_OS_WIN
 #include <csignal>
-#include <cstdio>
 #include <fcntl.h>
 #include <sys/resource.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#endif
 
 using namespace scrapbook;
 
@@ -32,8 +35,14 @@ void put(const QString &path, const QByteArray &data)
     QCOMPARE(file.write(data), data.size());
     file.close();
     // An old, odd time, so that a lost modification time shows up.
+#ifdef Q_OS_WIN
+    static int writes = 0; // Qt sees a change there only by the time, so never the same one twice
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    QVERIFY(file.setFileTime(QDateTime::fromMSecsSinceEpoch((1'600'000'000 + path.size()) * 1000 + 123 + writes++ * 60'000), QFileDevice::FileModificationTime));
+#else
     const timespec times[2] = {{1'600'000'000, 0}, {1'600'000'000 + path.size(), 123'000'000}};
     QCOMPARE(::utimensat(AT_FDCWD, QFile::encodeName(path).constData(), times, 0), 0);
+#endif
 }
 
 QByteArray contents(const QString &path)
@@ -49,6 +58,13 @@ QStringList snapshot(const QString &dir)
     QDirIterator it(dir, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString path = it.next();
+#ifdef Q_OS_WIN
+        const QFileInfo info(path);
+        const QByteArray what = info.isSymLink() ? "link " + info.readSymLink().toUtf8() : info.isDir() ? QByteArray("folder")
+            : QCryptographicHash::hash(contents(path), QCryptographicHash::Sha256).toHex();
+        all << QStringLiteral("%1 %2 %3 %4").arg(path.mid(dir.size())).arg(info.isHidden() ? 1 : 0)
+                   .arg(info.isSymLink() ? 0 : info.lastModified().toMSecsSinceEpoch()).arg(QString::fromUtf8(what));
+#else
         struct stat info{};
         ::lstat(QFile::encodeName(path).constData(), &info);
         QByteArray what = "folder";
@@ -58,6 +74,7 @@ QStringList snapshot(const QString &dir)
             what = QCryptographicHash::hash(contents(path), QCryptographicHash::Sha256).toHex();
         all << QStringLiteral("%1 %2 %3.%4 %5").arg(path.mid(dir.size()), QString::number(info.st_mode, 8))
                    .arg(info.st_mtim.tv_sec).arg(info.st_mtim.tv_nsec).arg(QString::fromUtf8(what));
+#endif
     }
     all.sort();
     return all;
@@ -176,9 +193,9 @@ private slots:
         QVERIFY(QDir::isAbsolutePath(m_settings->exportFolder()));
         m_settings->setExportFolder("not/absolute");
         QVERIFY(m_settings->exportFolderIsDefault());
-        m_settings->setExportFolder("/tmp/somewhere/");
+        m_settings->setExportFolder(QDir::rootPath() + "tmp/somewhere/");
         open();
-        QCOMPARE(m_settings->exportFolder(), QString("/tmp/somewhere"));
+        QCOMPARE(m_settings->exportFolder(), QDir::rootPath() + "tmp/somewhere");
     }
 
     void sidebarAndPinsAreKept()
@@ -243,15 +260,14 @@ private slots:
 
     void aPinThatCannotBeSavedIsRefused()
     {
-        if (geteuid() == 0)
-            QSKIP("root ignores permissions");
+        NEEDS_RIGHTS();
         QCOMPARE(m_settings->setPinned("a", true), QString());
         QSignalSpy spy(m_settings.get(), &Settings::pinnedPagesChanged);
-        QVERIFY(QFile::setPermissions(file(), QFile::ReadOwner));
-        QVERIFY(QFile::setPermissions(at("config"), QFile::ReadOwner | QFile::ExeOwner));
+        onsystem::Closed one(file()), all(at("config"));
+        QVERIFY(one.worked() && all.worked());
         const QString add = m_settings->setPinned("b", true), drop = m_settings->setPinned("a", false);
-        QVERIFY(QFile::setPermissions(at("config"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        QVERIFY(QFile::setPermissions(file(), QFile::ReadOwner | QFile::WriteOwner));
+        all.open();
+        one.open();
         QVERIFY(!add.isEmpty());
         QVERIFY(!drop.isEmpty());
         QCOMPARE(spy.count(), 0);
@@ -364,15 +380,18 @@ private slots:
         QVERIFY(!QFileInfo::exists(root()));
         QCOMPARE(m_settings->changeJournalFolder({}), QString());
         QCOMPARE(contents(root() + "/journal/2026-12-23/entry.md"), QByteArray("words"));
+#ifndef Q_OS_WIN // there it inherits the rights of the user's own folder
         struct stat info{};
         QCOMPARE(::stat(QFile::encodeName(root()).constData(), &info), 0);
         QCOMPARE(info.st_mode & 0777, 0700u);
+#endif
     }
 
     void sameFolderChangesNothing()
     {
+        NEEDS_LINKS(m_dir->path());
         fillJournal();
-        QVERIFY(QFile::link(root() + "/journal", at("alias")));
+        QVERIFY(onsystem::makeLink(root() + "/journal", at("alias")));
         const auto before = snapshot(m_dir->path());
         QSignalSpy spy(m_settings.get(), &Settings::journalFolderChanged);
         QCOMPARE(m_settings->changeJournalFolder({}), QString());
@@ -395,12 +414,13 @@ private slots:
     void refusedFolders()
     {
         QFETCH(QUrl, url);
+        NEEDS_LINKS(m_dir->path());
         fillJournal();
         QVERIFY(QDir().mkpath(root() + "/boards/sub"));
         QVERIFY(QDir().mkpath(root() + "/.backups/boards"));
         put(at("file"), "a file");
-        QVERIFY(QFile::link(root() + "/journal/2026-12-20", at("link-inside")));
-        QVERIFY(QFile::link(root() + "/boards", at("link-to-boards")));
+        QVERIFY(onsystem::makeLink(root() + "/journal/2026-12-20", at("link-inside")));
+        QVERIFY(onsystem::makeLink(root() + "/boards", at("link-to-boards")));
         if (url.scheme() == "test")
             url = QUrl::fromLocalFile(at(url.path()));
         const auto before = snapshot(m_dir->path());
@@ -423,15 +443,14 @@ private slots:
 
     void unwritableTarget()
     {
-        if (geteuid() == 0)
-            QSKIP("root ignores permissions");
+        NEEDS_RIGHTS();
         fillJournal();
         QVERIFY(QDir().mkpath(at("new")));
-        QVERIFY(QFile::setPermissions(at("new"), QFile::ReadOwner | QFile::ExeOwner));
+        const onsystem::Closed closed(at("new"));
+        QVERIFY(closed.worked());
         const auto before = snapshot(root());
         const auto there = snapshot(at("new"));
         nothingHappened(change(at("new")), at("new"), before, there);
-        QFile::setPermissions(at("new"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     }
 
     void unreadableEntryStopsHalfway_data()
@@ -445,27 +464,108 @@ private slots:
     }
     void unreadableEntryStopsHalfway()
     {
-        if (geteuid() == 0)
-            QSKIP("root ignores permissions");
+        NEEDS_RIGHTS();
         QFETCH(QString, path);
         fillJournal();
         put(at("new/holiday.txt"), "not ours");
         const QString locked = root() + path;
-        const auto normal = QFileInfo(locked).permissions();
         const auto before = snapshot(root());
         const auto there = snapshot(at("new"));
-        QVERIFY(QFile::setPermissions(locked, QFile::Permissions()));
+        onsystem::Closed closed(locked, onsystem::Closed::Entirely);
+        QVERIFY(closed.worked());
         const QString why = change(at("new"));
-        QVERIFY(QFile::setPermissions(locked, normal));
+        closed.open();
         nothingHappened(why, at("new"), before, there);
     }
 
+#ifdef Q_OS_WIN
+    // The drive does not tell A from a, so neither may we.
+    void otherLettersAreTheSameFolder()
+    {
+        fillJournal();
+        const auto before = snapshot(m_dir->path());
+        QCOMPARE(change(at("ROOT/Journal")), QString());
+        QVERIFY(m_settings->journalFolderIsDefault());
+        QVERIFY(!change(at("ROOT/JOURNAL/2026-12-20")).isEmpty());
+        QVERIFY(!change(at("Root/BOARDS")).isEmpty());
+        QCOMPARE(snapshot(m_dir->path()), before);
+    }
+    void longPaths()
+    {
+        fillJournal();
+        const QString deep = at("new/" + QString(100, u'x') + "/" + QString(100, u'y') + "/" + QString(100, u'z'));
+        QVERIFY(QDir().mkpath(deep));
+        QCOMPARE(change(deep), QString());
+        QCOMPARE(contents(deep + "/2026-12-21/more/deep.txt"), QByteArray("deep"));
+        QCOMPARE(contents(deep + "/2026-12-21/entry.md"), QByteArray("आज 🌧️"));
+    }
+    // Any account may make junctions, and QFile takes them for folders.
+    void junctions()
+    {
+        const auto junction = [](const QString &target, const QString &link) {
+            QProcess cmd;
+            cmd.start("cmd", {"/c", "mklink", "/J", QDir::toNativeSeparators(link), QDir::toNativeSeparators(target)});
+            return cmd.waitForFinished() && cmd.exitCode() == 0 && QFileInfo(link).isJunction();
+        };
+        fillJournal();
+        put(root() + "/boards/a.json", "{}");
+        put(at("outside/pic.jpg"), "picture");
+        if (!junction(at("outside"), root() + "/journal/2026-12-20/photos"))
+            QSKIP("this system cannot make junctions");
+        QVERIFY(junction(root() + "/boards", at("to-boards")));
+        const auto before = snapshot(root()), outside = snapshot(at("outside"));
+        QVERIFY(!change(at("to-boards")).isEmpty()); // the same folder by another name
+
+        // Failing at the end removes the new junction, and nothing behind it.
+        const HANDLE held = ::CreateFileW(QDir::toNativeSeparators(root() + "/journal/2026-12-22/entry.md").toStdWString().c_str(),
+                                          GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        QVERIFY(held != INVALID_HANDLE_VALUE);
+        QVERIFY(QDir().mkpath(at("new")));
+        const QString failed = change(at("new"));
+        ::CloseHandle(held);
+        QVERIFY(!failed.isEmpty());
+        QCOMPARE(snapshot(at("new")), QStringList());
+        QCOMPARE(snapshot(at("outside")), outside);
+
+        const QString why = change(at("new"));
+        QCOMPARE(snapshot(root()), before);
+        QCOMPARE(snapshot(at("outside")), outside);
+        if (!why.isEmpty()) { // only some accounts may make the link in the copy
+            QCOMPARE(snapshot(at("new")), QStringList());
+            return;
+        }
+        QCOMPARE(QFileInfo(at("new/2026-12-20/photos")).canonicalFilePath(), QFileInfo(at("outside")).canonicalFilePath());
+    }
+    // A scanner looks at the new files for a moment.
+    void aBusyFileIsWaitedFor()
+    {
+        fillJournal();
+        QVERIFY(QDir().mkpath(at("new")));
+        const std::wstring entry = QDir::toNativeSeparators(root() + "/journal/2026-12-20/entry.md").toStdWString();
+        const HANDLE held = ::CreateFileW(entry.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        QVERIFY(held != INVALID_HANDLE_VALUE);
+        const std::unique_ptr<QThread> later(QThread::create([held] { QThread::msleep(150); ::CloseHandle(held); }));
+        later->start();
+        const QString why = change(at("new"));
+        later->wait();
+        QCOMPARE(why, QString());
+        QCOMPARE(contents(at("new/2026-12-20/entry.md")), QByteArray("sunday"));
+    }
+#endif
     void diskErrorHalfway()
     {
         fillJournal();
         put(at("new/holiday.txt"), "not ours");
         const auto before = snapshot(root());
         const auto there = snapshot(at("new"));
+#ifdef Q_OS_WIN
+        // Another program keeps the big file to itself; the small ones before it can be copied.
+        const HANDLE photo = ::CreateFileW(QDir::toNativeSeparators(root() + "/journal/2026-12-21/photo.jpg").toStdWString().c_str(),
+                                           GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        QVERIFY(photo != INVALID_HANDLE_VALUE);
+        const QString why = change(at("new"));
+        ::CloseHandle(photo);
+#else
         // Big files fail to write, as on a full disk; the small ones before them succeed.
         ::signal(SIGXFSZ, SIG_IGN);
         rlimit old{};
@@ -474,6 +574,7 @@ private slots:
         QCOMPARE(::setrlimit(RLIMIT_FSIZE, &small), 0);
         const QString why = change(at("new"));
         ::setrlimit(RLIMIT_FSIZE, &old);
+#endif
         nothingHappened(why, at("new"), before, there);
         // And it works once there is room.
         QCOMPARE(change(at("new")), QString());
@@ -481,22 +582,21 @@ private slots:
 
     void settingsFileCannotBeSaved()
     {
-        if (geteuid() == 0)
-            QSKIP("root ignores permissions");
+        NEEDS_RIGHTS();
         fillJournal();
         m_settings->setAccent(Settings::Moss);
         QVERIFY(QDir().mkpath(at("new")));
         const auto before = snapshot(root());
         const auto there = snapshot(at("new"));
-        QVERIFY(QFile::setPermissions(file(), QFile::ReadOwner));
-        QVERIFY(QFile::setPermissions(at("config"), QFile::ReadOwner | QFile::ExeOwner));
+        onsystem::Closed one(file()), all(at("config"));
+        QVERIFY(one.worked() && all.worked());
         QSignalSpy spy(m_settings.get(), &Settings::journalFolderChanged);
         const QString why = change(at("new"));
         // Using a folder that already has entries must fail in the same way.
         put(at("full/2025-01-01/entry.md"), "x");
         const QString whyFull = change(at("full"));
-        QVERIFY(QFile::setPermissions(at("config"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        QVERIFY(QFile::setPermissions(file(), QFile::ReadOwner | QFile::WriteOwner));
+        all.open();
+        one.open();
         nothingHappened(why, at("new"), before, there);
         QVERIFY(!whyFull.isEmpty());
         QCOMPARE(spy.count(), 0);
@@ -546,14 +646,15 @@ private slots:
 
     void links()
     {
+        NEEDS_LINKS(m_dir->path());
         const QString day = root() + "/journal/2026-12-20";
         put(day + "/entry.md", "text");
         put(at("outside/pic.jpg"), "picture");
         put(root() + "/journal/2026-12-21/entry.md", "other day");
-        QCOMPARE(::symlink("entry.md", QFile::encodeName(day + "/same-day").constData()), 0);
-        QCOMPARE(::symlink("../../../outside/pic.jpg", QFile::encodeName(day + "/outside").constData()), 0);
-        QCOMPARE(::symlink("../2026-12-21/entry.md", QFile::encodeName(day + "/other-day").constData()), 0);
-        QCOMPARE(::symlink("nowhere", QFile::encodeName(day + "/broken").constData()), 0);
+        QVERIFY(onsystem::makeLink("entry.md", day + "/same-day"));
+        QVERIFY(onsystem::makeLink("../../../outside/pic.jpg", day + "/outside"));
+        QVERIFY(onsystem::makeLink("../2026-12-21/entry.md", day + "/other-day"));
+        QVERIFY(onsystem::makeLink("nowhere", day + "/broken"));
         QVERIFY(QDir().mkpath(at("far/away/new")));
         const auto before = snapshot(root());
         QCOMPARE(change(at("far/away/new")), QString());
@@ -739,14 +840,15 @@ private slots:
         QTRY_VERIFY(!settings.configProblem().isEmpty());
         QCOMPARE(settings.colorMode(), Settings::FollowSystem);
         put(toml + u'~', "[look]\nmode = 'dark'\n"); // swapped, as most editors do
-        QCOMPARE(std::rename(QFile::encodeName(toml + u'~').constData(), QFile::encodeName(toml).constData()), 0);
+        QVERIFY(onsystem::replace(toml + u'~', toml));
         QTRY_COMPARE(settings.colorMode(), Settings::Dark);
         QCOMPARE(settings.configProblem(), QString());
         QVERIFY(QFile::remove(toml));
         QTRY_COMPARE(settings.colorMode(), Settings::Light);
         QVERIFY(!settings.hasConfig());
+        NEEDS_LINKS(dir.path());
         put(other, "[look]\nmode = 'dark'\n"); // a link, as in most dotfiles
-        QVERIFY(QFile::link(other, toml));
+        QVERIFY(onsystem::makeLink(other, toml));
         QTRY_COMPARE(settings.colorMode(), Settings::Dark);
         put(other, "[look]\nmode = 'system'\n");
         QTRY_COMPARE(settings.colorMode(), Settings::FollowSystem);
@@ -765,13 +867,14 @@ private slots:
         put(toml, "[look]\nmode = 'dark'\n");
         QTRY_COMPARE(settings.colorMode(), Settings::Dark);
 
+        NEEDS_LINKS(dir.path());
         const QString one = dir.filePath(QStringLiteral("one")), two = dir.filePath(QStringLiteral("two"));
         put(one, "[look]\nmode = 'light'\n");
         put(two, "[look]\nmode = 'system'\n");
-        QVERIFY(QFile::remove(toml) && QFile::link(one, toml));
+        QVERIFY(QFile::remove(toml) && onsystem::makeLink(one, toml));
         QTRY_COMPARE(settings.colorMode(), Settings::Light);
-        QVERIFY(QFile::link(two, toml + u'~')); // the link now leads elsewhere
-        QCOMPARE(std::rename(QFile::encodeName(toml + u'~').constData(), QFile::encodeName(toml).constData()), 0);
+        QVERIFY(onsystem::makeLink(two, toml + u'~')); // the link now leads elsewhere
+        QVERIFY(onsystem::replace(toml + u'~', toml));
         QTRY_COMPARE(settings.colorMode(), Settings::FollowSystem);
         QTest::qWait(200);
         put(two, "[look]\nmode = 'dark'\n");
@@ -780,12 +883,13 @@ private slots:
         QVERIFY(QFile::remove(toml));
         put(toml, "[look]\nmode = 'dark'\n");
         QTRY_COMPARE(settings.colorMode(), Settings::Dark);
-        if (::geteuid() == 0)
+        if (!onsystem::rightsCount())
             return; // may read everything
-        QVERIFY(QFile::setPermissions(toml, {}));
+        onsystem::Closed closed(toml, onsystem::Closed::Entirely);
+        QVERIFY(closed.worked());
         QTRY_VERIFY(settings.configProblem().contains(QStringLiteral("could not be read")));
         QCOMPARE(settings.colorMode(), Settings::Dark);
-        QVERIFY(QFile::setPermissions(toml, QFile::ReadOwner | QFile::WriteOwner));
+        closed.open();
         QTRY_COMPARE(settings.configProblem(), QString());
     }
 

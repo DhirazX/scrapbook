@@ -33,9 +33,15 @@ QString settingsFile()
 {
     if (const QString forced = forcedRoot(); !forced.isEmpty())
         return forced + QStringLiteral("/settings.ini");
+#ifdef Q_OS_WIN
+    QString config = QDir::fromNativeSeparators(qEnvironmentVariable("APPDATA"));
+    if (!QDir::isAbsolutePath(config))
+        config = QDir::home().filePath(QStringLiteral("AppData/Roaming"));
+#else
     QString config = qEnvironmentVariable("XDG_CONFIG_HOME");
     if (!QDir::isAbsolutePath(config))
         config = QDir::home().filePath(QStringLiteral(".config"));
+#endif
     return config + (isDevBuild() ? QStringLiteral("/scrapbook-dev/settings.ini")
                                   : QStringLiteral("/scrapbook/settings.ini"));
 }

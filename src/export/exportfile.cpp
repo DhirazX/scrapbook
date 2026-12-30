@@ -11,6 +11,7 @@
 #include <QPageSize>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <cmath>
@@ -230,7 +231,13 @@ QString fileNameFor(const QString &name)
     // File names are limited in bytes; leave room for a number and an ending.
     while (out.toUtf8().size() > 200)
         out.chop(out.back().isLowSurrogate() ? 2 : 1);
-    out = out.trimmed();
+    while (out.endsWith(u'.') || out.endsWith(u' ')) // Windows drops them without a word
+        out.chop(1);
+    // Windows keeps these for devices, whatever follows a dot.
+    static const QRegularExpression device(QStringLiteral("\\A(con|prn|aux|nul|conin\\$|conout\\$|(com|lpt)[0-9\u00b9\u00b2\u00b3]) *(\\.|\\z)"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    if (const auto match = device.match(out); match.hasMatch())
+        out.insert(match.capturedEnd(1), u'_');
     return out.isEmpty() ? QStringLiteral("page") : out;
 }
 

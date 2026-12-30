@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Shapes
-import QtCore as Core
 
 // What of a page to export, as what, and where to.
 Popup {
@@ -75,17 +74,13 @@ Popup {
     }
 
     // The folder dialog loads its module on use, as in the settings.
-    readonly property string home: localPath(Core.StandardPaths.writableLocation(Core.StandardPaths.HomeLocation))
-    function localPath(location: url): string { return decodeURIComponent(location.toString().replace(/^file:\/\//, "")) }
-    function toUrl(path: string): url { return "file://" + path.split("/").map(encodeURIComponent).join("/") }
-    function shortPath(path: string): string { return path === home || path.startsWith(home + "/") ? "~" + path.slice(home.length) : path }
     property var dialog: null
     function pickFolder() {
         if (!dialog) {
             dialog = Qt.createQmlObject("import QtQuick.Dialogs\nFolderDialog {}", panel.contentItem, "ExportFolder")
-            dialog.accepted.connect(() => Settings.exportFolder = panel.localPath(dialog.selectedFolder))
+            dialog.accepted.connect(() => Settings.exportFolder = Paths.local(dialog.selectedFolder))
         }
-        dialog.currentFolder = toUrl(Settings.exportFolder)
+        dialog.currentFolder = Paths.url(Settings.exportFolder)
         dialog.open()
     }
 
@@ -265,7 +260,7 @@ Popup {
                     height: change.height
                     Label {
                         anchors { left: parent.left; right: change.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                        text: qsTr("in %1").arg(panel.shortPath(Settings.exportFolder))
+                        text: qsTr("in %1").arg(Paths.shown(Settings.exportFolder))
                         textFormat: Text.PlainText
                         elide: Text.ElideMiddle
                     }
@@ -300,8 +295,8 @@ Popup {
                 anchors.right: parent.right
                 anchors.rightMargin: -6
                 spacing: 14
-                TextButton { visible: panel.done; text: qsTr("show folder"); font.pixelSize: Theme.px(20); onClicked: Qt.openUrlExternally(panel.toUrl(Settings.exportFolder)) }
-                TextButton { visible: panel.done; text: qsTr("open"); font.pixelSize: Theme.px(20); onClicked: Qt.openUrlExternally(panel.toUrl(exporter.result)) }
+                TextButton { visible: panel.done; text: qsTr("show folder"); font.pixelSize: Theme.px(20); onClicked: Qt.openUrlExternally(Paths.url(Settings.exportFolder)) }
+                TextButton { visible: panel.done; text: qsTr("open"); font.pixelSize: Theme.px(20); onClicked: Qt.openUrlExternally(Paths.url(exporter.result)) }
                 TextButton { visible: !panel.done; text: panel.nothing ? qsTr("okay") : qsTr("cancel"); font.pixelSize: Theme.px(20); onClicked: panel.close() }
                 TextButton {
                     id: go

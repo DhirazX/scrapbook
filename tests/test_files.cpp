@@ -1,3 +1,5 @@
+#include "onsystem.h"
+
 #include "files/filecontroller.h"
 
 #include <QDir>
@@ -214,8 +216,9 @@ private slots:
     }
     void linkStaysALink()
     {
+        NEEDS_LINKS(m_dir->path());
         write("real.txt", "one");
-        QVERIFY(QFile::link(path("real.txt"), path("link.txt")));
+        QVERIFY(onsystem::makeLink(path("real.txt"), path("link.txt")));
         m_file->open(path("link.txt"));
         type("x");
         QVERIFY(m_file->flush());

@@ -7,11 +7,15 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "install", "generator": "Ninja", "binaryDir": "${sourceDir}/build/install",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCRAPBOOK_REAL_DATA": "ON",
-        "CMAKE_INSTALL_PREFIX": "$env{HOME}/.local" } }
+        "CMAKE_INSTALL_PREFIX": "$env{HOME}/.local" } },
+    { "name": "windows", "generator": "Ninja", "binaryDir": "${sourceDir}/build/windows-package",
+      "toolchainFile": "/usr/share/mingw/toolchain-mingw64.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCRAPBOOK_REAL_DATA": "ON", "QT_HOST_PATH": "/usr" } }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
     { "name": "debug", "configurePreset": "debug" },
-    { "name": "install", "configurePreset": "install" }
+    { "name": "install", "configurePreset": "install" },
+    { "name": "windows", "configurePreset": "windows" }
   ]
 }

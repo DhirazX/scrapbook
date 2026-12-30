@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
 project(scrapbook VERSION 0.1.0 LANGUAGES CXX)
+if(WIN32)
+    enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,10 +35,18 @@ qt_add_resources(scrapbook_common fonts PREFIX / FILES
     assets/fonts/FantasqueSansMNerdFont-Regular.ttf assets/fonts/FantasqueSansMNerdFont-Bold.ttf
     assets/fonts/FantasqueSansMNerdFont-Italic.ttf assets/fonts/FantasqueSansMNerdFont-BoldItalic.ttf)
 
+# What each system does its own way is in files that end in its name.
+set(SCRAPBOOK_SYSTEM linux)
+if(WIN32)
+    set(SCRAPBOOK_SYSTEM windows)
+endif()
+
 # Logic without any QML, so it can be tested without a window.
 add_library(scrapbook_core STATIC
     src/common/paths.cpp src/common/paths.h
     src/common/safefile.cpp src/common/safefile.h
+    src/common/platform.h src/common/platform_${SCRAPBOOK_SYSTEM}.cpp
+    src/common/foldercopy.h src/common/foldercopy_${SCRAPBOOK_SYSTEM}.cpp
     src/common/settings.cpp src/common/settings.h
     src/common/config.cpp src/common/config.h
     src/journal/journalstore.cpp src/journal/journalstore.h
@@ -44,6 +55,7 @@ add_library(scrapbook_core STATIC
     src/journal/linktext.cpp src/journal/linktext.h
     src/journal/markdownhighlighter.cpp src/journal/markdownhighlighter.h
     src/app/singleinstance.cpp src/app/singleinstance.h
+    src/app/instancelock.h src/app/instancelock_${SCRAPBOOK_SYSTEM}.cpp
     src/board/element.cpp src/board/element.h
     src/board/boarddocument.cpp src/board/boarddocument.h
     src/board/boardstore.cpp src/board/boardstore.h
@@ -67,6 +79,10 @@ target_compile_definitions(scrapbook_core PRIVATE
 target_link_libraries(scrapbook_core PUBLIC Qt6::Gui Qt6::Network Qt6::Quick PRIVATE scrapbook_flags)
 
 qt_add_executable(scrapbook src/main.cpp src/app/devshot.cpp src/app/devshot.h src/app/paperimage.cpp src/app/paperimage.h)
+if(WIN32)
+    set_target_properties(scrapbook PROPERTIES WIN32_EXECUTABLE TRUE) # no console window behind it
+    target_sources(scrapbook PRIVATE packaging/windows/scrapbook.rc) # its icon and version
+endif()
 qt_add_resources(scrapbook paper PREFIX / FILES assets/paper/grain.png)
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(scrapbook

@@ -1,3 +1,4 @@
+#include "onsystem.h"
 #include "journal/journalcontroller.h"
 
 #include <QDir>
@@ -233,13 +234,13 @@ private slots:
     }
     void failedSaveKeepsTextAndRecovers()
     {
-        QFile::setPermissions(m_dir->path(), QFile::ReadOwner | QFile::ExeOwner);
+        onsystem::Closed closed(m_dir->path());
         type("precious");
         QTRY_COMPARE_WITH_TIMEOUT(m_journal->state(), JournalController::SaveFailed, 2000);
         QVERIFY(!m_journal->message().isEmpty());
         QVERIFY(!m_journal->step(-1));
         QCOMPARE(shown(), QStringLiteral("precious"));
-        QFile::setPermissions(m_dir->path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        closed.open();
         QVERIFY(m_journal->flush());
         QCOMPARE(onDisk(m_today), QByteArray("precious"));
     }

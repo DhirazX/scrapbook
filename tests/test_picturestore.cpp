@@ -1,3 +1,5 @@
+#include "onsystem.h"
+
 #include "board/picturestore.h"
 
 #include <QBuffer>
@@ -15,11 +17,11 @@
 #include <QtEndian>
 
 #include <atomic>
+#ifndef Q_OS_WIN
 #include <csignal>
 #include <sys/resource.h>
-#include <sys/stat.h>
+#endif
 #include <thread>
-#include <unistd.h>
 #include <vector>
 
 using namespace scrapbook;
@@ -150,9 +152,11 @@ private slots:
         QImageReader reader(store().pathOf(added.name));
         reader.setAutoTransform(true);
         QCOMPARE(reader.read().size(), size);
+#ifndef Q_OS_WIN
         struct stat info{};
         QCOMPARE(::stat(qPrintable(store().pathOf(added.name)), &info), 0);
         QCOMPARE(info.st_mode & 0777, 0600u);
+#endif
     }
 
     void refuses_data()
@@ -222,13 +226,12 @@ private slots:
         const QByteArray file = encoded(picture(), "png");
         const auto first = store().add(file);
         const QString path = store().pathOf(first.name);
-        struct stat before{}, after{};
-        QCOMPARE(::stat(qPrintable(path), &before), 0);
+        const quint64 before = onsystem::identity(path);
+        QVERIFY(before != 0);
         const auto second = store().add(file);
         QCOMPARE(second.name, first.name);
         QCOMPARE(second.size, first.size);
-        QCOMPARE(::stat(qPrintable(path), &after), 0);
-        QCOMPARE(after.st_ino, before.st_ino); // not written again
+        QCOMPARE(onsystem::identity(path), before); // not written again
         QVERIFY(store().add(encoded(picture(61), "png")).name != first.name);
         QCOMPARE(files().size(), 2);
     }
@@ -250,10 +253,10 @@ private slots:
 
         // When it cannot be put aside, nothing is replaced.
         put(path, "damaged again");
-        ::chmod(qPrintable(aside.path()), 0500);
+        onsystem::Closed closed(aside.path());
         const auto refused = store().add(file);
-        ::chmod(qPrintable(aside.path()), 0700);
-        if (::geteuid() != 0) {
+        closed.open();
+        if (onsystem::rightsCount()) {
             QVERIFY(!refused.error.isEmpty());
             QCOMPARE(contents(path), QByteArray("damaged again"));
         }
@@ -261,17 +264,18 @@ private slots:
 
     void links()
     {
+        NEEDS_LINKS(m_dir->path());
         const QByteArray file = encoded(picture(), "png");
         // The whole folder kept elsewhere.
         QVERIFY(QDir(m_dir->path()).mkdir("elsewhere"));
-        QVERIFY(QFile::link(m_dir->filePath("elsewhere"), folder()));
+        QVERIFY(onsystem::makeLink(m_dir->filePath("elsewhere"), folder()));
         const auto added = store().add(file);
         QCOMPARE(added.error, QString());
         QCOMPARE(contents(m_dir->filePath("elsewhere/" + added.name)), file);
         // One picture kept elsewhere: used, and repaired there.
         const QString path = store().pathOf(added.name), real = m_dir->filePath("real.png");
         QVERIFY(QFile::rename(path, real));
-        QVERIFY(QFile::link(real, path));
+        QVERIFY(onsystem::makeLink(real, path));
         QCOMPARE(store().add(file).error, QString());
         put(real, "damaged");
         QCOMPARE(store().add(file).error, QString());
@@ -312,13 +316,12 @@ private slots:
 
     void readOnlyFolder()
     {
-        if (::geteuid() == 0)
-            QSKIP("root can write anywhere");
+        NEEDS_RIGHTS();
         const QByteArray file = encoded(picture(), "png");
         const QString name = store().add(file).name;
-        ::chmod(qPrintable(folder()), 0500);
+        onsystem::Closed closed(folder());
         const auto known = store().add(file), other = store().add(encoded(picture(9, 9), "png"));
-        ::chmod(qPrintable(folder()), 0700);
+        closed.open();
         QCOMPARE(known.name, name); // nothing to write
         QVERIFY(!other.error.isEmpty());
         QCOMPARE(other.name, QString());
@@ -327,6 +330,9 @@ private slots:
 
     void fullDisk()
     {
+#ifdef Q_OS_WIN
+        QSKIP("Windows has no limit on file sizes to stand in for a full disk");
+#else
         const QByteArray file = encoded(picture(400, 400), "bmp");
         ::signal(SIGXFSZ, SIG_IGN);
         rlimit old{};
@@ -339,6 +345,7 @@ private slots:
         QCOMPARE(added.name, QString());
         QCOMPARE(files(), QStringList()); // nothing half written
         QCOMPARE(store().add(file).error, QString());
+#endif
     }
 
     void addingFromManyThreads()
@@ -377,7 +384,8 @@ private slots:
             QVERIFY(child.waitForFinished());
             QCOMPARE(child.exitStatus(), QProcess::CrashExit);
         }
-        const QStringList names = QDir(folder()).entryList(QDir::Files);
+        QStringList names = QDir(folder()).entryList(QDir::Files);
+        names.removeIf([](const QString &name) { return name.startsWith(u'.'); }); // half written; Windows does not hide them
         QVERIFY(names.size() > 5);
         for (const QString &name : names) {
             QVERIFY(PictureStore::validName(name));

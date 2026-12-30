@@ -1,3 +1,4 @@
+#include "onsystem.h"
 #include "board/boarddocument.h"
 #include "board/boardstore.h"
 #include "board/pagelinks.h"
@@ -825,12 +826,13 @@ private slots:
 
     void trashKeepsTheFile()
     {
+        NEEDS_TRASH(m_dir->path());
         BoardStore s = store();
         s.save({"b", "n", {make(Element::Rect)}}, {});
         const QByteArray data = onDisk("b");
         QCOMPARE(s.trash("b"), QString());
         QVERIFY(!QFileInfo::exists(path("b")));
-        QFile kept(qEnvironmentVariable("XDG_DATA_HOME") + "/Trash/files/b.json");
+        QFile kept(onsystem::inTrash("b.json"));
         QVERIFY(kept.open(QIODevice::ReadOnly));
         QCOMPARE(kept.readAll(), data);
         QCOMPARE(s.trash("b"), QString()); // already gone
