@@ -1678,7 +1678,15 @@ void BoardCanvas::wheelEvent(QWheelEvent *event)
     event->accept();
     // Touchpad scrolling arrives with scroll phases on Wayland; wheels do not.
     const bool touchpad = event->phase() != Qt::NoScrollPhase;
-    if (touchpad && !(event->modifiers() & Qt::ControlModifier)) {
+    // A Mac lets a scroll glide on. That stays what it was, whichever keys are pressed by then,
+    // and a zoom stops at once.
+    if (event->phase() == Qt::ScrollMomentum) {
+        if (m_scrollZooms)
+            return;
+    } else {
+        m_scrollZooms = event->modifiers() & Qt::ControlModifier;
+    }
+    if (touchpad && !m_scrollZooms) {
         const QPointF by = event->pixelDelta().isNull() ? QPointF(event->angleDelta()) / 4 : QPointF(event->pixelDelta());
         applyView(m_offset + by, m_zoom);
     } else {

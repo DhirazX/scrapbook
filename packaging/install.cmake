@@ -1,3 +1,8 @@
+if(APPLE) # made into a .dmg by macos/package.sh, and put in place by hand
+    install(TARGETS scrapbook BUNDLE DESTINATION .)
+    return()
+endif()
+
 include(GNUInstallDirs)
 
 install(TARGETS scrapbook RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

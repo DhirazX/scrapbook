@@ -11,7 +11,7 @@ QtObject {
     readonly property bool ownFont: Settings.customFont !== ""
     readonly property bool ownAccent: (dark ? night : light).accent !== undefined
     readonly property var keys: Settings.keys
-    function key(action: string): string { return keys[action][0] ?? "" } // to show; "" if it has none
+    function key(action: string): string { return Shortcuts.shown(keys[action][0] ?? "") } // to show; "" if it has none
     function withKey(text: string, action: string): string {
         const shown = key(action)
         return shown === "" ? text : text + " (" + shown + ")"

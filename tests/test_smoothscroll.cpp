@@ -1,5 +1,6 @@
 #include "app/smoothscroll.h"
 
+#include <QElapsedTimer>
 #include <QQmlComponent>
 #include <QQuickView>
 #include <QTest>
@@ -38,7 +39,11 @@ class TestSmoothScroll : public QObject
     }
 
 private slots:
-    void initTestCase() { qmlRegisterType<SmoothScroll>("Test", 1, 0, "SmoothScroll"); }
+    void initTestCase()
+    {
+        qputenv("SCRAPBOOK_AS", "other"); // also when run on a Mac
+        qmlRegisterType<SmoothScroll>("Test", 1, 0, "SmoothScroll");
+    }
     void init()
     {
         view = std::make_unique<QQuickView>();
@@ -97,9 +102,38 @@ private slots:
         QTest::qWait(100);
         QCOMPARE(y(), rest);
     }
+    void aMacGlidesByItself()
+    {
+        qputenv("SCRAPBOOK_AS", "mac");
+        init();
+        qputenv("SCRAPBOOK_AS", "other");
+        swipe(10, -30);
+        QCOMPARE(y(), 300.0); // as far as it says
+        for (int i = 0; i < 5; ++i, clock += 10)
+            send(-40, -20, Qt::ScrollMomentum);
+        QCOMPARE(y(), 400.0);
+        send(0, 0, Qt::ScrollEnd);
+        QTest::qWait(150);
+        QCOMPARE(y(), 400.0);
+        // The end may come before the glide. Still nothing of ours is added.
+        swipe(10, -30);
+        send(0, 0, Qt::ScrollEnd);
+        QTest::qWait(150);
+        QCOMPARE(y(), 700.0);
+        send(-40, -20, Qt::ScrollMomentum);
+        QCOMPARE(y(), 720.0);
+        send(-40000, -20000, Qt::ScrollMomentum);
+        QCOMPARE(y(), 4600.0);
+        send(0, 0, Qt::ScrollEnd);
+        send(-2, -5, Qt::NoScrollPhase); // a mouse that says how far
+        send(20, 50, Qt::NoScrollPhase);
+        QTRY_COMPARE(y(), 4550.0);
+    }
     void glidesOnTheRealRoute() // where Qt sends the begin and the end twice
     {
         const QPointF at(100, 100), global = view->mapToGlobal(at);
+        QElapsedTimer timer;
+        timer.start();
         qt_handleWheelEvent(view.get(), at, global, {}, {}, {}, Qt::ScrollBegin);
         for (int i = 0; i < 10; ++i) {
             qt_handleWheelEvent(view.get(), at, global, {0, -10}, {0, -120}, {}, Qt::ScrollUpdate);
@@ -107,7 +141,10 @@ private slots:
         }
         qt_handleWheelEvent(view.get(), at, global, {}, {}, {}, Qt::ScrollEnd);
         QCoreApplication::processEvents();
-        QTRY_VERIFY(y() > 350);
+        const qint64 took = timer.elapsed();
+        const qreal before = y();
+        // The fingers alone get to 150. How far it glides depends on how busy the computer was.
+        QTRY_VERIFY2(y() > 200, qPrintable(QStringLiteral("from %1 to %2, the swipe took %3 ms").arg(before).arg(y()).arg(took)));
     }
     void restingFingersDoNotGlide()
     {

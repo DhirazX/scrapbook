@@ -115,7 +115,7 @@ Snippet snippetAround(const QString &text, qsizetype position, qsizetype length)
 }
 
 QList<SearchHit> searchJournal(const QString &entriesFolder, const QString &query, int limit,
-                               std::stop_token stop)
+                               StopToken stop)
 {
     // simplified() also turns tabs and no-break spaces into plain separators.
     const QStringList words = query.simplified().split(u' ', Qt::SkipEmptyParts);
@@ -124,7 +124,7 @@ QList<SearchHit> searchJournal(const QString &entriesFolder, const QString &quer
         return hits;
 
     for (const Day &day : daysNewestFirst(entriesFolder)) {
-        if (stop.stop_requested())
+        if (stop.stopped())
             break;
         const QString text = readEntry(day.path);
         const qsizetype position = text.indexOf(words.first(), 0, Qt::CaseInsensitive);

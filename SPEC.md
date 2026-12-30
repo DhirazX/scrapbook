@@ -2,7 +2,7 @@
 
 Status: everything planned for v1 is built; a week of real use (Phase 3) remains. Last updated 2026-12-23.
 
-A personal, offline, native app for Linux and Windows with two sections:
+A personal, offline, native app for Linux, Windows and macOS with two sections:
 
 - **Pages**: the main thing. Each page is a place to think: notes on the left, a whiteboard on the right. The app opens here.
 - **Journal**: one entry per day, typed, in a handwriting font. A quiet corner visited once or twice a day.
@@ -28,7 +28,7 @@ Priorities, in order: opens instantly and feels fast; handwritten-looking text; 
 
 ### Not in v1
 
-Photos in entries, Nepali-specific font support, opening or exporting Excalidraw files, stylus pressure, sync, accounts, AI features, mobile, macOS.
+Photos in entries, Nepali-specific font support, opening or exporting Excalidraw files, stylus pressure, sync, accounts, AI features, mobile.
 
 Nepali text will still display through the system's Devanagari fonts; it just won't look handwritten. Photos are the likeliest v2 feature, so the storage layout leaves room for them.
 
@@ -241,7 +241,7 @@ tests/
 build/          # generated, ignored by git
 ```
 
-What Linux and Windows do in different ways is in pairs of files that end in `_linux.cpp` and `_windows.cpp`: saving to the disk itself (`platform`), changing a folder (`foldercopy`) and having one window (`instancelock`). Everything else is shared. The Windows version is built on Fedora with MinGW and packed by `packaging/windows/package.sh`; its pages are in `C:\Users\<you>\Scrapbook` and its settings in `%APPDATA%\scrapbook`. Tests that differ use `tests/onsystem.h`.
+What the systems do in different ways is in pairs of files that end in `_unix.cpp` (Linux and macOS) and `_windows.cpp`: saving to the disk itself (`platform`), changing a folder (`foldercopy`) and having one window (`instancelock`). Everything else is shared. The Windows version is built on Fedora with MinGW and packed by `packaging/windows/package.sh`; its pages are in `C:\Users\<you>\Scrapbook` and its settings in `%APPDATA%\scrapbook`. The Mac version is made on a Mac, or by GitHub (`.github/workflows/mac.yml`), with `packaging/macos/package.sh`; it uses the same folders as Linux, and `likeMac()` decides about keys and scrolling. Tests that differ use `tests/onsystem.h`.
 
 Storage, undo and shape code must not depend on QML, so they can be tested without a window.
 

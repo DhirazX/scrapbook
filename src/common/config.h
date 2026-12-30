@@ -21,6 +21,12 @@ struct Config {
     bool broken = false; // not TOML at all, so nothing of it could be used
 };
 
+// Whether keys, their names and scrolling are those of a Mac. In dev builds SCRAPBOOK_AS=mac, or
+// anything else, says so instead.
+bool likeMac();
+// "Ctrl+K" as people know it here: Qt's Ctrl is Cmd on a Mac, and its Meta is Ctrl.
+QString shownKeys(const QString &keys);
+
 Config readConfig(const QByteArray &text);
 
 // The file as it is first made: everything that can be set, as comments.

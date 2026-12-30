@@ -17,7 +17,7 @@ day. It works without the internet or an account, and everything stays on your c
 
 ## Install
 
-scrapbook runs on Windows and Linux. Pick the one that fits you.
+scrapbook runs on Windows, Mac and Linux. Pick the one that fits you.
 
 ### Windows 10 and 11
 
@@ -31,6 +31,23 @@ open `scrapbook.exe` inside.
 
 To update, run the newer setup over it. To remove it, use **Installed apps** in the Windows settings. Your pages stay
 either way.
+
+### Mac
+
+For macOS 13 (Ventura) or newer, on both Apple and Intel Macs.
+
+1. Download `scrapbook-0.1.0-macos.dmg` from the [releases](https://github.com/DhirazX/scrapbook/releases) and open it.
+2. Drag **scrapbook** onto the **Applications** folder beside it.
+3. Open **scrapbook** from Applications. The first time, macOS says that it could not check the app, because it is not
+   registered with Apple. Click **Done**, not "Move to Bin".
+4. Open **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway** next to
+   scrapbook. The button is there for about an hour after you tried to open it. Confirm with your password.
+
+From then on it opens like any other app.
+
+To **update**, close scrapbook and drag the newer one onto Applications in the same way, choosing **Replace**. macOS will
+ask about it once more. To **remove** it, drag scrapbook from Applications to the Bin. Your pages stay either way: they are
+in the `Scrapbook` folder in your home folder.
 
 ### Fedora 44
 
@@ -210,6 +227,9 @@ With Nix, `nix develop` has everything you need.
 
 **Windows:** `packaging/windows/package.sh` makes the zip and the installer on Fedora, and `test_package.sh` beside it tries
 them in Wine. What it needs is at the top of the script.
+
+**Mac:** `packaging/macos/package.sh` makes the .dmg, on a Mac, and `test_package.sh` beside it tries it.
+`.github/workflows/mac.yml` does both on GitHub, for a push to the branch `mac` or by hand.
 
 **Fedora package:** `packaging/scrapbook.spec` is the recipe, and `packaging/make_srpm.sh` packs it with the last commit
 into a `.src.rpm` for [COPR](https://copr.fedorainfracloud.org).

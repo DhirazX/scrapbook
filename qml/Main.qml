@@ -187,6 +187,9 @@ ApplicationWindow {
         }
     }
 
+    function showShortcuts() { uncover(); shortcuts.show() }
+    Loader { id: menus; Component.onCompleted: if (Qt.platform.os === "osx") setSource("mac/MacMenu.qml", { app: window }) }
+
     Shortcut { sequences: Theme.keys.pages; onActivated: window.go(Main.Pages) }
     Shortcut { sequences: Theme.keys.journal; onActivated: window.go(Main.Journal) }
     Shortcut { sequences: Theme.keys.calendar; onActivated: window.go(Main.Calendar) }
@@ -202,7 +205,7 @@ ApplicationWindow {
     Shortcut { sequences: Theme.keys.search; onActivated: window.openSearch() }
     Shortcut { sequences: Theme.keys.export; enabled: window.exportable; onActivated: window.openExport() }
     Shortcut { sequences: Theme.keys.settings; onActivated: window.openSettings() }
-    Shortcut { sequences: Theme.keys.shortcuts; onActivated: { window.uncover(); shortcuts.show() } }
+    Shortcut { sequences: Theme.keys.shortcuts; onActivated: window.showShortcuts() }
 
     header: Item {
         id: nav

@@ -76,7 +76,7 @@ QList<FoundItem> recent(const DataFolder &pages, const DataFolder &journal, cons
     return found; // pages first: they are what one goes back to
 }
 
-QList<FoundItem> search(const DataFolder &pages, const DataFolder &journal, const QString &query, std::stop_token stop)
+QList<FoundItem> search(const DataFolder &pages, const DataFolder &journal, const QString &query, StopToken stop)
 {
     QList<FoundItem> found;
     for (const PageHit &hit : searchPages(pages.entries, query, kMostFound, stop)) {
@@ -109,7 +109,7 @@ SearchModel::SearchModel(QObject *parent) : QAbstractListModel(parent)
 
 SearchModel::~SearchModel()
 {
-    m_stop.request_stop();
+    m_stop.stop();
     m_watcher.waitForFinished();
 }
 
@@ -124,7 +124,7 @@ void SearchModel::setQuery(const QString &query)
 
 void SearchModel::refresh()
 {
-    m_stop.request_stop();
+    m_stop.stop();
     m_busy = true;
     m_delay.start();
     emit busyChanged();
@@ -132,11 +132,11 @@ void SearchModel::refresh()
 
 void SearchModel::start()
 {
-    m_stop = std::stop_source();
+    m_stop = StopSource();
     // Replacing the future drops any result still coming from an older query.
     m_watcher.setFuture(QtConcurrent::run(
         [pages = sharedSettings()->boards(), journal = sharedSettings()->journal(), query = m_query,
-         open = m_openPage, stop = m_stop.get_token()] {
+         open = m_openPage, stop = m_stop.token()] {
             return query.trimmed().isEmpty() ? recent(pages, journal, open) : search(pages, journal, query, stop);
         }));
 }

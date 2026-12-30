@@ -123,7 +123,7 @@ Item {
                 y = r.y + r.height + 4
                 const address = over.link.url ?? ""
                 label.text = address !== "" ? (address.length > 60 ? address.slice(0, 59) + "…" : address)
-                    : over.link.exists ? qsTr("Click to open (Ctrl+Enter)") : qsTr("Click to make this page (Ctrl+Enter)")
+                    : (over.link.exists ? qsTr("Click to open (%1)") : qsTr("Click to make this page (%1)")).arg(Shortcuts.shown("Ctrl+Enter"))
             }
             contentItem: InkText { id: label; textFormat: Text.PlainText; font.pixelSize: Theme.px(15) }
             background: Rectangle { color: Theme.card; border.color: Theme.rule; radius: 7 }

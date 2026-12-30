@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -27,6 +28,20 @@ Entry entryOf(const fs::file_status &status)
     default: return Entry::Other;
     }
 }
+
+std::array<timespec, 2> timesOf(const struct stat &info)
+{
+#ifdef Q_OS_MACOS
+    return {info.st_atimespec, info.st_mtimespec};
+#else
+    return {info.st_atim, info.st_mtim};
+#endif
+}
+
+#ifdef Q_OS_MACOS
+// Folders there usually take a name in any case and either way of writing accents.
+QString plainName(const fs::path &name) { return show(name).normalized(QString::NormalizationForm_C).toCaseFolded(); }
+#endif
 
 struct Fd {
     explicit Fd(int fd) : value(fd) {}
@@ -76,10 +91,10 @@ bool sameBytes(const fs::path &a, const fs::path &b)
 }
 
 // Copies without ever replacing anything, and can undo exactly what it did.
-class LinuxCopier final : public Copier
+class UnixCopier final : public Copier
 {
 public:
-    explicit LinuxCopier(fs::path oldFolder) : m_old(std::move(oldFolder)) {}
+    explicit UnixCopier(fs::path oldFolder) : m_old(std::move(oldFolder)) {}
 
     QString error() const override { return m_error; }
 
@@ -162,9 +177,14 @@ private:
     // Like rename(), but never replaces anything, not even an empty folder.
     static bool renameNew(const fs::path &from, const fs::path &to)
     {
+#ifdef Q_OS_MACOS
+        if (::renameatx_np(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_EXCL) == 0)
+            return true;
+#else
         if (::renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) == 0)
             return true;
-        if (errno != EINVAL && errno != ENOSYS)
+#endif
+        if (errno != EINVAL && errno != ENOSYS && errno != ENOTSUP)
             return false;
         // Some filesystems lack the flag, so look first.
         struct stat info{};
@@ -178,7 +198,16 @@ private:
     bool sync(const fs::path &dir)
     {
         const Fd fd(::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-        if (fd.value < 0 || ::syncfs(fd.value) != 0)
+#ifdef Q_OS_MACOS
+        const auto syncfs = [](int folder) {
+            if (::fsync_volume_np(folder, SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT) == 0)
+                return 0;
+            // Not every filesystem can. This starts writing everything, then empties the disk's own cache.
+            ::sync();
+            return ::fcntl(folder, F_FULLFSYNC) == -1 ? ::fsync(folder) : 0;
+        };
+#endif
+        if (fd.value < 0 || syncfs(fd.value) != 0)
             return fail(QStringLiteral("Could not finish writing to %1").arg(show(dir)), errno);
         return true;
     }
@@ -213,7 +242,7 @@ private:
         }
         // Keep it writable for us: a read-only folder could be neither moved nor used.
         ::chmod(target.c_str(), (info.st_mode & 0777) | 0700);
-        const std::array times{info.st_atim, info.st_mtim};
+        const std::array times = timesOf(info);
         ::utimensat(AT_FDCWD, target.c_str(), times.data(), 0);
         return true;
     }
@@ -249,7 +278,7 @@ private:
         }
         // Best effort: some filesystems, such as USB sticks, have no permissions.
         ::fchmod(out.value, info.st_mode & 0777);
-        const std::array times{info.st_atim, info.st_mtim};
+        const std::array times = timesOf(info);
         ::futimens(out.value, times.data());
         if (!out.close())
             return badWrite(errno);
@@ -306,12 +335,32 @@ fs::path resolved(const QString &path)
     return ec ? toFs(QDir::cleanPath(path)) : result;
 }
 
+#ifdef Q_OS_MACOS
+bool samePath(const fs::path &a, const fs::path &b)
+{
+    if (a == b)
+        return true;
+    if (!contains(a, b) || !contains(b, a))
+        return false;
+    // A disk can also be set up to tell upper from lower case.
+    std::error_code ec;
+    return !fs::exists(a, ec) || !fs::exists(b, ec) || fs::equivalent(a, b, ec);
+}
+
+bool contains(const fs::path &outer, const fs::path &inner)
+{
+    return std::mismatch(outer.begin(), outer.end(), inner.begin(), inner.end(), [](const fs::path &a, const fs::path &b) {
+        return plainName(a) == plainName(b);
+    }).first == outer.end();
+}
+#else
 bool samePath(const fs::path &a, const fs::path &b) { return a == b; }
 
 bool contains(const fs::path &outer, const fs::path &inner)
 {
     return std::ranges::mismatch(outer, inner).in1 == outer.end();
 }
+#endif
 
 Entry entryAt(const fs::path &path)
 {
@@ -340,8 +389,15 @@ bool canWriteIn(const fs::path &folder)
 bool listFolder(const fs::path &dir, std::vector<fs::path> *names)
 {
     std::error_code ec;
-    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
-        names->push_back(it->path().filename());
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path name = it->path().filename();
+#ifdef Q_OS_MACOS
+        // Finder leaves these wherever someone looks, and on USB sticks one beside each file.
+        if (name == ".DS_Store" || name.string().starts_with("._"))
+            continue;
+#endif
+        names->push_back(name);
+    }
     std::ranges::sort(*names);
     return !ec;
 }
@@ -372,7 +428,7 @@ bool sameContents(const fs::path &a, const fs::path &b)
 
 std::unique_ptr<Copier> Copier::from(const fs::path &oldFolder)
 {
-    return std::make_unique<LinuxCopier>(oldFolder);
+    return std::make_unique<UnixCopier>(oldFolder);
 }
 
 }

@@ -9,7 +9,8 @@ namespace scrapbook {
 
 // Scrolls a Flickable or ListView in place of Qt's own wheel handling, which moves little
 // and stops dead on a touchpad. A wheel's notches run together into one soft movement. A
-// touchpad moves the page along with the fingers, and it glides on when they let go.
+// touchpad moves the page along with the fingers, and it glides on when they let go. A Mac
+// sends the glide too, so there the page only does as it is told.
 class SmoothScroll : public QAbstractAnimation
 {
     Q_OBJECT
@@ -55,6 +56,7 @@ private:
     qreal m_pull = 0;  // how quickly the target is reached, per second
     int m_then = 0;
     bool m_touched = false; // fingers are on the touchpad
+    const bool m_mac;       // the system glides and speeds up by itself
 };
 
 }

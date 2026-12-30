@@ -1,5 +1,7 @@
 #include "common/config.h"
 
+#include "common/paths.h"
+
 #include <QCoreApplication>
 #include <QFile>
 #include <QFontDatabase>
@@ -28,7 +30,8 @@ struct Action {
 
 const QList<Action> &actions()
 {
-    static const QList<Action> all{
+    // As written, in Qt's words, where Ctrl is Cmd on a Mac.
+    static const QList<Action> usual{
         {QStringLiteral("search"), {QStringLiteral("Ctrl+F"), QStringLiteral("Ctrl+K")}},
         {QStringLiteral("new_page"), {QStringLiteral("Ctrl+N")}},
         {QStringLiteral("open_file"), {QStringLiteral("Ctrl+O")}},
@@ -48,7 +51,22 @@ const QList<Action> &actions()
         {QStringLiteral("settings"), {QStringLiteral("Ctrl+,")}},
         {QStringLiteral("shortcuts"), {QStringLiteral("F1"), QStringLiteral("Ctrl+/")}},
     };
-    return all;
+    // There Option with an arrow goes from word to word, and F keys need fn.
+    static const QList<Action> mac = [] {
+        QList<Action> all = usual;
+        for (Action &action : all) {
+            if (action.name == u"previous")
+                action.keys = {QStringLiteral("Ctrl+["), QStringLiteral("Ctrl+Alt+Left")};
+            else if (action.name == u"next")
+                action.keys = {QStringLiteral("Ctrl+]"), QStringLiteral("Ctrl+Alt+Right")};
+            else if (action.name == u"rename")
+                action.keys = {QStringLiteral("Ctrl+R"), QStringLiteral("F2")};
+            else if (action.name == u"shortcuts")
+                action.keys = {QStringLiteral("Ctrl+/"), QStringLiteral("F1")};
+        }
+        return all;
+    }();
+    return likeMac() ? mac : usual;
 }
 
 // These belong to the writing and the whiteboard. Two uses of one key would cancel each other.
@@ -60,7 +78,13 @@ bool isTaken(const QString &key)
         QStringLiteral("Ctrl++"), QStringLiteral("Ctrl+="), QStringLiteral("Ctrl+Shift+="), QStringLiteral("Ctrl+-"),
         QStringLiteral("Ctrl+_"), QStringLiteral("Ctrl+0"), QStringLiteral("Ctrl+Space"), QStringLiteral("Ctrl+Return"),
         QStringLiteral("Ctrl+Enter")};
-    return taken.contains(key);
+    // Ticking a task, moving the caret, and what macOS itself uses.
+    static const QStringList mac{
+        QStringLiteral("Ctrl+L"), QStringLiteral("Meta+Space"), QStringLiteral("Alt+Left"), QStringLiteral("Alt+Right"),
+        QStringLiteral("Ctrl+Left"), QStringLiteral("Ctrl+Right"), QStringLiteral("Ctrl+Up"), QStringLiteral("Ctrl+Down"),
+        QStringLiteral("Ctrl+Q"), QStringLiteral("Ctrl+H"), QStringLiteral("Ctrl+M"), QStringLiteral("Ctrl+`"),
+        QStringLiteral("Ctrl+Tab")};
+    return taken.contains(key) || (likeMac() && mac.contains(key));
 }
 
 class Reader
@@ -208,21 +232,31 @@ private:
     std::optional<QString> readKey(const toml::node &node)
     {
         QString written = string(node).value_or(QString()).trimmed();
+        // Names from a Mac count everywhere, so that one file can serve several computers.
+        static const QRegularExpression cmd(QStringLiteral("\\b(cmd|command)\\+"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression option(QStringLiteral("\\b(option|opt)\\+"), QRegularExpression::CaseInsensitiveOption);
+        written.replace(cmd, QStringLiteral("Ctrl+")).replace(option, QStringLiteral("Alt+"));
         written.replace(QStringLiteral("Super+"), QStringLiteral("Meta+"), Qt::CaseInsensitive);
         const QKeySequence sequence = QKeySequence::fromString(written, QKeySequence::PortableText);
         if (sequence.count() != 1 || sequence[0].key() == Qt::Key_unknown || sequence[0].key() == Qt::Key(0)) {
-            complain(node, tr("a key should look like \"Ctrl+K\""));
+            complain(node, tr("a key should look like \"%1\"").arg(shownKeys(QStringLiteral("Ctrl+K"))));
             return {};
         }
         const Qt::Key key = sequence[0].key();
         if (!(sequence[0].keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
             && (key < Qt::Key_F1 || key > Qt::Key_F35)) {
-            complain(node, tr("\"%1\" needs Ctrl, Alt or Super with it, or you could not type any more").arg(written));
+            complain(node, (likeMac() ? tr("\"%1\" needs Cmd, Option or Super with it, or you could not type any more")
+                                      : tr("\"%1\" needs Ctrl, Alt or Super with it, or you could not type any more")).arg(written));
+            return {};
+        }
+        // Option writes other characters there: with L it is @ on a German keyboard.
+        if (likeMac() && key < Qt::Key_Escape && !(sequence[0].keyboardModifiers() & (Qt::ControlModifier | Qt::MetaModifier))) {
+            complain(node, tr("%1 types a character on a Mac; add Cmd to it").arg(shownKeys(sequence.toString(QKeySequence::PortableText))));
             return {};
         }
         const QString name = sequence.toString(QKeySequence::PortableText);
         if (isTaken(name)) {
-            complain(node, tr("%1 is already used for writing and drawing").arg(name));
+            complain(node, tr("%1 is already used for writing and drawing").arg(shownKeys(name)));
             return {};
         }
         return name;
@@ -242,7 +276,7 @@ private:
             const auto add = [&](const toml::node &one) {
                 const std::optional<QString> read = readKey(one);
                 if (read && claimed.contains(*read)) {
-                    complain(one, tr("%1 is used twice").arg(*read));
+                    complain(one, tr("%1 is used twice").arg(shownKeys(*read)));
                     fine = false;
                 } else if (read) {
                     keys.append(*read);
@@ -275,6 +309,27 @@ private:
 
 }
 
+bool likeMac()
+{
+    if (isDevBuild() && qEnvironmentVariableIsSet("SCRAPBOOK_AS"))
+        return qEnvironmentVariable("SCRAPBOOK_AS") == u"mac";
+#ifdef Q_OS_MACOS
+    return true;
+#else
+    return false;
+#endif
+}
+
+QString shownKeys(const QString &keys)
+{
+    if (!likeMac())
+        return keys;
+    // In words: the app's fonts have none of the Mac's signs.
+    QString shown = keys;
+    shown.replace(QStringLiteral("Ctrl"), QStringLiteral("Cmd")).replace(QStringLiteral("Meta"), QStringLiteral("Ctrl"));
+    return shown.replace(QStringLiteral("Alt"), QStringLiteral("Option")).replace(QStringLiteral("Enter"), QStringLiteral("Return"));
+}
+
 Config readConfig(const QByteArray &source)
 {
     Config config;
@@ -292,7 +347,16 @@ Config readConfig(const QByteArray &source)
 QByteArray configTemplate()
 {
     QFile file(QStringLiteral(":/assets/config/config.toml"));
-    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    QByteArray text = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    if (likeMac()) {
+        text.replace("previous = \"Alt+Left\"         #", "previous = [\"Cmd+[\", \"Cmd+Option+Left\"]   #");
+        text.replace("next = \"Alt+Right\"", "next = [\"Cmd+]\", \"Cmd+Option+Right\"]");
+        text.replace("rename = \"F2\"", "rename = [\"Cmd+R\", \"F2\"]");
+        text.replace("shortcuts = [\"F1\", \"Ctrl+/\"]", "shortcuts = [\"Cmd+/\", \"F1\"]");
+        text.replace("needs Ctrl, Alt or Super (F1", "needs Cmd, Option or Super, which is the Ctrl key here (F1");
+        text.replace("Ctrl+", "Cmd+");
+    }
+    return text;
 }
 
 }

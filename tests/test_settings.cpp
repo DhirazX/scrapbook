@@ -72,8 +72,13 @@ QStringList snapshot(const QString &dir)
             what = "link " + QFileInfo(path).readSymLink().toUtf8();
         else if (S_ISREG(info.st_mode))
             what = QCryptographicHash::hash(contents(path), QCryptographicHash::Sha256).toHex();
+#ifdef Q_OS_MACOS
+        const timespec changed = info.st_mtimespec;
+#else
+        const timespec changed = info.st_mtim;
+#endif
         all << QStringLiteral("%1 %2 %3.%4 %5").arg(path.mid(dir.size()), QString::number(info.st_mode, 8))
-                   .arg(info.st_mtim.tv_sec).arg(info.st_mtim.tv_nsec).arg(QString::fromUtf8(what));
+                   .arg(changed.tv_sec).arg(changed.tv_nsec).arg(QString::fromUtf8(what));
 #endif
     }
     all.sort();
@@ -383,7 +388,7 @@ private slots:
 #ifndef Q_OS_WIN // there it inherits the rights of the user's own folder
         struct stat info{};
         QCOMPARE(::stat(QFile::encodeName(root()).constData(), &info), 0);
-        QCOMPARE(info.st_mode & 0777, 0700u);
+        QCOMPARE(int(info.st_mode & 0777), 0700);
 #endif
     }
 
@@ -478,11 +483,13 @@ private slots:
         nothingHappened(why, at("new"), before, there);
     }
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     // The drive does not tell A from a, so neither may we.
     void otherLettersAreTheSameFolder()
     {
         fillJournal();
+        if (!QFileInfo::exists(at("ROOT")))
+            QSKIP("this disk tells upper from lower case");
         const auto before = snapshot(m_dir->path());
         QCOMPARE(change(at("ROOT/Journal")), QString());
         QVERIFY(m_settings->journalFolderIsDefault());
@@ -490,6 +497,25 @@ private slots:
         QVERIFY(!change(at("Root/BOARDS")).isEmpty());
         QCOMPARE(snapshot(m_dir->path()), before);
     }
+#endif
+#ifdef Q_OS_MACOS
+    // Finder leaves files behind in every folder it shows; they are neither ours nor in the way.
+    void findersFilesDoNotMatter()
+    {
+        fillJournal();
+        for (const char *place : {"/journal/", "/journal/2026-12-21/", "/.backups/", "/.backups/journal/", "/.backups/journal/2026-12-20/"})
+            put(root() + place + ".DS_Store", "old");
+        put(at("new/.DS_Store"), "new");
+        put(at("new/.backups/.DS_Store"), "new");
+        put(at("new/.backups/2026-12-20/.DS_Store"), "new");
+        QCOMPARE(change(at("new")), QString());
+        QCOMPARE(contents(at("new/2026-12-20/entry.md")), QByteArray("sunday"));
+        QCOMPARE(contents(at("new/.DS_Store")), QByteArray("new"));
+        QVERIFY(!QFileInfo::exists(at("new/2026-12-21/.DS_Store")));
+        QCOMPARE(m_settings->changeJournalFolder({}), QString()); // and back
+    }
+#endif
+#ifdef Q_OS_WIN
     void longPaths()
     {
         fillJournal();
@@ -796,6 +822,29 @@ private slots:
         QCOMPARE(config.keys.size(), readConfig({}).keys.size());
     }
 
+    void macKeys()
+    {
+        // Names from a Mac count everywhere.
+        const auto keys = [](const QByteArray &text, const QString &action) {
+            return readConfig("[keys]\n" + text).keys.value(action).toStringList();
+        };
+        QCOMPARE(keys("search = 'Cmd+G'", QStringLiteral("search")), QStringList{QStringLiteral("Ctrl+G")});
+        QCOMPARE(keys("search = 'command+option+G'", QStringLiteral("search")), QStringList{QStringLiteral("Ctrl+Alt+G")});
+        const bool was = qEnvironmentVariableIsSet("SCRAPBOOK_AS");
+        const QByteArray before = qgetenv("SCRAPBOOK_AS");
+        const auto back = qScopeGuard([&] { was ? qputenv("SCRAPBOOK_AS", before) : qunsetenv("SCRAPBOOK_AS"); });
+        qputenv("SCRAPBOOK_AS", "mac");
+        QCOMPARE(keys("", QStringLiteral("previous")).value(0), QStringLiteral("Ctrl+["));
+        QCOMPARE(shownKeys(QStringLiteral("Ctrl+Alt+Left")), QStringLiteral("Cmd+Option+Left"));
+        for (const QByteArray key : {"Cmd+L", "Cmd+Q", "Option+Left", "Option+L"})
+            QCOMPARE(readConfig("[keys]\nsearch = '" + key + "'").problems.size(), 1);
+        QByteArray text = configTemplate();
+        QVERIFY(!text.contains("Ctrl+") && text.contains("Cmd+R") && text.contains("Cmd+["));
+        const qsizetype from = text.indexOf("[keys]\n");
+        const Config full = readConfig(text.first(from) + text.sliced(from).replace("\n# ", "\n"));
+        QVERIFY2(full.problems.isEmpty(), qPrintable(full.problems.join(u'\n')));
+        QCOMPARE(full.keys, readConfig({}).keys);
+    }
     void keysMoveAndGo()
     {
         const Config config = readConfig("[keys]\nsearch = 'Ctrl+P'\nexport = ''\ntoday = ['Super+T', 'F5']\n");

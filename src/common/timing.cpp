@@ -7,6 +7,10 @@
 #include <ctime>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#elif defined(Q_OS_MACOS)
+#include <sys/sysctl.h>
+#include <sys/time.h>
+#include <unistd.h>
 #else
 #include <fstream>
 #include <sstream>
@@ -40,6 +44,24 @@ double processStartMs()
 {
     FILETIME start, end, kernel, user;
     return ::GetProcessTimes(::GetCurrentProcess(), &start, &end, &kernel, &user) ? toMs(start) : nowMs();
+}
+#elif defined(Q_OS_MACOS)
+double nowMs()
+{
+    timespec ts{};
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return double(ts.tv_sec) * 1000.0 + double(ts.tv_nsec) / 1e6;
+}
+
+double processStartMs()
+{
+    int name[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, ::getpid()};
+    kinfo_proc info{};
+    size_t size = sizeof info;
+    if (::sysctl(name, 4, &info, &size, nullptr, 0) != 0 || size == 0)
+        return nowMs();
+    const timeval start = info.kp_proc.p_starttime;
+    return double(start.tv_sec) * 1000.0 + double(start.tv_usec) / 1e3;
 }
 #else
 double nowMs()
